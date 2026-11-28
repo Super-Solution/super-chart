@@ -260,3 +260,19 @@ These change what a workspace looks like with no options. Each has an option tha
 | Indicator panes (two or more under the price pane) | each pane's share was `(1 - priceRatio) / n`, with 34px of empty plot under every pane | the shares are of the plots; the room for the time axis is under the lowest pane only, and each extra pane adds 30% to the panes' total share (the candles keep at least 40%) | `layout.paneWeights` (pane heights) |
 | Price-axis ticks | four, however tall the pane | about one per 70px, from 3 to 8, on a 1-2-2.5-5-10 ladder | none; `render.formatPrice` formats them |
 | Chat plugin fibonacci mark | level 0 at the first anchor | level 0 at the second anchor, like the drawing tool (a retracement reads from where the move ended) | swap the two anchors |
+
+## Defaults that changed after 0.14 (workspace)
+
+| Default | Was | Now | To keep the old one |
+|---|---|---|---|
+| Wheel over a price axis | zoomed time | scales price about the pointer | none; use the wheel on the plot or the time strip for time |
+| Viewport limits (web chart) | `minBars` 20, `maxBars` 1200, scrolling stopped 12 bars past the latest bar | `minBars` 5, `maxBars` 3000, candle spacing 1 to 150px, `overscrollBars` 10000 | `chart: { viewport: { minBars: 20, maxBars: 1200, overscrollBars: 12 } }` (and `minCandleSpacing`, `maxCandleSpacing` as you need) |
+| A new bar while the latest bar is visible | the window stayed, the new bar entered at the right | the window advances with the new bar; scrolled back, it stays | none |
+| Window resize | the bar count stayed, so candles stretched | the candle width and right edge stay | none |
+| Mouse drag release | glided with inertia | stops where released (touch and pen still glide) | `mouseInertia: true` |
+| Plot cursor | arrow | crosshair | `cursor: 'arrow'` |
+| Last-price line and tag | the last visible bar | the newest bar | none |
+| Pinch (`ctrlKey` wheel) | 0.002 per delta | 0.01 per delta | none |
+| "Reset chart view" | viewport only | viewport, price range and indicator ranges | none |
+
+New host API: `chart.armZoomBox()`, `disarmZoomBox()`, `isZoomBoxArmed()`, `onZoomBoxChanged(listener)`, `setCursorMode(mode)`, `getCursorMode()`, `getNavigationState()`, `layout.paneScales`, `workspace.resetView()`, `view.resize(ratio)`, viewport limit `overscrollBars`.

@@ -2153,6 +2153,12 @@ export class ChartWorkspace {
   }
 
   /** The reset a terminal offers: the default time window and an automatic price range. */
+  /** The workspace's own "Reset chart view" (Alt+R): the default window on the latest bars, and every hand-set price range back to automatic. */
+  resetView (): void {
+    this.assertLive()
+    this.resetChartView()
+  }
+
   private resetChartView (): void {
     this.chart.view.resetViewport()
     const layout = this.chart.getLayoutOptions()
