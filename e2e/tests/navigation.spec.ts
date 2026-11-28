@@ -1,0 +1,108 @@
+import { test, expect, openHarness, pageErrors } from './fixtures'
+
+// Terminal-style navigation: the zoom box, the keyboard zoom, scrolling past the latest bar and staying with the latest bar.
+// They read the viewport and the price scale, not pixels.
+
+test('the zoom box zooms to the dragged rectangle, Back returns the time range, Escape cancels', async ({ page }) => {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro } = H.mount()
+    ;(window as any).__chart = await H.ready(pro)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  const box = await page.evaluate(() => {
+    const chart = (window as any).__chart, r = chart.root.getBoundingClientRect(), g = chart.frame.model.geometry
+    const v = chart.view.getSnapshot().viewport, s = chart.frame.panes[0].scale
+    return { left: r.left, top: r.top, g, v: { ...v }, min: s.min, max: s.max }
+  })
+  const x0 = box.left + box.g.left + box.g.plotWidth * 0.3, x1 = box.left + box.g.left + box.g.plotWidth * 0.6
+  const y0 = box.top + box.g.top + box.g.plotHeight * 0.25, y1 = box.top + box.g.top + box.g.plotHeight * 0.6
+  await page.evaluate(() => { (window as any).__chart.armZoomBox() })
+  expect(await page.evaluate(() => (window as any).__chart.isZoomBoxArmed())).toBe(true)
+  await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 5 }); await page.mouse.up()
+  await page.waitForTimeout(200)
+  const after = await page.evaluate(() => {
+    const chart = (window as any).__chart, v = chart.view.getSnapshot().viewport, s = chart.frame.panes[0].scale
+    return { v: { ...v }, min: s.min, max: s.max, armed: chart.isZoomBoxArmed(), canBack: chart.view.getNavigationHistory().canUndo }
+  })
+  const reach = box.v.i1 - box.v.i0
+  expect(after.armed).toBe(false)
+  expect(after.v.i0).toBeCloseTo(box.v.i0 + 0.3 * reach, 0)
+  expect(after.v.i1).toBeCloseTo(box.v.i0 + 0.6 * reach, 0)
+  // Price: the box's top and bottom fill the pane.
+  expect(after.max - after.min).toBeLessThan((box.max - box.min) * 0.5)
+  expect(after.canBack).toBe(true)
+  await page.evaluate(() => { const chart = (window as any).__chart; chart.view.undoNavigation() })
+  const back = await page.evaluate(() => ({ ...(window as any).__chart.view.getSnapshot().viewport }))
+  expect(back.i0).toBeCloseTo(box.v.i0, 3)
+  // Escape cancels an armed box and a bare click does nothing.
+  await page.evaluate(() => { (window as any).__chart.armZoomBox() })
+  await page.keyboard.press('Escape')
+  expect(await page.evaluate(() => (window as any).__chart.isZoomBoxArmed())).toBe(false)
+  await page.evaluate(() => { (window as any).__chart.armZoomBox() })
+  await page.mouse.click(x0, y0)
+  expect(await page.evaluate(() => (window as any).__chart.isZoomBoxArmed())).toBe(false)
+  expect(await page.evaluate(() => ({ ...(window as any).__chart.view.getSnapshot().viewport }))).toEqual(back)
+  expect(await pageErrors(page)).toEqual([])
+})
+
+test('Ctrl+Up zooms in, the plot scrolls past the latest bar, and a new bar keeps the view with the latest', async ({ page }) => {
+  await openHarness(page)
+  const result = await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro, container, feed } = H.mount()
+    const chart = await H.ready(pro)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const root = container.querySelector('.sc-chart [tabindex="0"]') as HTMLElement
+    root.focus()
+    const span = () => { const v = chart.view.getSnapshot().viewport; return v.i1 - v.i0 }
+    const before = span()
+    root.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowUp', ctrlKey: true }))
+    const zoomed = span()
+    // Scroll far into the future: only the latest candle (and empty room) remains.
+    chart.view.pan(100000)
+    const length = chart.view.getSnapshot().length
+    const far = chart.view.getSnapshot().viewport
+    const last = chart.dataPort.getDataList().at(-1)
+    const step = chart.dataPort.getDataList().at(-1).timestamp - chart.dataPort.getDataList().at(-2).timestamp
+    chart.view.followLatest(); chart.view.zoom(1.5, 1)
+    const nearEdge = chart.view.getSnapshot().viewport
+    feed.tick({ ...last, timestamp: last.timestamp + step, open: last.close, high: last.close + 1, low: last.close - 1, close: last.close })
+    await H.sleep(250)
+    const next = chart.view.getSnapshot()
+    return { before, zoomed, length, far: { ...far }, nearEdge: { ...nearEdge }, nextViewport: { ...next.viewport }, nextLength: next.length }
+  })
+  expect(result.zoomed).toBeLessThan(result.before)
+  expect(result.far.i0).toBeGreaterThan(result.length - 2)
+  expect(result.far.i1).toBeGreaterThan(result.length + 12)
+  // The latest bar was in view: the window advanced with the new bar.
+  expect(result.nextLength).toBe(result.length + 1)
+  expect(result.nextViewport.i1 - result.nearEdge.i1).toBeCloseTo(1, 5)
+  expect(await pageErrors(page)).toEqual([])
+})
+
+test('the wheel over the price axis scales price about the pointer, not time', async ({ page }) => {
+  await openHarness(page)
+  const out = await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro, container } = H.mount()
+    const chart = await H.ready(pro)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const root = container.querySelector('.sc-chart [tabindex="0"]') as HTMLElement
+    const r = root.getBoundingClientRect(), g = chart.frame.model.geometry
+    const y = r.top + g.top + g.plotHeight * 0.25
+    const price = () => chart.frame.panes[0].scale
+    const atY = (value: number) => price().y(value)
+    const before = { min: price().min, max: price().max, span: chart.view.getSnapshot().viewport.i1 - chart.view.getSnapshot().viewport.i0 }
+    const anchorValue = price().value(y - r.top)
+    for (let i = 0; i < 3; i++) root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: r.right - 10, clientY: y, deltaY: -100 }))
+    await H.sleep(150)
+    return { before, after: { min: price().min, max: price().max, span: chart.view.getSnapshot().viewport.i1 - chart.view.getSnapshot().viewport.i0 }, anchorKept: atY(anchorValue) - (y - r.top) }
+  })
+  expect(out.after.max - out.after.min).toBeLessThan((out.before.max - out.before.min) * 0.6)
+  expect(out.after.span).toBe(out.before.span)
+  // The price under the pointer stays under the pointer.
+  expect(Math.abs(out.anchorKept)).toBeLessThan(1.5)
+  expect(await pageErrors(page)).toEqual([])
+})

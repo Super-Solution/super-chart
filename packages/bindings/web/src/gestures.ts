@@ -150,7 +150,7 @@ export function attachEngineGestures (
     sample = { x: p.x, time: win.performance.now() }; velocity = 0
   }
   const clear = (): void => {
-    stop(); cancelHold(); endVertical(); endMeasuring(); drag = null; inspection = false
+    delete element.dataset.scPanning; stop(); cancelHold(); endVertical(); endMeasuring(); drag = null; inspection = false
     const ids = [...pointers.keys()]
     pointers.clear()
     for (const id of ids) if (element.hasPointerCapture(id)) element.releasePointerCapture(id)
@@ -206,6 +206,7 @@ export function attachEngineGestures (
     if (inspection && pointers.size === 1) { cursor(x, y); return }
     if (drag === null || !valid(drag)) { pending = null; rebase(); return }
     const p = position(), now = eventTime(e)
+    if (pointers.size === 1 && e.pointerType === 'mouse' && Math.hypot(p.x - drag.x, p.y - drag.y) > 3) element.dataset.scPanning = ''
     const factor = pointers.size === 2 && drag.distance > 1 ? Math.max(1, p.distance) / drag.distance : 1
     const anchor = Math.max(0, Math.min(1, (drag.x - drag.left) / drag.width))
     const zoomed = zoomViewport(drag.start, drag.length, factor, anchor, view.getLimits())
@@ -243,6 +244,7 @@ export function attachEngineGestures (
     if (last.x !== e.clientX - r.left || last.y !== e.clientY - r.top) movePointer(e)
     const wasSingle = pointers.size === 1, recent = win.performance.now() - sample.time < 80
     const currentDrag = drag !== null && valid(drag)
+    delete element.dataset.scPanning
     flush(); cancelHold(); endVertical(); pointers.delete(e.pointerId)
     if (element.hasPointerCapture(e.pointerId)) element.releasePointerCapture(e.pointerId)
     if (pointers.size > 0) { rebase(); return }

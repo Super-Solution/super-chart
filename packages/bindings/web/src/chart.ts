@@ -8,9 +8,17 @@ import { resolveHoldDraw, type DrawByHoldingOptions, type HoldDrawEvent, type Re
 import { paintDrawings } from './drawingRenderer'
 import type { EngineLayer } from './layer'
 import { attachPaneInteraction } from './paneInteraction'
+import { attachZoomBox, type ZoomBox } from './zoomBox'
 import { DrawingImageRenderer } from './drawingMedia'
 import { snapToBar } from './magnet'
 import { attachPoweredBy, type PoweredByBadge } from './badge'
+
+export type CursorMode = 'cross' | 'dot' | 'arrow'
+const CURSOR_MODES: readonly CursorMode[] = ['cross', 'dot', 'arrow']
+// The cursor rules live in a style element inside the chart root so they apply wherever the chart is mounted. Inline cursors
+// set by the pane and drawing handlers (resize arrows, grab) are more specific and still win; `!important` ones are the modes
+// that override them: panning and the zoom box.
+const CURSOR_CSS = '[data-sc-cursor=cross]{cursor:crosshair}[data-sc-cursor=dot]{cursor:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'17\' height=\'17\'%3E%3Ccircle cx=\'8.5\' cy=\'8.5\' r=\'2.5\' fill=\'white\' stroke=\'black\' stroke-width=\'1\'/%3E%3C/svg%3E") 8 8,crosshair}[data-sc-panning],[data-sc-panning] *{cursor:grabbing!important}[data-sc-zoom],[data-sc-zoom] *{cursor:zoom-in!important}'
 
 export interface EngineChartOptions {
   count?: number
@@ -25,6 +33,8 @@ export interface EngineChartOptions {
   render?: EngineRenderOptions
   indicators?: readonly EngineIndicatorSpec[]
   inertia?: boolean
+  /** The pointer over the plot: `cross` (default; the crosshair cursor), `dot` (a small dot) or `arrow`. The crosshair lines follow either way. */
+  cursor?: CursorMode
   onInspect?: (inspection: EngineInspection | null) => void
   /** A tool ended: `completed` when a drawing was placed, `cancelled` on Escape. The tool is already disarmed; call `setDrawingTool` to arm it again. */
   onToolComplete?: (reason: ToolEnd) => void
@@ -106,6 +116,9 @@ export class EngineChart {
   /** Control (Command on a Mac) is down: it flips the magnet for as long as it is held. */
   private modifierHeld = false
   private activeTool: DrawingType | null = null
+  private cursorMode: CursorMode = 'cross'
+  private zoomBox: ZoomBox | null = null
+  private readonly zoomBoxListeners = new Set<(armed: boolean) => void>()
   private holdDraw: ResolvedHoldDraw | null
   private holdListener: ((event: HoldDrawEvent) => void) | undefined
   private readonly onInspect?: EngineChartOptions['onInspect']
@@ -175,6 +188,9 @@ export class EngineChart {
     this.root = this.doc.createElement('div')
     this.root.style.cssText = 'position:relative;width:100%;height:100%;min-height:0;overflow:hidden;touch-action:none;'
     this.root.tabIndex = 0
+    const cursorStyle = this.doc.createElement('style'); cursorStyle.textContent = CURSOR_CSS; this.root.append(cursorStyle)
+    if (options.cursor !== undefined && !CURSOR_MODES.includes(options.cursor)) throw new RangeError(`Unknown cursor mode ${JSON.stringify(options.cursor)}`)
+    this.cursorMode = options.cursor ?? 'cross'; this.root.dataset.scCursor = this.cursorMode
     this.root.setAttribute('role', 'group')
     this.root.setAttribute('aria-label', options.ariaLabel ?? 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle. Shift with left or right arrow reads one bar at a time.')
     this.canvas = this.doc.createElement('canvas')
@@ -218,6 +234,12 @@ export class EngineChart {
       cancel: (id: number): void => { this.inputs.delete(id) }
     }
     this.unsubscribers.push(attachPaneInteraction(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, frameScheduler))
+    this.zoomBox = attachZoomBox(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, armed => {
+      if (armed) { this.root.dataset.scZoom = '' } else delete this.root.dataset.scZoom
+      for (const listener of [...this.zoomBoxListeners]) { try { listener(armed) } catch (error) { this.win.console.warn('Zoom box listener failed', error) } }
+    })
+    const zoomBox = this.zoomBox
+    this.unsubscribers.push(() => { zoomBox.dispose() })
     // Registered before the drawing input so it sees every press and move first; it never stops them.
     const syncModifier = (held: boolean): void => {
       if (this.modifierHeld === held) return
@@ -385,8 +407,39 @@ export class EngineChart {
     this.holdListener = listener
   }
 
+  /** Set the pointer over the plot (see `EngineChartOptions.cursor`). */
+  setCursorMode (mode: CursorMode): void {
+    this.assertLive()
+    if (!CURSOR_MODES.includes(mode)) throw new RangeError(`Unknown cursor mode ${JSON.stringify(mode)}`)
+    this.cursorMode = mode; this.root.dataset.scCursor = mode
+  }
+
+  getCursorMode (): CursorMode { return this.cursorMode }
+
+  /**
+   * Zoom to a rectangle: the next drag on the plot draws a box, and its bars and prices fill the chart (one use; Escape or a
+   * click cancels). Arming drops any armed drawing tool. Back (`view.undoNavigation`) returns the time range; the price range
+   * returns with `setLayout({ priceScale: { range: undefined } })` or a double-click on the price axis.
+   */
+  armZoomBox (): void {
+    this.assertLive()
+    this.setDrawingTool(null); this.dismissMeasure()
+    this.zoomBox?.arm()
+  }
+
+  disarmZoomBox (): void { this.assertLive(); this.zoomBox?.disarm() }
+
+  isZoomBoxArmed (): boolean { return !this.disposed && this.zoomBox !== null && this.zoomBox.armed }
+
+  /** Called when the zoom box is armed or disarmed (by use, Escape, or `disarmZoomBox`). Returns the unsubscribe function. */
+  onZoomBoxChanged (listener: (armed: boolean) => void): () => void {
+    this.assertLive(); this.zoomBoxListeners.add(listener)
+    return () => { this.zoomBoxListeners.delete(listener) }
+  }
+
   setDrawingTool (tool: DrawingType | null): void {
     this.assertLive()
+    this.zoomBox?.disarm()
     // An unknown name would arm a tool that swallows every pointer gesture and draws nothing.
     if (tool !== null && !(DRAWING_TYPES as readonly string[]).includes(tool)) throw new RangeError(`Unknown drawing tool ${JSON.stringify(tool)}`)
     // Arming a tool shows hidden drawings again: drawing into an invisible layer would look broken.

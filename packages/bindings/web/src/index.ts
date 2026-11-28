@@ -1,6 +1,6 @@
 /** Web chart and workspace. Renderer-free models live in `@supersolutions/super-chart-core`. */
 export { EngineChart } from './chart'
-export type { EngineChartOptions, EngineConfiguration } from './chart'
+export type { EngineChartOptions, EngineConfiguration, CursorMode } from './chart'
 export { paintEngineFrame, paintEngineCursor } from './canvasRenderer'
 export { ChartWorkspace, ChartWorkspace as SuperChart } from './workspace'
 export type { WorkspacePriceMode, WorkspaceSessionState } from './workspace'

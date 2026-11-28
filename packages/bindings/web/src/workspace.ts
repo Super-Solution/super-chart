@@ -305,6 +305,7 @@ export class ChartWorkspace {
   private readonly history: HTMLDivElement
   private readonly drawingActions: HTMLDivElement
   private readonly drawingModes: HTMLDivElement
+  private readonly zoomBoxButton: HTMLButtonElement
   private stayInDrawing = false
   private lastTool: DrawingType | null = null
   private arrangement = ''
@@ -768,7 +769,11 @@ export class ChartWorkspace {
     this.drawingModes = this.node('div'); this.drawingModes.className = 'sc-history'; this.drawingModes.setAttribute('role', 'group')
     this.hideAllButton = this.control('draw.hideAll', () => this.run(() => { this.chart.drawings.setViewHidden(!this.chart.drawings.getSnapshot().viewHidden) }), { icon: 'eye', iconOnly: true, title: 'draw.hideAll.title' })
     this.hideAllButton.setAttribute('aria-pressed', 'false')
-    this.drawingModes.append(magnet, stay, this.hideAllButton)
+    this.zoomBoxButton = this.control('draw.zoomBox', () => this.run(() => {
+      if (this.chart.isZoomBoxArmed()) this.chart.disarmZoomBox(); else { this.chart.armZoomBox(); this.setToolValue(null) }
+    }), { icon: 'zoomIn', iconOnly: true, title: 'draw.zoomBox.title' })
+    this.zoomBoxButton.setAttribute('aria-pressed', 'false')
+    this.drawingModes.append(this.zoomBoxButton, magnet, stay, this.hideAllButton)
     const navBack = this.control('nav.back', () => this.run(() => { this.chart.view.undoNavigation() }), { icon: 'back', iconOnly: true, title: 'nav.back.title' })
     const navForward = this.control('nav.forward', () => this.run(() => { this.chart.view.redoNavigation() }), { icon: 'forward', iconOnly: true, title: 'nav.forward.title' })
     const updateNavigation = (): void => { const history = this.chart.view.getNavigationHistory(); navBack.disabled = !history.canUndo; navForward.disabled = !history.canRedo }
@@ -853,6 +858,7 @@ export class ChartWorkspace {
         if ('tool' in hotkey.action) { const tool = hotkey.action.tool; this.run(() => { if (!this.placeAtPointer(tool)) { this.chart.setDrawingTool(tool); this.setToolValue(tool) } }) }
         else if (hotkey.action.action === 'resetView') this.run(() => { this.chart.view.resetViewport() })
         else if (hotkey.action.action === 'goToDate') this.openGoToDate()
+        else if (hotkey.action.action === 'zoomBox') this.run(() => { if (this.chart.isZoomBoxArmed()) this.chart.disarmZoomBox(); else { this.chart.armZoomBox(); this.setToolValue(null) } })
         else void this.download()
         return
       }
@@ -940,6 +946,7 @@ export class ChartWorkspace {
         },
         onHoldDraw: event => { this.showHoldDraw(event); options.chart?.onHoldDraw?.(event) }
       })
+      this.chart.onZoomBoxChanged(armed => { this.zoomBoxButton.setAttribute('aria-pressed', String(armed)) })
       if (options.indicators?.catalog !== false) for (const definition of [...TECHNICAL_INDICATOR_DEFINITIONS, ...CLASSIC_INDICATOR_DEFINITIONS]) this.chart.registerIndicator(definition)
       this.derived = createDerivedSeriesPort(this.chart.dataPort, () => {
         // New history changes the measured default size: the point and figure boxes follow it.
@@ -2393,6 +2400,8 @@ export class ChartWorkspace {
     add('draw.toggleHidden', t(this.chart.drawings.getSnapshot().viewHidden ? 'draw.showAll' : 'draw.hideAll'), 'palette.group.draw', () => { this.chart.drawings.setViewHidden(!this.chart.drawings.getSnapshot().viewHidden) }, { keywords: ['hide', 'show', 'visible', 'drawings', 'eye'], when: () => this.chart.drawings.getSnapshot().drawings.length > 0 })
     add('view.goto', t('palette.goto'), 'palette.group.view', () => { this.openGoToDate() }, { shortcut: 'Alt+G', keywords: ['date', 'time', 'jump', 'seek'] })
     add('view.reset', t('context.reset'), 'palette.group.view', () => { this.chart.view.resetViewport() }, { shortcut: 'Alt+R' })
+    add('view.zoomBox', t('draw.zoomBox'), 'palette.group.view', () => { this.chart.armZoomBox(); this.setToolValue(null) }, { shortcut: 'Alt+Z', keywords: ['zoom', 'box', 'rectangle', 'magnify', 'region'] })
+    for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })
     add('view.watermark', t('palette.watermark'), 'palette.group.view', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { keywords: ['watermark', 'symbol', 'background'] })
     add('view.legendVisible', t('palette.legendVisible'), 'palette.group.view', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { keywords: ['legend', 'ohlc', 'title', 'hide', 'show'] })
