@@ -282,9 +282,13 @@ export function paintEngineFrame (
   const p = palette(options)
   const digits = precision(options.pricePrecision ?? frame.pricePrecision ?? derivePrecision(frame.snapshot.bars))
   const bars = frame.snapshot.bars
-  const last = frame.indicatorPane === true ? undefined : bars[bars.length - 1]
-  const lastY = last === undefined ? NaN : m.y(last.close)
-  const showLast = last !== undefined && Number.isFinite(lastY) && lastY >= g.top && lastY <= g.bottom
+  // The last price is the newest bar's, also while the view is scrolled back; its tag stays on the axis at the nearer edge
+  // when the price is off the visible range, and its line is only drawn while the price is in range.
+  const last = frame.indicatorPane === true ? undefined : frame.snapshot.latestBar ?? bars[bars.length - 1]
+  const rawY = last === undefined ? NaN : m.y(last.close)
+  const lastInRange = Number.isFinite(rawY) && rawY >= g.top && rawY <= g.bottom
+  const lastY = Number.isFinite(rawY) ? Math.max(g.top + 9, Math.min(g.bottom - 9, rawY)) : NaN
+  const showLast = last !== undefined && Number.isFinite(lastY)
   const lastColor = last === undefined ? p.flat : [p.down, p.flat, p.up][direction(last.open, last.close) + 1]
   ctx.save()
   try {
@@ -406,7 +410,7 @@ export function paintEngineFrame (
       paintSeries(m.plottedSeries.filter(series => series.zeroY === undefined))
       ctx.setLineDash([])
 
-      if (showLast) {
+      if (showLast && lastInRange) {
         const y = Math.round(lastY) + 0.5
         ctx.strokeStyle = lastColor; ctx.lineWidth = 1; ctx.setLineDash([2, 3])
         ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke(); ctx.setLineDash([])
@@ -462,10 +466,11 @@ export function engineLegendRowBoxes (ctx: CanvasRenderingContext2D, frame: Engi
 export function paintEngineLastCaption (ctx: CanvasRenderingContext2D, frame: EngineRenderFrame, text: string, options: EngineRenderOptions = {}): void {
   const m = frame.model, g = m.geometry
   if (!ready(m) || frame.indicatorPane === true || text === '') return
-  const last = frame.snapshot.bars[frame.snapshot.bars.length - 1]
+  const last = frame.snapshot.latestBar ?? frame.snapshot.bars[frame.snapshot.bars.length - 1]
   if (last === undefined) return
-  const y = m.y(last.close)
-  if (!Number.isFinite(y) || y < g.top || y > g.bottom) return
+  const raw = m.y(last.close)
+  if (!Number.isFinite(raw)) return
+  const y = Math.max(g.top + 9, Math.min(g.bottom - 9, raw))
   const p = palette(options), strip = axisStrip(g)
   const color = [p.down, p.flat, p.up][direction(last.open, last.close) + 1]
   const top = Math.min(g.bottom - 16, Math.round(y) + 10)

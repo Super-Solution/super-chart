@@ -16,6 +16,8 @@ export interface RealtimeViewSnapshot {
   readonly following: boolean
   readonly mode: CandleMode
   readonly bars: ReadonlyArray<Readonly<MarketBar>>
+  /** The newest bar, in the snapshot's mode, when the viewport has scrolled away from it (it is then not the last of `bars`). */
+  readonly latestBar?: Readonly<MarketBar>
   /** Indicators always use raw prices, including in Heikin Ashi display mode. */
   readonly ma20: ReadonlyArray<number | null>
   readonly ema21: ReadonlyArray<number | null>
@@ -293,8 +295,10 @@ export class RealtimeView {
     const reuse = this._continuous && previous !== undefined && previous.version === this._series.version &&
       previous.mode === this._mode && previous.dataStart === from && Math.min(previous.length - 1, Math.ceil(previous.viewport.i1)) === to
     const data = reuse ? previous : this._series.snapshot(from, to + 1, this._mode)
+    const latestBar = reuse ? previous.latestBar : to >= this._length - 1 || this._length === 0 ? undefined : this._series.snapshot(this._length - 1, this._length, this._mode).bars[0]
     return Object.freeze({
       ...data,
+      ...(latestBar === undefined ? {} : { latestBar: Object.freeze({ ...latestBar }) }),
       ...(this._continuous ? { dataStart: from } : {}),
       bars: reuse ? previous.bars : Object.freeze(data.bars.map(bar => Object.freeze(bar))),
       ma20: Object.freeze(data.ma20),
