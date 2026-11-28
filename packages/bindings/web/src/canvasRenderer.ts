@@ -1,4 +1,5 @@
 import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType } from '@supersolutions/super-chart-core'
+import { rectPainter, meanSpacing } from './rectPainter'
 import { paintPriceSeries } from './seriesRenderer'
 import { typicalPrice, halfBarWidth } from './geometry'
 import { timeLabelCentre } from './badge'
@@ -151,7 +152,7 @@ function direction (open: number, close: number): number {
  * (`hollow-candles`, `hollow-down-candles`, `outline-candles`). A path per group, not a stroke per bar.
  */
 function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, candles: readonly ChartCandlePoint[], half: number, type: 'candles' | 'ohlc', p: Palette): void {
-  const bodies = type === 'candles'
+  const bodies = type === 'candles', spacing = meanSpacing(candles.map(candle => candle.x))
   ctx.lineWidth = 1
   for (const group of [1, -1, 0]) {
     const color = group > 0 ? p.up : group < 0 ? p.down : p.flat
@@ -170,12 +171,12 @@ function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, ca
     }
     ctx.stroke()
     if (!bodies || group === 0) continue
-    ctx.beginPath()
+    const body = rectPainter(ctx, 'fill', 2 * half, spacing)
     for (const candle of candles) {
       if (direction(candle.o, candle.c) !== group) continue
-      ctx.rect(candle.x - half, candle.bodyTop, 2 * half, Math.max(1, candle.bodyBottom - candle.bodyTop))
+      body.add(candle.x - half, candle.bodyTop, 2 * half, Math.max(1, candle.bodyBottom - candle.bodyTop))
     }
-    ctx.fill()
+    body.end()
   }
 }
 
@@ -347,17 +348,17 @@ export function paintEngineFrame (
           if (series.source.type === 'bar') {
             const base = Math.max(m.min, Math.min(m.max, style?.base ?? 0))
             const zero = series.zeroY !== undefined ? series.zeroY : Math.max(g.top, Math.min(g.bottom, m.y(base)))
-            const signed = series.points.some(point => point.value < base)
+            const signed = series.points.some(point => point.value < base), barSpacing = meanSpacing(series.points.map(point => point.x))
             if (own === undefined && !signed && directions === null) directions = new Map(bars.map(bar => [bar.timestamp, direction(bar.open, bar.close)]))
             for (const rising of [true, false]) {
               ctx.fillStyle = own ?? (rising ? p.upBar : p.downBar)
-              ctx.beginPath()
+              const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
               for (const point of series.points) {
                 const up = own !== undefined || (signed ? point.value >= base : directions?.get(point.key) !== -1)
                 if (up !== rising) continue
-                ctx.rect(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
+                bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
               }
-              ctx.fill()
+              bars.end()
               if (own !== undefined) break
             }
             continue
