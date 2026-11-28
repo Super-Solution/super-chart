@@ -327,6 +327,8 @@ export class ChartWorkspace {
   private readonly retryButton: HTMLButtonElement
   /** Settings and remove, shown beside the legend row of the indicator the pointer is on. */
   private readonly legendActions: HTMLDivElement
+  private readonly navFab: HTMLDivElement
+  private navFabKey = ''
   private legendTarget: string | null = null
   /** Fold or unfold the indicator rows of the legend; its icon and words follow the state. */
   private readonly legendFoldButton: HTMLButtonElement
@@ -856,7 +858,7 @@ export class ChartWorkspace {
       if (hotkey !== null && !(key.target instanceof this.win.HTMLElement && key.target.closest('input,textarea,select,[contenteditable="true"]') !== null)) {
         key.preventDefault(); key.stopPropagation()
         if ('tool' in hotkey.action) { const tool = hotkey.action.tool; this.run(() => { if (!this.placeAtPointer(tool)) { this.chart.setDrawingTool(tool); this.setToolValue(tool) } }) }
-        else if (hotkey.action.action === 'resetView') this.run(() => { this.chart.view.resetViewport() })
+        else if (hotkey.action.action === 'resetView') this.run(() => { this.resetChartView() })
         else if (hotkey.action.action === 'goToDate') this.openGoToDate()
         else if (hotkey.action.action === 'zoomBox') this.run(() => { if (this.chart.isZoomBoxArmed()) this.chart.disarmZoomBox(); else { this.chart.armZoomBox(); this.setToolValue(null) } })
         else void this.download()
@@ -894,7 +896,14 @@ export class ChartWorkspace {
     )
     this.listen(this.legendActions, 'pointerenter', () => { this.win.clearTimeout(this.legendHideTimer) })
     this.listen(this.legendActions, 'pointerleave', () => { this.scheduleLegendHide() })
-    stage.append(this.chartHost, this.stageStatus, this.legendActions)
+    // The two buttons a terminal floats over the plot once the view has been moved: back to the latest bar, and reset.
+    this.navFab = this.node('div'); this.navFab.className = 'sc-navfab'; this.navFab.setAttribute('role', 'group'); this.navFab.hidden = true
+    this.navFab.append(
+      this.control('nav.latest', () => this.run(() => { this.chart.view.followLatest() }), { icon: 'latest', iconOnly: true, title: 'nav.latest.title' }),
+      this.control('nav.reset', () => this.run(() => { this.resetChartView() }), { icon: 'resetView', iconOnly: true, title: 'nav.reset.title' })
+    )
+    this.navFab.children[0].setAttribute('data-nav', 'latest'); this.navFab.children[1].setAttribute('data-nav', 'reset')
+    stage.append(this.chartHost, this.stageStatus, this.legendActions, this.navFab)
     const body = this.node('div'); body.className = 'sc-body'; body.append(this.rail.element, this.rail.flyoutElement, stage)
     this.retryButton = this.control('status.retry', () => this.reload())
     this.olderButton = this.control('status.loadOlder', () => this.run(() => { this.chart.view.requestMore(); }), { title: 'status.loadOlder.title' })
@@ -946,7 +955,8 @@ export class ChartWorkspace {
         },
         onHoldDraw: event => { this.showHoldDraw(event); options.chart?.onHoldDraw?.(event) }
       })
-      this.chart.onZoomBoxChanged(armed => { this.zoomBoxButton.setAttribute('aria-pressed', String(armed)) })
+      this.chart.onZoomBoxChanged(armed => { this.zoomBoxButton.setAttribute('aria-pressed', String(armed)); this.syncNavFab() })
+      this.chart.onFrame(() => { this.syncNavFab() })
       if (options.indicators?.catalog !== false) for (const definition of [...TECHNICAL_INDICATOR_DEFINITIONS, ...CLASSIC_INDICATOR_DEFINITIONS]) this.chart.registerIndicator(definition)
       this.derived = createDerivedSeriesPort(this.chart.dataPort, () => {
         // New history changes the measured default size: the point and figure boxes follow it.
@@ -2138,6 +2148,28 @@ export class ChartWorkspace {
     this.toolsOpen = open && this.layoutClass === 'narrow'; this.applyUi()
   }
 
+  /** The reset a terminal offers: the default time window and an automatic price range. */
+  private resetChartView (): void {
+    this.chart.view.resetViewport()
+    if (this.chart.getLayoutOptions().priceScale?.range !== undefined) this.chart.setLayout({ priceScale: { ...this.chart.getLayoutOptions().priceScale, range: undefined } })
+    this.syncPresentation()
+  }
+
+  /** Show the floating latest/reset buttons while the view is away from the latest bar or the price range is manual. */
+  private syncNavFab (): void {
+    const state = this.chart.getNavigationState()
+    if (state === null || this.chart.isZoomBoxArmed()) { this.navFab.hidden = true; this.navFabKey = ''; return }
+    const latestOff = !state.latestVisible, moved = !state.following || state.priceRangeManual
+    const right = state.axisSide === 'left' ? 10 : state.axisWidth + 10, bottom = state.timeStripHeight + 10
+    const key = `${latestOff}|${moved}|${right}|${bottom}`
+    if (key === this.navFabKey) return
+    this.navFabKey = key
+    const [latest, reset] = [this.navFab.children[0] as HTMLElement, this.navFab.children[1] as HTMLElement]
+    latest.hidden = !latestOff; reset.hidden = !moved
+    this.navFab.hidden = !latestOff && !moved
+    this.navFab.style.right = `${right}px`; this.navFab.style.bottom = `${bottom}px`
+  }
+
   private fitPriceScale (): void {
     this.run(() => { this.chart.setLayout({ priceScale: { ...this.chart.getLayoutOptions().priceScale, range: undefined } }) })
     this.syncPresentation()
@@ -2314,7 +2346,7 @@ export class ChartWorkspace {
       // Over the time axis the menu is about time: jump, reset, follow. The price commands do not belong here.
       items.push(
         { id: 'view.goto', label: this.t('palette.goto'), run: () => { this.openGoToDate() } },
-        { id: 'view.reset', label: this.t('context.reset'), separator: true, run: () => { this.chart.view.resetViewport() } },
+        { id: 'view.reset', label: this.t('context.reset'), separator: true, run: () => { this.resetChartView() } },
         { id: 'view.latest', label: this.t('context.latest'), run: () => { this.chart.view.followLatest() } }
       )
       this.contextMenu.open(items, event.clientX, event.clientY, this.t('context.label'))
@@ -2364,7 +2396,7 @@ export class ChartWorkspace {
     }
     items.push(
       { id: 'view.fit', label: this.t('context.fit'), separator: items.length > 0, run: () => { this.fitPriceScale() } },
-      { id: 'view.reset', label: this.t('context.reset'), run: () => { this.chart.view.resetViewport() } },
+      { id: 'view.reset', label: this.t('context.reset'), run: () => { this.resetChartView() } },
       { id: 'view.latest', label: this.t('context.latest'), run: () => { this.chart.view.followLatest() } },
       { id: 'image.copy', label: this.t('png.copy'), separator: true, run: () => { void this.copyImage() } }
     )
@@ -2399,7 +2431,7 @@ export class ChartWorkspace {
     add('view.fit', t('context.fit'), 'palette.group.view', () => { this.fitPriceScale() })
     add('draw.toggleHidden', t(this.chart.drawings.getSnapshot().viewHidden ? 'draw.showAll' : 'draw.hideAll'), 'palette.group.draw', () => { this.chart.drawings.setViewHidden(!this.chart.drawings.getSnapshot().viewHidden) }, { keywords: ['hide', 'show', 'visible', 'drawings', 'eye'], when: () => this.chart.drawings.getSnapshot().drawings.length > 0 })
     add('view.goto', t('palette.goto'), 'palette.group.view', () => { this.openGoToDate() }, { shortcut: 'Alt+G', keywords: ['date', 'time', 'jump', 'seek'] })
-    add('view.reset', t('context.reset'), 'palette.group.view', () => { this.chart.view.resetViewport() }, { shortcut: 'Alt+R' })
+    add('view.reset', t('context.reset'), 'palette.group.view', () => { this.resetChartView() }, { shortcut: 'Alt+R' })
     add('view.zoomBox', t('draw.zoomBox'), 'palette.group.view', () => { this.chart.armZoomBox(); this.setToolValue(null) }, { shortcut: 'Alt+Z', keywords: ['zoom', 'box', 'rectangle', 'magnify', 'region'] })
     for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })

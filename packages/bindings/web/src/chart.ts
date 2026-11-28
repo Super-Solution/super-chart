@@ -554,6 +554,25 @@ export class EngineChart {
    * Notified (once per microtask) after the layout changed, whether by `setLayout`, by dragging the price axis or a
    * pane divider, or by double-clicking the axis to fit it. Read `getLayoutOptions()` for the new state.
    */
+  /**
+   * How the view stands against the latest bar, and how much room the axes take (pixels from the chart's right and bottom
+   * edges to the plot), as of the last frame; null before there is data. For host chrome that floats over the plot.
+   */
+  getNavigationState (): { following: boolean, latestVisible: boolean, priceRangeManual: boolean, axisSide: 'left' | 'right', axisWidth: number, timeStripHeight: number } | null {
+    const frame = this.frame
+    const last = frame === null ? undefined : frame.panes[frame.panes.length - 1]
+    if (this.disposed || frame === null || last === undefined || frame.snapshot.length === 0) return null
+    const g = frame.model.geometry, snapshot = frame.snapshot
+    return {
+      following: snapshot.following,
+      latestVisible: snapshot.viewport.i1 >= snapshot.length - 1,
+      priceRangeManual: this.layout.priceScale?.range !== undefined,
+      axisSide: g.axisSide === 'left' ? 'left' : 'right',
+      axisWidth: g.axisSide === 'left' ? g.left : g.width - g.right,
+      timeStripHeight: last.top + last.height - (last.top + last.frame.model.geometry.bottom)
+    }
+  }
+
   /** Notified after each frame in which the plot or the drawings were repainted (a pan, a zoom, a data or drawing change). */
   onFrame (listener: () => void): () => void {
     this.assertLive(); this.frameListeners.add(listener)

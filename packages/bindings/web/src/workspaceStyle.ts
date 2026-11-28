@@ -272,6 +272,12 @@ export const WORKSPACE_STYLE = `
 .sc-workspace .sc-replay-controls .sc-icon-only{min-width:30px}
 .sc-workspace .sc-replay-controls .sc-icon-only .sc-icon{width:14px;height:14px}
 .sc-workspace .sc-replay-controls .sc-icon-button:not(.sc-icon-only) .sc-icon{display:block;width:14px;height:14px}
+.sc-workspace .sc-navfab{position:absolute;z-index:3;right:64px;bottom:42px;display:flex;gap:6px;opacity:.85;transition:opacity .12s}
+.sc-workspace .sc-navfab:hover,.sc-workspace .sc-navfab:focus-within{opacity:1}
+.sc-workspace .sc-navfab[hidden]{display:none}
+.sc-workspace .sc-navfab .sc-button{min-width:30px;width:30px;min-height:30px;height:30px;padding:0;border-radius:50%;background:var(--sc-toolbar-background,${DARK.toolbar});border:1px solid var(--sc-border,${DARK.divider});box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.sc-workspace .sc-navfab .sc-button .sc-icon{display:block;width:15px;height:15px;margin:auto}
+.sc-workspace[data-headless=true] .sc-navfab{display:none!important}
 .sc-workspace .sc-legend-actions{position:absolute;z-index:3;display:flex;gap:2px;padding:1px;border-radius:6px;background:var(--sc-toolbar-background,${DARK.toolbar});border:1px solid var(--sc-border,${DARK.divider});box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .sc-workspace .sc-legend-actions[hidden]{display:none}
 .sc-workspace .sc-legend-actions .sc-button{min-width:22px;min-height:20px;padding:0;border-color:transparent;background:transparent}

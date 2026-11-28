@@ -111,6 +111,7 @@ const PATHS: Readonly<Record<string, string>> = {
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
   magnet: 'M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0zM5 8h4M15 8h4',
   zoomIn: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.2 15.2 20 20M10.5 7.5v6M7.5 10.5h6',
+  resetView: 'M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4',
   keep: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4',
   eraser: 'M7 20h12M5 14l8-8 6 6-6 6H9zM8.5 10.5l6 6',
   cursor: 'M6 3.5 18.5 11l-5.7 1.6L10.5 19z',
