@@ -32,7 +32,10 @@ export interface EngineChartOptions {
   layout?: EngineLayout
   render?: EngineRenderOptions
   indicators?: readonly EngineIndicatorSpec[]
+  /** Let a flicked drag keep gliding. On for touch and pen; a mouse drag stops where it is released unless `mouseInertia` is set. */
   inertia?: boolean
+  /** Also glide after a mouse drag (default false: desk charts stop where the pointer lets go). */
+  mouseInertia?: boolean
   /** The pointer over the plot: `cross` (default; the crosshair cursor), `dot` (a small dot) or `arrow`. The crosshair lines follow either way. */
   cursor?: CursorMode
   onInspect?: (inspection: EngineInspection | null) => void
@@ -266,6 +269,7 @@ export class EngineChart {
     })
     this.stopGestures = attachEngineGestures(this.root, this.view, () => this.frame?.model.geometry ?? null, (x, y) => { this.moveCursor(x, y ?? null) }, {
       inertia: options.inertia !== false,
+      mouseInertia: options.mouseInertia === true,
       verticalPan: {
         begin: (x, y) => this.beginPricePan(x, y),
         move: dy => { this.movePricePan(dy) },
@@ -990,7 +994,10 @@ export class EngineChart {
       pixelBudget === undefined || rect.width <= 0 || rect.height <= 0 ? Infinity : Math.sqrt(pixelBudget / (rect.width * rect.height)))
     const plotWidth = rect.width > 0 ? financialGeometry(rect.width, rect.height, this.layout.axisGutter, 12, this.layout.axisSide ?? 'right').plotWidth : 0
     if (plotWidth > 0 && plotWidth !== this.densityWidth) {
+      const previousWidth = this.densityWidth
       this.densityWidth = plotWidth; this.view.setLimits(viewportLimitsForWidth(plotWidth, this.viewportOptions))
+      // A wider or narrower plot shows more or fewer bars at the same candle width.
+      if (previousWidth > 0) this.view.resize(plotWidth / previousWidth)
     }
     const sizeChanged = rect.width !== this.width || rect.height !== this.height
     if (sizeChanged || ratio !== this.ratio) {

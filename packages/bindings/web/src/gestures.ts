@@ -18,6 +18,8 @@ export function attachEngineGestures (
   cursor: (x: number | null, y?: number) => void,
   options: {
     inertia?: boolean
+    /** Also glide after a mouse drag; touch and pen glide whenever `inertia` is on. */
+    mouseInertia?: boolean
     reducedMotion?: boolean
     /** Dragging the plot up or down moves the price range. `begin` may refuse (return false); `move` gets the distance since the start of the drag. */
     verticalPan?: { begin: (x: number, y: number) => boolean, move: (dy: number) => void, end: () => void }
@@ -250,7 +252,7 @@ export function attachEngineGestures (
     if (pointers.size > 0) { rebase(); return }
     const frame = readFrame(), speed = velocity
     drag = null
-    if (!inspection && wasSingle && currentDrag && recent && frame !== null && options.inertia === true && options.reducedMotion !== true && reduced?.matches !== true && Math.abs(speed) > 0.05) {
+    if (!inspection && wasSingle && currentDrag && recent && frame !== null && options.inertia === true && (e.pointerType !== 'mouse' || options.mouseInertia === true) && options.reducedMotion !== true && reduced?.matches !== true && Math.abs(speed) > 0.05) {
       coast = { frame, start: { ...frame.observed }, velocity: speed, started: win.performance.now() }
       schedule()
     } else view.endNavigation()

@@ -118,6 +118,26 @@ export class RealtimeView {
     this.setViewport((this._continuous ? zoomContinuousViewport : zoomViewport)(this._viewport, this._length, factor, anchor, this._limits))
   }
 
+  /**
+   * The plot became `ratio` times as wide: keep the candle width and the right edge, so a wider plot shows more bars and a
+   * narrower one fewer (the way a terminal behaves when a side panel opens). It is a layout change, not a navigation step: it
+   * leaves the undo history alone. A view that follows the latest bar keeps following.
+   */
+  resize (ratio: number): void {
+    if (this._disposed || this._length === 0 || !Number.isFinite(ratio) || ratio <= 0 || ratio === 1) return
+    const count = this._validCount((viewportSpan(this._viewport) - 1) * ratio + 1)
+    if (this._following) {
+      this._count = count
+      this._viewport = this._default(count)
+    } else {
+      const i1 = this._viewport.i1
+      this._viewport = this._clamp({ i0: i1 - (count - 1), i1 })
+      this._count = viewportSpan(this._viewport)
+    }
+    this._publish()
+    this.prefetchHistory()
+  }
+
   followLatest (count = this._count): void {
     if (this._disposed) return
     const size = this._validCount(count)
