@@ -48,11 +48,20 @@ export function attachPaneInteraction (
     return undefined
   }
   /** The raw range after scaling a pane's range by `factor` about the pane-local height `y`; null when it cannot be projected. */
-  const scaledRange = (pane: EngineFrame['panes'][number], y: number, factor: number): [number, number] | null => {
-    const g = pane.frame.model.geometry
+  // How far a hand-set range may go from the automatic one: a log scale would otherwise reach millions in a few wheel turns.
+  const autoSpan = new Map<string, number>()
+  const spanOf = (index: number, low: number, high: number): number => index === 0 && layout().priceScale?.mode === 'log' ? Math.log(high / low) : high - low
+  const noteAuto = (value: EngineFrame, index: number): void => {
+    const pane = value.panes[index], range = index === 0 ? layout().priceScale?.range : layout().paneScales?.[pane.id]?.range
+    if (range === undefined && pane.scale.max > pane.scale.min) autoSpan.set(pane.id, spanOf(index, pane.scale.min, pane.scale.max))
+  }
+  const scaledRange = (value: EngineFrame, index: number, y: number, factor: number): [number, number] | null => {
+    const pane = value.panes[index], g = pane.frame.model.geometry
     const a = pane.scale.value(y + (g.top - y) * factor), b = pane.scale.value(y + (g.bottom - y) * factor)
     if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null
-    return [Math.min(a, b), Math.max(a, b)]
+    const low = Math.min(a, b), high = Math.max(a, b), reference = autoSpan.get(pane.id), span = spanOf(index, low, high)
+    if (reference !== undefined && (span > reference * 10 || span < reference / 200)) return null
+    return [low, high]
   }
   /** Set (or with `undefined` clear) the manual range of the price pane or of an indicator pane. */
   const setRange = (value: EngineFrame, index: number, range: [number, number] | undefined): void => {
@@ -99,7 +108,7 @@ export function attachPaneInteraction (
     } else {
       const index = drag.area === null ? 0 : (drag.area as { axis: number }).axis, pane = initial.panes[index], g = pane.frame.model.geometry
       const factor = Math.exp(Math.max(-4, Math.min(4, (p.y - drag.y) / g.plotHeight * 2)))
-      const range = scaledRange(pane, drag.y - pane.top, factor)
+      const range = scaledRange(value, index, drag.y - pane.top, factor)
       if (range !== null) setRange(value, index, range)
     }
   }
@@ -114,6 +123,7 @@ export function attachPaneInteraction (
     const hit = area(value, p.x, p.y)
     if (hit === undefined) return
     consume(event); cancelNavigation()
+    if (hit === null) noteAuto(value, 0); else if (typeof hit === 'object') noteAuto(value, hit.axis)
     if (hit === 'time') view?.beginNavigation()
     const r = bounds()
     drag = { pointer: event.pointerId, x: p.x, y: p.y, initial: value, width: r.width, height: r.height, area: hit, observed: value.snapshot.viewport }
@@ -153,10 +163,10 @@ export function attachPaneInteraction (
     consume(event); cancelNavigation()
     const pane = value.panes[index], current = index === 0 ? layout().priceScale?.range : layout().paneScales?.[pane.id]?.range
     const continuing = axisWheel !== null && axisWheel.index === index && current !== undefined && current[0] === axisWheel.range[0] && current[1] === axisWheel.range[1] && Math.abs(p.y - pane.top - axisWheel.y) < 40
-    if (!continuing) axisWheel = { index, pane, y: p.y - pane.top, factor: 1, range: [0, 0] }
+    if (!continuing) { noteAuto(value, index); axisWheel = { index, pane, y: p.y - pane.top, factor: 1, range: [0, 0] } }
     const w = axisWheel!
     w.factor = Math.max(1 / 64, Math.min(64, w.factor * Math.exp(dy * (event.ctrlKey ? 0.01 : 0.002))))
-    const range = scaledRange(w.pane, w.y, w.factor)
+    const range = scaledRange(value, w.index, w.y, w.factor)
     if (range === null || (index === 0 && layout().priceScale?.mode === 'log' && range[0] <= 0)) return
     w.range = range
     setRange(value, index, range)
