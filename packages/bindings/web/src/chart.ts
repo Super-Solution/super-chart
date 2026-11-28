@@ -73,7 +73,8 @@ function copyLayout (layout: EngineLayout): EngineLayout {
         ...(layout.priceScale.range === undefined ? {} : { range: [...layout.priceScale.range] as [number, number] })
       }
     }),
-    ...(layout.paneWeights === undefined ? {} : { paneWeights: { ...layout.paneWeights } })
+    ...(layout.paneWeights === undefined ? {} : { paneWeights: { ...layout.paneWeights } }),
+    ...(layout.paneScales === undefined ? {} : { paneScales: Object.fromEntries(Object.entries(layout.paneScales).map(([id, scale]) => [id, scale.range === undefined ? {} : { range: [scale.range[0], scale.range[1]] as [number, number] }])) })
   }
 }
 
@@ -566,7 +567,7 @@ export class EngineChart {
     return {
       following: snapshot.following,
       latestVisible: snapshot.viewport.i1 >= snapshot.length - 1,
-      priceRangeManual: this.layout.priceScale?.range !== undefined,
+      priceRangeManual: this.layout.priceScale?.range !== undefined || Object.values(this.layout.paneScales ?? {}).some(scale => scale.range !== undefined),
       axisSide: g.axisSide === 'left' ? 'left' : 'right',
       axisWidth: g.axisSide === 'left' ? g.left : g.width - g.right,
       timeStripHeight: last.top + last.height - (last.top + last.frame.model.geometry.bottom)

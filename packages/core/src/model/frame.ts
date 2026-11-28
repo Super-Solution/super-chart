@@ -30,6 +30,8 @@ export interface EngineLayout {
   overlayRatio?: number
   /** Positive relative heights, keyed by the pane ids in EngineFrame. */
   paneWeights?: Readonly<Record<string, number>>
+  /** A manual price range for an indicator pane (the price pane has `priceScale`), keyed by pane id. Absent means automatic. */
+  paneScales?: Readonly<Record<string, { readonly range?: readonly [number, number] }>>
 }
 
 export function validateEngineLayout (layout: EngineLayout): void {
@@ -39,6 +41,13 @@ export function validateEngineLayout (layout: EngineLayout): void {
   if (layout.overlayRatio !== undefined && (!Number.isFinite(layout.overlayRatio) || layout.overlayRatio < 0.05 || layout.overlayRatio > 0.5)) throw new RangeError('Overlay ratio must be from 0.05 to 0.5')
   if (layout.paneWeights !== undefined && (layout.paneWeights === null || typeof layout.paneWeights !== 'object' || Array.isArray(layout.paneWeights) ||
     Object.values(layout.paneWeights).some(value => !Number.isFinite(value) || value <= 0))) throw new RangeError('Pane weights must be positive finite numbers')
+  if (layout.paneScales !== undefined) {
+    if (layout.paneScales === null || typeof layout.paneScales !== 'object' || Array.isArray(layout.paneScales)) throw new TypeError('Pane scales must be an object keyed by pane id')
+    for (const scale of Object.values(layout.paneScales)) {
+      const range = scale?.range
+      if (range !== undefined && (!Array.isArray(range) || range.length !== 2 || !Number.isFinite(range[0]) || !Number.isFinite(range[1]) || range[0] >= range[1])) throw new RangeError('A pane scale range needs two finite numbers, the first smaller')
+    }
+  }
 }
 export interface EnginePane {
   id: string
@@ -296,7 +305,7 @@ export function buildEngineFrame (
       }
       for (const point of item.points) values.push(point[1]); if (item.type === 'bar') values.push(figureStyles.get(item.id)?.base ?? 0)
     }
-    const scaleOptions = primary ? layout.priceScale ?? {} : {}, base = rawBars[0]?.close ?? 1
+    const scaleOptions = primary ? layout.priceScale ?? {} : layout.paneScales?.[id] ?? {}, base = rawBars[0]?.close ?? 1
     let model: FinancialChartModel, scale: PriceScale
     if (aligned) {
       ({ model, scale } = alignedModel(snapshot, series, indexByTime, width, paneHeight, layout.axisGutter, scaleOptions, values, base, primary, axisSide, overlays, bottomInset))

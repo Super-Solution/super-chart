@@ -2151,7 +2151,9 @@ export class ChartWorkspace {
   /** The reset a terminal offers: the default time window and an automatic price range. */
   private resetChartView (): void {
     this.chart.view.resetViewport()
-    if (this.chart.getLayoutOptions().priceScale?.range !== undefined) this.chart.setLayout({ priceScale: { ...this.chart.getLayoutOptions().priceScale, range: undefined } })
+    const layout = this.chart.getLayoutOptions()
+    if (layout.priceScale?.range !== undefined) this.chart.setLayout({ priceScale: { ...layout.priceScale, range: undefined } })
+    if (layout.paneScales !== undefined && Object.keys(layout.paneScales).length > 0) this.chart.setLayout({ paneScales: {} })
     this.syncPresentation()
   }
 

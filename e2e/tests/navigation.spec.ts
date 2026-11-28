@@ -106,3 +106,36 @@ test('the wheel over the price axis scales price about the pointer, not time', a
   expect(Math.abs(out.anchorKept)).toBeLessThan(1.5)
   expect(await pageErrors(page)).toEqual([])
 })
+
+test('an indicator pane has its own price axis: drag or wheel scales it, a double-click returns it to automatic', async ({ page }) => {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro } = H.mount()
+    const chart = await H.ready(pro)
+    chart.addIndicator({ name: 'RSI', params: [14] })
+    await H.sleep(300)
+    ;(window as any).__chart = chart
+  })
+  const read = async () => await page.evaluate(() => {
+    const chart = (window as any).__chart
+    return chart.frame.panes.map((pane: any) => ({ id: pane.id, top: pane.top, min: pane.scale.min, max: pane.scale.max, g: pane.frame.model.geometry }))
+  })
+  const before = await read()
+  const where = await page.evaluate(() => { const chart = (window as any).__chart, r = chart.root.getBoundingClientRect(), g = chart.frame.model.geometry; return { left: r.left, top: r.top, axis: (g.right + g.width) / 2 } })
+  const sub = before[1], x = where.left + where.axis, y = where.top + sub.top + (sub.g.top + sub.g.bottom) / 2
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 50, { steps: 4 }); await page.mouse.up()
+  await page.waitForTimeout(150)
+  const dragged = await read()
+  const scales = await page.evaluate(() => JSON.parse(JSON.stringify((window as any).__chart.getLayoutOptions().paneScales ?? {})))
+  await page.mouse.dblclick(x, y)
+  await page.waitForTimeout(150)
+  const after = await read()
+  // The price pane is untouched; the indicator pane's range follows the drag and returns on double-click.
+  expect(dragged[0].min).toBe(before[0].min)
+  expect(Object.keys(scales)).toEqual([before[1].id])
+  expect(dragged[1].max - dragged[1].min).not.toBeCloseTo(before[1].max - before[1].min, 3)
+  expect(after[1].min).toBeCloseTo(before[1].min, 6)
+  expect(await page.evaluate(() => (window as any).__chart.getLayoutOptions().paneScales)).toEqual({})
+  expect(await pageErrors(page)).toEqual([])
+})

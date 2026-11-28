@@ -14,7 +14,8 @@ export function attachPaneInteraction (
   if (win === null) return () => {}
   const frames = scheduler ?? { request: (callback: (time: number) => void) => win.requestAnimationFrame(callback), cancel: (id: number) => win.cancelAnimationFrame(id) }
   const abort = new win.AbortController(), originalCursor = element.style.cursor
-  type Area = number | null | 'time'
+  // A pane divider (its index), the price axis (null), the time strip, or the axis of an indicator pane.
+  type Area = number | null | 'time' | { axis: number }
   interface Drag {
     pointer: number, x: number, y: number, initial: EngineFrame, width: number, height: number
     area: Area, observed: Readonly<Viewport>
@@ -35,11 +36,34 @@ export function attachPaneInteraction (
     for (let i = 1; i < value.panes.length; i++) if (Math.abs(y - value.panes[i].top) <= 5) return i
     const g = value.model.geometry
     const onAxis = g.axisSide === 'right' ? x > g.right && x <= g.width : x >= 0 && x < g.left
-    if (onAxis && y >= g.top && y <= g.bottom) return null
+    if (onAxis) {
+      for (let i = 0; i < value.panes.length; i++) {
+        const pane = value.panes[i], pg = pane.frame.model.geometry
+        if (y >= pane.top + pg.top && y <= pane.top + pg.bottom) return i === 0 ? null : { axis: i }
+      }
+    }
     const last = value.panes[value.panes.length - 1]
     if (view !== undefined && last !== undefined && x >= g.left && x <= g.right &&
       y >= last.top + last.frame.model.geometry.bottom && y <= last.top + last.height) return 'time'
     return undefined
+  }
+  /** The raw range after scaling a pane's range by `factor` about the pane-local height `y`; null when it cannot be projected. */
+  const scaledRange = (pane: EngineFrame['panes'][number], y: number, factor: number): [number, number] | null => {
+    const g = pane.frame.model.geometry
+    const a = pane.scale.value(y + (g.top - y) * factor), b = pane.scale.value(y + (g.bottom - y) * factor)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null
+    return [Math.min(a, b), Math.max(a, b)]
+  }
+  /** Set (or with `undefined` clear) the manual range of the price pane or of an indicator pane. */
+  const setRange = (value: EngineFrame, index: number, range: [number, number] | undefined): void => {
+    if (index === 0) {
+      if (range !== undefined && layout().priceScale?.mode === 'log' && range[0] <= 0) return
+      setLayout({ priceScale: { ...layout().priceScale, range } })
+      return
+    }
+    const id = value.panes[index].id, scales: Record<string, { range?: readonly [number, number] }> = { ...layout().paneScales }
+    if (range === undefined) delete scales[id]; else scales[id] = { range }
+    setLayout({ paneScales: scales })
   }
   const stop = (): void => {
     if (raf !== null) frames.cancel(raf)
@@ -73,12 +97,10 @@ export function attachPaneInteraction (
       for (const pane of initial.panes) weights[pane.id] = Math.max(1e-9, pane.height + (pane === before ? delta : pane === after ? -delta : 0))
       setLayout({ paneWeights: weights })
     } else {
-      const scale = initial.panes[0].scale, g = initial.model.geometry
+      const index = drag.area === null ? 0 : (drag.area as { axis: number }).axis, pane = initial.panes[index], g = pane.frame.model.geometry
       const factor = Math.exp(Math.max(-4, Math.min(4, (p.y - drag.y) / g.plotHeight * 2)))
-      const a = scale.value(drag.y + (g.top - drag.y) * factor), b = scale.value(drag.y + (g.bottom - drag.y) * factor)
-      if (Number.isFinite(a) && Number.isFinite(b) && a !== b && (layout().priceScale?.mode !== 'log' || Math.min(a, b) > 0)) {
-        setLayout({ priceScale: { ...layout().priceScale, range: [Math.min(a, b), Math.max(a, b)] } })
-      }
+      const range = scaledRange(pane, drag.y - pane.top, factor)
+      if (range !== null) setRange(value, index, range)
     }
   }
   const schedule = (): void => {
@@ -115,28 +137,29 @@ export function attachPaneInteraction (
   }, { signal: abort.signal })
   element.addEventListener('pointercancel', stop, { signal: abort.signal })
   element.addEventListener('lostpointercapture', event => { if (event.pointerId === drag?.pointer) stop() }, { signal: abort.signal })
-  // The wheel over the price axis scales the price range about the pointer and leaves the time range alone. A burst of
-  // events keeps scaling the same starting scale, because the frame is only redrawn on the next animation frame.
-  let axisWheel: { scale: EngineFrame['panes'][number]['scale'], y: number, top: number, bottom: number, factor: number, range: readonly [number, number] } | null = null
+  // The wheel over a price axis scales that pane's range about the pointer and leaves the time range alone. A burst of events
+  // keeps scaling the same starting scale, because the frame is only redrawn on the next animation frame.
+  let axisWheel: { index: number, pane: EngineFrame['panes'][number], y: number, factor: number, range: readonly [number, number] } | null = null
   element.addEventListener('wheel', event => {
     if (drag !== null) return
     const value = frame()
     if (value === null || value.snapshot.length === 0) return
     const p = point(event), hit = area(value, p.x, p.y)
-    if (hit !== null) return
+    if (hit !== null && (typeof hit !== 'object')) return
+    const index = hit === null ? 0 : hit.axis
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1
     const dy = Math.max(-400, Math.min(400, (event.deltaY !== 0 ? event.deltaY : event.deltaX) * unit))
     if (!Number.isFinite(dy) || dy === 0) return
     consume(event); cancelNavigation()
-    const g = value.model.geometry, current = layout().priceScale?.range
-    const continuing = axisWheel !== null && current !== undefined && current[0] === axisWheel.range[0] && current[1] === axisWheel.range[1] && Math.abs(p.y - axisWheel.y) < 40
-    if (!continuing) axisWheel = { scale: value.panes[0].scale, y: p.y, top: g.top, bottom: g.bottom, factor: 1, range: [0, 0] }
+    const pane = value.panes[index], current = index === 0 ? layout().priceScale?.range : layout().paneScales?.[pane.id]?.range
+    const continuing = axisWheel !== null && axisWheel.index === index && current !== undefined && current[0] === axisWheel.range[0] && current[1] === axisWheel.range[1] && Math.abs(p.y - pane.top - axisWheel.y) < 40
+    if (!continuing) axisWheel = { index, pane, y: p.y - pane.top, factor: 1, range: [0, 0] }
     const w = axisWheel!
     w.factor = Math.max(1 / 64, Math.min(64, w.factor * Math.exp(dy * (event.ctrlKey ? 0.01 : 0.002))))
-    const a = w.scale.value(w.y + (w.top - w.y) * w.factor), b = w.scale.value(w.y + (w.bottom - w.y) * w.factor)
-    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b || (layout().priceScale?.mode === 'log' && Math.min(a, b) <= 0)) return
-    w.range = [Math.min(a, b), Math.max(a, b)]
-    setLayout({ priceScale: { ...layout().priceScale, range: w.range as [number, number] } })
+    const range = scaledRange(w.pane, w.y, w.factor)
+    if (range === null || (index === 0 && layout().priceScale?.mode === 'log' && range[0] <= 0)) return
+    w.range = range
+    setRange(value, index, range)
   }, { signal: abort.signal, passive: false })
   element.addEventListener('dblclick', event => {
     const value = frame(), p = point(event)
@@ -145,7 +168,9 @@ export function attachPaneInteraction (
     if (hit === undefined) return
     consume(event); stop(); cancelNavigation()
     if (hit === 'time') view?.resetViewport()
-    else setLayout(hit === null ? { priceScale: { ...layout().priceScale, range: undefined } } : { paneWeights: undefined })
+    else if (hit === null) setRange(value, 0, undefined)
+    else if (typeof hit === 'object') setRange(value, hit.axis, undefined)
+    else setLayout({ paneWeights: undefined })
   }, { signal: abort.signal })
   element.addEventListener('keydown', event => { if (event.key === 'Escape' && drag !== null) { consume(event); stop() } }, { signal: abort.signal })
   element.addEventListener('blur', stop, { signal: abort.signal })
