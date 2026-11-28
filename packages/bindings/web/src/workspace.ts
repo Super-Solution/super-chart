@@ -329,6 +329,8 @@ export class ChartWorkspace {
   private readonly legendActions: HTMLDivElement
   private readonly navFab: HTMLDivElement
   private navFabKey = ''
+  private readonly paneBars = new Map<string, { bar: HTMLDivElement, key: string }>()
+  private stageNode!: HTMLDivElement
   private legendTarget: string | null = null
   /** Fold or unfold the indicator rows of the legend; its icon and words follow the state. */
   private readonly legendFoldButton: HTMLButtonElement
@@ -903,6 +905,7 @@ export class ChartWorkspace {
       this.control('nav.reset', () => this.run(() => { this.resetChartView() }), { icon: 'resetView', iconOnly: true, title: 'nav.reset.title' })
     )
     this.navFab.children[0].setAttribute('data-nav', 'latest'); this.navFab.children[1].setAttribute('data-nav', 'reset')
+    this.stageNode = stage
     stage.append(this.chartHost, this.stageStatus, this.legendActions, this.navFab)
     const body = this.node('div'); body.className = 'sc-body'; body.append(this.rail.element, this.rail.flyoutElement, stage)
     this.retryButton = this.control('status.retry', () => this.reload())
@@ -956,7 +959,8 @@ export class ChartWorkspace {
         onHoldDraw: event => { this.showHoldDraw(event); options.chart?.onHoldDraw?.(event) }
       })
       this.chart.onZoomBoxChanged(armed => { this.zoomBoxButton.setAttribute('aria-pressed', String(armed)); this.syncNavFab() })
-      this.chart.onFrame(() => { this.syncNavFab() })
+      this.chart.onFrame(() => { this.syncNavFab(); this.syncPaneBars() })
+      this.chart.onLayoutChanged(() => { this.syncPaneBars() })
       if (options.indicators?.catalog !== false) for (const definition of [...TECHNICAL_INDICATOR_DEFINITIONS, ...CLASSIC_INDICATOR_DEFINITIONS]) this.chart.registerIndicator(definition)
       this.derived = createDerivedSeriesPort(this.chart.dataPort, () => {
         // New history changes the measured default size: the point and figure boxes follow it.
@@ -2170,6 +2174,51 @@ export class ChartWorkspace {
     latest.hidden = !latestOff; reset.hidden = !moved
     this.navFab.hidden = !latestOff && !moved
     this.navFab.style.right = `${right}px`; this.navFab.style.bottom = `${bottom}px`
+  }
+
+  /** Per pane: maximize or restore (any pane while there are several) and remove (indicator panes), shown over the pane's top right. */
+  private syncPaneBars (): void {
+    const state = this.chart.getNavigationState()
+    const panes = state === null || state.panes.length < 2 ? [] : state.panes
+    const weights = this.chart.getLayoutOptions().paneWeights
+    const maximized = (id: string): boolean => weights !== undefined && (weights[id] ?? 0) >= 1000 && panes.every(pane => pane.id === id || (weights[pane.id] ?? 0) <= 1)
+    const live = new Set(panes.map(pane => pane.id))
+    for (const [id, entry] of this.paneBars) if (!live.has(id)) { entry.bar.remove(); this.paneBars.delete(id) }
+    for (const pane of panes) {
+      const state2 = state!, isMax = maximized(pane.id), right = state2.axisSide === 'left' ? 10 : state2.axisWidth + 10
+      const key = `${isMax}|${Math.round(pane.top)}|${right}`
+      let entry = this.paneBars.get(pane.id)
+      if (entry === undefined) {
+        const bar = this.node('div'); bar.className = 'sc-panebar'; bar.setAttribute('role', 'group')
+        const id = pane.id
+        const toggle = this.control('pane.maximize', () => this.run(() => {
+          const current = this.chart.getLayoutOptions().paneWeights
+          const maximizedNow = current !== undefined && (current[id] ?? 0) >= 1000
+          if (maximizedNow) this.chart.setLayout({ paneWeights: undefined })
+          else this.chart.setLayout({ paneWeights: Object.fromEntries((this.chart.getNavigationState()?.panes ?? []).map(item => [item.id, item.id === id ? 1000 : 1])) })
+        }), { icon: 'maximize', iconOnly: true, title: 'pane.maximize' })
+        toggle.setAttribute('data-pane-action', 'maximize')
+        bar.append(toggle)
+        if (id !== 'price') {
+          const close = this.control('pane.close', () => this.run(() => {
+            for (const indicator of this.chart.listIndicators()) if (`indicator:${indicator.id}` === id) this.chart.removeIndicator(indicator.id)
+            if (this.chart.getLayoutOptions().paneWeights !== undefined) this.chart.setLayout({ paneWeights: undefined })
+          }), { icon: 'stop', iconOnly: true, title: 'pane.close' })
+          close.setAttribute('data-pane-action', 'close')
+          bar.append(close)
+        }
+        bar.setAttribute('data-pane', id)
+        this.stageNode.append(bar)
+        entry = { bar, key: '' }
+        this.paneBars.set(id, entry)
+      }
+      if (entry.key === key) continue
+      entry.key = key
+      const toggle = entry.bar.querySelector('[data-pane-action=maximize]') as HTMLElement
+      this.setLabel(toggle, this.t(isMax ? 'pane.restore' : 'pane.maximize'))
+      const icon = toggle.querySelector('.sc-icon'); if (icon !== null) icon.replaceWith(createIcon(this.doc, isMax ? 'restore' : 'maximize'))
+      entry.bar.style.right = `${right}px`; entry.bar.style.top = `${pane.top + 8}px`
+    }
   }
 
   private fitPriceScale (): void {

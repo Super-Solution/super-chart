@@ -278,6 +278,14 @@ export const WORKSPACE_STYLE = `
 .sc-workspace .sc-navfab .sc-button{min-width:30px;width:30px;min-height:30px;height:30px;padding:0;border-radius:50%;background:var(--sc-toolbar-background,${DARK.toolbar});border:1px solid var(--sc-border,${DARK.divider});box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .sc-workspace .sc-navfab .sc-button .sc-icon{display:block;width:15px;height:15px;margin:auto}
 .sc-workspace[data-headless=true] .sc-navfab{display:none!important}
+.sc-workspace .sc-panebar{position:absolute;z-index:3;display:flex;gap:2px;padding:1px;border-radius:6px;background:var(--sc-toolbar-background,${DARK.toolbar});border:1px solid var(--sc-border,${DARK.divider});opacity:0;transition:opacity .12s}
+.sc-workspace .sc-stage:hover .sc-panebar,.sc-workspace .sc-panebar:focus-within{opacity:.9}
+.sc-workspace .sc-panebar:hover{opacity:1}
+@media (hover:none){.sc-workspace .sc-panebar{opacity:.7}}
+.sc-workspace .sc-panebar[hidden]{display:none}
+.sc-workspace .sc-panebar .sc-button{min-width:22px;min-height:20px;padding:0;border-color:transparent;background:transparent}
+.sc-workspace .sc-panebar .sc-button .sc-icon{display:block;width:13px;height:13px}
+.sc-workspace[data-headless=true] .sc-panebar{display:none!important}
 .sc-workspace .sc-legend-actions{position:absolute;z-index:3;display:flex;gap:2px;padding:1px;border-radius:6px;background:var(--sc-toolbar-background,${DARK.toolbar});border:1px solid var(--sc-border,${DARK.divider});box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .sc-workspace .sc-legend-actions[hidden]{display:none}
 .sc-workspace .sc-legend-actions .sc-button{min-width:22px;min-height:20px;padding:0;border-color:transparent;background:transparent}

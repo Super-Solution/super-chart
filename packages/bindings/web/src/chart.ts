@@ -563,7 +563,7 @@ export class EngineChart {
    * How the view stands against the latest bar, and how much room the axes take (pixels from the chart's right and bottom
    * edges to the plot), as of the last frame; null before there is data. For host chrome that floats over the plot.
    */
-  getNavigationState (): { following: boolean, latestVisible: boolean, priceRangeManual: boolean, axisSide: 'left' | 'right', axisWidth: number, timeStripHeight: number } | null {
+  getNavigationState (): { following: boolean, latestVisible: boolean, priceRangeManual: boolean, axisSide: 'left' | 'right', axisWidth: number, timeStripHeight: number, panes: ReadonlyArray<{ id: string, top: number, height: number }> } | null {
     const frame = this.frame
     const last = frame === null ? undefined : frame.panes[frame.panes.length - 1]
     if (this.disposed || frame === null || last === undefined || frame.snapshot.length === 0) return null
@@ -574,7 +574,8 @@ export class EngineChart {
       priceRangeManual: this.layout.priceScale?.range !== undefined || Object.values(this.layout.paneScales ?? {}).some(scale => scale.range !== undefined),
       axisSide: g.axisSide === 'left' ? 'left' : 'right',
       axisWidth: g.axisSide === 'left' ? g.left : g.width - g.right,
-      timeStripHeight: last.top + last.height - (last.top + last.frame.model.geometry.bottom)
+      timeStripHeight: last.top + last.height - (last.top + last.frame.model.geometry.bottom),
+      panes: frame.panes.map(pane => ({ id: pane.id, top: pane.top, height: pane.height }))
     }
   }
 
