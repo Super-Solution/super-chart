@@ -292,7 +292,10 @@ export function attachEngineGestures (
     if (panSign !== 0) wheel.pan = panSign
     if (zoomSign !== 0) wheel.zoom = zoomSign
     const x = e.clientX - bounds().left
-    if (zoom !== 0) wheel.target = zoomViewport(wheel.target, frame.length, Math.exp(-zoom * 0.002), (x - frame.left) / frame.width, view.getLimits())
+    // A trackpad pinch arrives as ctrl+wheel with small deltas (a few pixels each); a mouse wheel with ctrl held sends notches of
+    // 50 or more. The pinch gets five times the gain so two fingers can cross the whole zoom range in one stroke.
+    const gain = e.ctrlKey && Math.abs(zoom) < 50 ? 0.01 : 0.002
+    if (zoom !== 0) wheel.target = zoomViewport(wheel.target, frame.length, Math.exp(-zoom * gain), (x - frame.left) / frame.width, view.getLimits())
     if (pan !== 0) {
       const bars = pan / frame.width * Math.max(0, viewportSpan(wheel.target) - 1)
       wheel.target = clampViewport({ i0: wheel.target.i0 + bars, i1: wheel.target.i1 + bars }, frame.length, view.getLimits())
@@ -302,7 +305,15 @@ export function attachEngineGestures (
   }, false)
   on('keydown', event => {
     const e = event as KeyboardEvent
-    if (editable(e.target) || e.ctrlKey || e.metaKey || e.isComposing) return
+    if (editable(e.target) || e.isComposing) return
+    // Ctrl (Cmd) with Up or Down zooms about the centre, as in TradingView; other ctrl/cmd chords belong to the host.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      flush(); clear()
+      view.zoom(e.key === 'ArrowUp' ? 1.5 : 1 / 1.5)
+      e.preventDefault()
+      return
+    }
+    if (e.ctrlKey || e.metaKey) return
     if (e.altKey) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         flush(); clear()

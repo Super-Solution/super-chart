@@ -17,7 +17,7 @@ export interface EngineChartOptions {
   /** Ask for older history while this many bars are left of the view (default about 1.5 screens); 0 asks only at the edge. */
   prefetchBars?: number
   /** Visible candle bounds for wheel, pinch, keyboard and programmatic navigation. */
-  viewport?: { minBars?: number, maxBars?: number, rightPaddingBars?: number, minCandleSpacing?: number, maxCandleSpacing?: number }
+  viewport?: { minBars?: number, maxBars?: number, rightPaddingBars?: number, overscrollBars?: number, minCandleSpacing?: number, maxCandleSpacing?: number }
   /** Optional quality budget per Canvas layer; default uses the device pixel ratio. */
   resolution?: { maxPixelRatio?: number, maxCanvasPixels?: number }
   mode?: CandleMode
@@ -160,7 +160,9 @@ export class EngineChart {
     this.layout = copyLayout(options.layout ?? {})
     validateEngineLayout(this.layout)
     validatePriceScale(this.layout.priceScale ?? {})
-    this.viewportOptions = { minBars: 20, maxBars: 1200, rightPaddingBars: 12, ...options.viewport }
+    // Zoom reaches about five bars across the plot (150px a candle) and several thousand bars out; the plot may be scrolled until only
+    // the latest candle is left on screen.
+    this.viewportOptions = { minBars: 5, maxBars: 3000, rightPaddingBars: 12, overscrollBars: 10000, minCandleSpacing: 1, maxCandleSpacing: 150, ...options.viewport }
     viewportLimitsForWidth(0, this.viewportOptions)
     this.resolution = { ...options.resolution }
     if (this.resolution.maxPixelRatio !== undefined && (!Number.isFinite(this.resolution.maxPixelRatio) || this.resolution.maxPixelRatio <= 0)) throw new RangeError('Pixel ratio cap must be positive and finite')

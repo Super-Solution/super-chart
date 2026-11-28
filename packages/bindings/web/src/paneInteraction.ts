@@ -115,6 +115,29 @@ export function attachPaneInteraction (
   }, { signal: abort.signal })
   element.addEventListener('pointercancel', stop, { signal: abort.signal })
   element.addEventListener('lostpointercapture', event => { if (event.pointerId === drag?.pointer) stop() }, { signal: abort.signal })
+  // The wheel over the price axis scales the price range about the pointer and leaves the time range alone. A burst of
+  // events keeps scaling the same starting scale, because the frame is only redrawn on the next animation frame.
+  let axisWheel: { scale: EngineFrame['panes'][number]['scale'], y: number, top: number, bottom: number, factor: number, range: readonly [number, number] } | null = null
+  element.addEventListener('wheel', event => {
+    if (drag !== null) return
+    const value = frame()
+    if (value === null || value.snapshot.length === 0) return
+    const p = point(event), hit = area(value, p.x, p.y)
+    if (hit !== null) return
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1
+    const dy = Math.max(-400, Math.min(400, (event.deltaY !== 0 ? event.deltaY : event.deltaX) * unit))
+    if (!Number.isFinite(dy) || dy === 0) return
+    consume(event); cancelNavigation()
+    const g = value.model.geometry, current = layout().priceScale?.range
+    const continuing = axisWheel !== null && current !== undefined && current[0] === axisWheel.range[0] && current[1] === axisWheel.range[1] && Math.abs(p.y - axisWheel.y) < 40
+    if (!continuing) axisWheel = { scale: value.panes[0].scale, y: p.y, top: g.top, bottom: g.bottom, factor: 1, range: [0, 0] }
+    const w = axisWheel!
+    w.factor = Math.max(1 / 64, Math.min(64, w.factor * Math.exp(dy * (event.ctrlKey ? 0.01 : 0.002))))
+    const a = w.scale.value(w.y + (w.top - w.y) * w.factor), b = w.scale.value(w.y + (w.bottom - w.y) * w.factor)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b || (layout().priceScale?.mode === 'log' && Math.min(a, b) <= 0)) return
+    w.range = [Math.min(a, b), Math.max(a, b)]
+    setLayout({ priceScale: { ...layout().priceScale, range: w.range as [number, number] } })
+  }, { signal: abort.signal, passive: false })
   element.addEventListener('dblclick', event => {
     const value = frame(), p = point(event)
     if (value === null) return

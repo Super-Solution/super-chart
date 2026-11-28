@@ -85,7 +85,7 @@ export class RealtimeView {
   setLimits (limits: ViewportLimits): void {
     if (this._disposed) return
     const next = resolveViewportLimits(limits)
-    if (next.minBars === this._limits.minBars && next.maxBars === this._limits.maxBars && next.rightPaddingBars === this._limits.rightPaddingBars) return
+    if (next.minBars === this._limits.minBars && next.maxBars === this._limits.maxBars && next.rightPaddingBars === this._limits.rightPaddingBars && next.overscrollBars === this._limits.overscrollBars) return
     this._limits = Object.freeze(next)
     this._count = this._validCount(this._count)
     this._viewport = this._following ? this._default(this._count) : this._clamp(this._viewport)
@@ -265,6 +265,11 @@ export class RealtimeView {
       // A page can leave the person still near the new edge (a fast fling, or a short page): keep filling ahead. Later,
       // so the loader has finished handling this answer.
       void Promise.resolve().then(() => { this.prefetchHistory() })
+    } else if (this._continuous && change.kind === 'tail' && this._length > oldLength && this._viewport.i1 >= oldLength - 1) {
+      // The latest candle is on screen: stay with it as it advances, the way a terminal does (it keeps its offset from the
+      // right edge instead of letting a new bar push the view one candle further from the latest).
+      const added = this._length - oldLength
+      this._viewport = this._clamp({ i0: this._viewport.i0 + added, i1: this._viewport.i1 + added })
     } else {
       this._viewport = this._clamp(this._viewport)
     }

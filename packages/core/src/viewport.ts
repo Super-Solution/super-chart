@@ -4,16 +4,26 @@ export interface Viewport { i0: number; i1: number }
 export const MIN_BARS = 12;
 
 /** Optional host limits. Native callers retain the historical 12-to-history range. */
-export interface ViewportLimits { minBars?: number; maxBars?: number; rightPaddingBars?: number }
+export interface ViewportLimits {
+  minBars?: number; maxBars?: number
+  /** Empty bars the default window leaves right of the latest candle. */
+  rightPaddingBars?: number
+  /**
+   * How far past the latest candle a continuous viewport may be scrolled, in bars (never less than `rightPaddingBars`;
+   * the latest candle always stays on screen). Default: `rightPaddingBars`, the historical hard stop.
+   */
+  overscrollBars?: number
+}
 
 export function resolveViewportLimits(limits: ViewportLimits = {}): Required<ViewportLimits> {
   const minBars = limits.minBars ?? MIN_BARS;
   const maxBars = limits.maxBars ?? Number.MAX_SAFE_INTEGER;
   const rightPaddingBars = limits.rightPaddingBars ?? 0;
-  if (!Number.isSafeInteger(minBars) || minBars < 1 || !Number.isSafeInteger(maxBars) || maxBars < minBars || !Number.isSafeInteger(rightPaddingBars) || rightPaddingBars < 0) {
+  const overscrollBars = Math.max(rightPaddingBars, limits.overscrollBars ?? rightPaddingBars);
+  if (!Number.isSafeInteger(minBars) || minBars < 1 || !Number.isSafeInteger(maxBars) || maxBars < minBars || !Number.isSafeInteger(rightPaddingBars) || rightPaddingBars < 0 || !Number.isSafeInteger(overscrollBars)) {
     throw new RangeError('Viewport bounds must be safe integers: 1 <= minBars <= maxBars, rightPaddingBars >= 0');
   }
-  return { minBars, maxBars, rightPaddingBars };
+  return { minBars, maxBars, rightPaddingBars, overscrollBars };
 }
 /**
  * The opening window.
