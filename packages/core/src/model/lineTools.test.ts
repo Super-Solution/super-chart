@@ -137,3 +137,24 @@ describe('polyline', () => {
     expect(primitives.filter(item => item.kind === 'text')).toHaveLength(0)
   })
 })
+
+describe('triangle pattern', () => {
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  const prices = [120, 100, 115, 105]
+  const drawing = { id: 't', type: 'triangle-pattern', anchors: prices.map((price, i) => ({ timestamp: (i + 1) * 10000, price })) } as unknown as Drawing
+  it('has four points', () => {
+    expect(DRAWING_TYPES).toContain('triangle-pattern')
+    expect(drawingAnchorCount('triangle-pattern')).toBe(4)
+  })
+  it('joins the points in order, draws the two trend lines A-C and B-D, and labels the corners A to D', () => {
+    const geometry = projectDrawing(drawing, (timestamp, price) => ({ x: timestamp / 100, y: 200 - price }), bounds)
+    const primitives = geometry?.primitives ?? []
+    const lines = primitives.filter(item => item.kind === 'line')
+    expect(lines).toHaveLength(5)
+    expect(lines.slice(3)).toEqual([
+      { kind: 'line', from: { x: 100, y: 80 }, to: { x: 300, y: 85 } },
+      { kind: 'line', from: { x: 200, y: 100 }, to: { x: 400, y: 95 } }
+    ])
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(['(A)', '(B)', '(C)', '(D)'])
+  })
+})
