@@ -9,6 +9,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 - **Cross line:** a new one-point drawing (`'cross-line'`, in the Lines group, `Alt+C` puts it where the mouse points) draws a horizontal and a vertical line through one price and time, as TradingView's tool of the same name.
 - **Info line:** a new two-point drawing (`'info-line'`, in the Lines group) is a segment that reads out the price change, its percentage and the time it spans, as TradingView's Info line (bars and angle are not shown).
 - **Trend angle and Cyclic lines:** two more TradingView drawings in the Lines group. *Trend angle* is a line labelled with its angle on screen; *Cyclic lines* repeats vertical lines at the time distance between its two points, both ways across the plot.
+- **Head and shoulders:** a seven-point pattern drawing (`'head-and-shoulders'`, in the Patterns group) joins start, left shoulder, left trough, head, right trough, right shoulder and end, marks `(LS)`, `(H)` and `(RS)`, and runs the neckline through the two troughs.
 
 ## 0.15.2
 

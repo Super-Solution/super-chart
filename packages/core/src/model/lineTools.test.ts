@@ -53,3 +53,20 @@ describe('trend angle and cyclic lines', () => {
     expect((geometry?.primitives ?? []).filter(item => item.kind === 'line')).toEqual([])
   })
 })
+
+describe('head and shoulders', () => {
+  const anchors = [0, 1, 2, 3, 4, 5, 6].map(i => ({ timestamp: i, price: [10, 14, 11, 18, 11, 14, 10][i] }))
+  const drawing = { id: 'h', type: 'head-and-shoulders', anchors } as unknown as Drawing
+  it('takes seven points', () => {
+    expect(DRAWING_TYPES).toContain('head-and-shoulders')
+    expect(drawingAnchorCount('head-and-shoulders')).toBe(7)
+  })
+  it('joins the points, names the shoulders and the head, and runs the neckline on past the second trough', () => {
+    const geometry = projectDrawing(drawing, (timestamp, price) => ({ x: timestamp * 50, y: 200 - price * 8 }), { left: 0, top: 0, right: 400, bottom: 200 })
+    const primitives = geometry?.primitives ?? []
+    const labels = primitives.flatMap(item => item.kind === 'text' ? [item.text] : [])
+    expect(labels).toEqual(['(LS)', '(H)', '(RS)'])
+    const neckline = primitives.filter(item => item.kind === 'line').find(item => item.from.x === 100 && item.to.x === 400 && item.from.y === item.to.y)
+    expect(neckline).toBeDefined()
+  })
+})

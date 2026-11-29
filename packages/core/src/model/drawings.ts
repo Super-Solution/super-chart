@@ -14,7 +14,7 @@ export const DRAWING_TYPES = Object.freeze([
   'arrow-up', 'arrow-down', 'price-line', 'curve', 'arc', 'double-curve', 'flag',
   'regression-trend', 'disjoint-channel', 'rotated-rectangle', 'fibonacci-line', 'fibonacci-circle',
   'fibonacci-spiral', 'fibonacci-fan', 'fibonacci-time-zone', 'gann-box', 'gann-fan', 'gann-square', 'fibonacci-arcs',
-  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'position-long', 'position-short',
+  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'head-and-shoulders', 'position-long', 'position-short',
   'price-time-range', 'forecast', 'note', 'callout', 'signpost', 'pin', 'image',
   'anchored-vwap', 'fixed-range-volume-profile', 'anchored-volume-profile', 'brush', 'highlighter'
 ] as const)
@@ -135,6 +135,7 @@ export function drawingAnchorCount (type: DrawingType): number {
     case 'xabcd': return 5
     case 'five-waves': return 6
     case 'eight-waves': return 9
+    case 'head-and-shoulders': return 7
     default: return 2
   }
 }
