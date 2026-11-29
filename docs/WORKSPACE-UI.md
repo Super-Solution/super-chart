@@ -442,6 +442,27 @@ own picker.
   appends host entries after a divider; `contextMenu: false` leaves the browser's
   own menu alone. The `target` passed to `items` carries the drawing id and the
   price/time under the pointer.
+- **Candle colours:** the Chart menu's *Rising colour* and *Falling colour* (or `workspace.setCandleColors({ up: '#2962ff', down: '#f7a600' })`, `#rrggbb` only) recolour candles, volume and the legend. A theme preset sets both again, so pick the theme first. Saved with the document.
+- **Last price:** the Chart menu's *Last price* switch (palette, `workspace.setLastPriceVisible(false)`, or `render.lastPrice`: `'label-line'`, `'label'`, `'none'`) hides the newest bar's tag on the axis, its dashed line and the countdown under it. Saved with the document.
+- **Export data:** the menu's *Export loaded bars as CSV* (also in the palette, and `workspace.exportCsv()`) saves the bars the chart holds
+  (`time` in UTC ISO 8601, `timestamp` in ms, open, high, low, close, volume; oldest first). Scroll back or use a longer range
+  first for more history; indicator values are not part of it.
+- **Price alerts are the host's.** The chart has no alert backend, but the menu and the drawing layer give a host what it
+  needs: add an entry that creates the alert in the host's own service, and draw its level as a locked horizontal line.
+
+  ```ts
+  contextMenu: {
+    items: ({ point }) => point === null ? [] : [{
+      id: 'alert.add',
+      label: `Add alert at ${point.price.toFixed(2)}`,
+      run: () => { void myAlerts.create({ price: point.price }).then(alert => {
+        workspace.chart.drawings.add({ id: `alert-${alert.id}`, type: 'horizontal', locked: true, anchors: [{ timestamp: point.timestamp, price: alert.price }] })
+      }) }
+    }]
+  }
+  ```
+
+  A locked drawing is not removed by `remove`: unlock it first (`drawings.update(id, { locked: false })`, then `drawings.remove(id)`). Whether the alert fires is the host's server's job.
 - The object tree (Objects) lists indicators, drawings and host annotations with
   show/hide, lock and remove. Host annotations are listed read-only: the host owns
   them.

@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.2
+
+- **Candle colours:** the Chart menu has *Rising colour* and *Falling colour* pickers, and `workspace.setCandleColors({ up, down })` takes `#rrggbb`. They drive candles, volume and the legend and are saved with the document; choosing a theme sets them again.
+- **Last price on/off:** new render option `lastPrice` (`'label-line'` default, `'label'`, `'none'`), a Chart-menu switch, palette command and `workspace.setLastPriceVisible(visible)`. Off hides the price tag on the axis, the dashed line and the bar-close countdown under the tag. It is saved with the workspace document.
+- **Export the loaded bars as CSV:** `workspace.exportCsv()`, the palette command and the right-click menu entry save `time` (UTC, ISO 8601), `timestamp` (ms), open, high, low, close and volume, oldest first, for the bars loaded in the chart. Indicator values are not included.
+
 ## 0.15.1
 
 - **Zoom out further:** the web chart's default window limits are now `maxBars` 5000 and `minCandleSpacing` 0.25 (were 3000 and 1), so a 1,300px plot can show up to 5,000 bars (before, no more than about one bar per pixel, 1,300). Bars under a pixel wide draw as a dense band, as on other charts. Set `chart: { viewport: { maxBars: 3000, minCandleSpacing: 1 } }` for the 0.15.0 limits.

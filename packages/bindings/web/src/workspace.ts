@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/promise-function-async -- Load methods validate synchronously and return the shared queue promise without an async wrapper. */
 import { EngineChart, type EngineChartOptions, type EngineConfiguration } from './chart'
 import { formatDateQuery, parseDateQuery } from './goToDate'
+import { barsToCsv } from './csv'
 import { CompareOverlays, type CompareInfo } from './compareOverlay'
 import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
 import { EngineAnnotations, attachAnnotationIntents, type AnnotationIntentEvent, type EngineAnnotationTheme } from './annotations'
-import { themeName } from './tokens'
+import { themeName, colors as themeColors } from './tokens'
 import type { HoldDrawEvent } from './holdDraw'
 import { AUTO_THEME, WORKSPACE_CHROME_VARS, followColorScheme, getWorkspaceTheme, listWorkspaceThemes, resolveThemeName, type WorkspaceChromeKey, type WorkspaceThemeName } from './theme'
 import { createTranslator, resolveLocale, type Translator } from './i18n'
@@ -165,6 +166,7 @@ function validTheme (theme: unknown): WorkspaceThemeName {
   return theme
 }
 /** "Name · interval · exchange", the way the legend opens. The ticker stands in for a missing name. */
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
 function legendTitleOf (symbol: SymbolInfo, period: Period): string {
   const name = symbol.name !== undefined && symbol.name !== '' ? symbol.name : symbol.ticker
   return [name, period.text ?? `${period.multiplier}${period.timespan}`, symbol.exchange].filter(part => part !== undefined && part !== '').join(' · ')
@@ -270,6 +272,9 @@ export class ChartWorkspace {
   private marksToggle: HTMLButtonElement | null = null
   private watermarkToggle: HTMLButtonElement | null = null
   private legendToggle: HTMLButtonElement | null = null
+  private lastPriceToggle: HTMLButtonElement | null = null
+  private upColorInput: HTMLInputElement | null = null
+  private downColorInput: HTMLInputElement | null = null
   /** The watermark the host passed in `chart.render`, if any; the viewer can hide it and bring it back. */
   private readonly hostWatermark: { readonly title: string, readonly subtitle?: string } | undefined
   private syncAppearance: () => void = () => {}
@@ -572,15 +577,29 @@ export class ChartWorkspace {
     this.listen(grid, 'change', () => { this.run(() => { this.chart.setRenderOptions({ gridLines: grid.value as GridMode }) }) })
     this.watermarkToggle = this.control('watermark.toggle', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { title: 'watermark.toggle.title' })
     this.legendToggle = this.control('legend.toggle', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { title: 'legend.toggle.title' })
-    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle)
+    this.lastPriceToggle = this.control('lastPrice.toggle', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { title: 'lastPrice.toggle.title' })
+    const colorInput = (key: 'up' | 'down'): HTMLInputElement => {
+      const input = this.node('input'); input.type = 'color'; input.className = 'sc-color'
+      this.bind(() => { input.title = this.t(key === 'up' ? 'candleColor.up.title' : 'candleColor.down.title') })
+      this.listen(input, 'input', () => { this.run(() => { this.setCandleColors({ [key]: input.value }) }) })
+      return input
+    }
+    this.upColorInput = colorInput('up'); this.downColorInput = colorInput('down')
+    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.field('candleColor.up', this.upColorInput), this.field('candleColor.down', this.downColorInput), this.lastPriceToggle)
     this.syncAppearance = () => {
       const render = this.chart.getRenderOptions()
       grid.value = render.gridLines ?? 'horizontal'
       this.watermarkToggle?.setAttribute('aria-pressed', String(render.watermark !== null))
       this.legendToggle?.setAttribute('aria-pressed', String(render.legend !== false))
+      this.lastPriceToggle?.setAttribute('aria-pressed', String(render.lastPrice !== 'none'))
+      // With no colour set the theme's own is in use; show that one, not the input's black.
+      const base = themeColors(render.theme)
+      const up = render.up ?? base.up, down = render.down ?? base.down
+      if (this.upColorInput !== null && HEX_COLOR.test(up)) this.upColorInput.value = up
+      if (this.downColorInput !== null && HEX_COLOR.test(down)) this.downColorInput.value = down
     }
     // The chart does not exist yet while the toolbar is built; syncPresentation runs this once it does.
-    this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false))
+    this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false)); this.lastPriceToggle.setAttribute('aria-pressed', String(options.chart?.render?.lastPrice !== 'none'))
     // Only a feed that can supply marks gets the switch; without getMarks there is nothing to show or hide.
     if (typeof options.datafeed.getMarks === 'function') {
       this.marksToggle = this.control('marks.toggle', () => { this.setMarksVisible(!this.marks.visible) }, { title: 'marks.toggle.title' })
@@ -1363,6 +1382,7 @@ export class ChartWorkspace {
     this.applyChromeTheme(preset)
     this.chart.setRenderOptions({ ...getWorkspaceTheme(preset)!.render })
     this.annotations.setTheme(this.annotationTheme())
+    this.syncAppearance()
   }
 
   /**
@@ -1421,6 +1441,30 @@ export class ChartWorkspace {
     if (typeof visible !== 'boolean') throw new TypeError('setWatermarkVisible needs true or false')
     this.chart.setRenderOptions({ watermark: visible ? this.hostWatermark ?? watermarkOf(this.symbol, this.period) : null })
     this.syncAppearance()
+  }
+
+  /**
+   * The rising and falling colours of candles, volume and the legend, as `#rrggbb`. A preset (`setTheme`) sets them again,
+   * so choose a theme first. Saved with the workspace document.
+   */
+  setCandleColors (colors: { up?: string, down?: string }): void {
+    this.assertLive()
+    if (colors === null || typeof colors !== 'object') throw new TypeError('setCandleColors needs { up?, down? }')
+    const next: { up?: string, down?: string } = {}
+    for (const key of ['up', 'down'] as const) {
+      const value = colors[key]
+      if (value === undefined) continue
+      if (typeof value !== 'string' || !HEX_COLOR.test(value)) throw new TypeError(`The ${key} colour must be #rrggbb`)
+      next[key] = value
+    }
+    this.chart.setRenderOptions(next); this.syncAppearance()
+  }
+
+  /** Shows or hides the last price: its tag on the price axis, the dashed line across the plot and the bar-close countdown under the tag. */
+  setLastPriceVisible (visible: boolean): void {
+    this.assertLive()
+    if (typeof visible !== 'boolean') throw new TypeError('setLastPriceVisible needs true or false')
+    this.chart.setRenderOptions({ lastPrice: visible ? 'label-line' : 'none' }); this.syncAppearance()
   }
 
   /** Shows or hides the OHLC legend and the indicator titles. */
@@ -1881,6 +1925,24 @@ export class ChartWorkspace {
       this.downloading = false
       if (!this.disposed) { this.setLabel(this.downloadButton, this.t('png'), this.t('png.title')); this.updateStatus() }
     }
+  }
+
+  /**
+   * Save the loaded bars (open, high, low, close, volume; oldest first, time in UTC) as a CSV file. Only what is loaded is
+   * saved, so scroll back or use the range buttons first for more history; indicator values are not included.
+   */
+  exportCsv (): void {
+    this.assertLive()
+    try {
+      if (this.getStatus().state !== 'ready') throw new Error(this.t('csv.needData'))
+      const bars = this.chart.dataPort.getDataList()
+      const filename = `${this.symbol.ticker.replace(/[^a-z0-9._-]/gi, '_')}-${this.period.text.replace(/[^a-z0-9._-]/gi, '_')}.csv`
+      const url = this.win.URL.createObjectURL(new this.win.Blob([barsToCsv(bars)], { type: 'text/csv;charset=utf-8' })), link = this.node('a')
+      link.href = url; link.download = filename
+      this.root.append(link); link.click(); link.remove()
+      const timer = this.win.setTimeout(() => { this.win.URL.revokeObjectURL(url); this.downloads.delete(timer) }, 1000)
+      this.downloads.set(timer, url)
+    } catch (error) { this.showNotice(error) }
   }
 
   /** Put the chart as a PNG on the clipboard (the same picture as the camera button saves). A browser without image clipboard access says so. */
@@ -2463,7 +2525,8 @@ export class ChartWorkspace {
       { id: 'view.fit', label: this.t('context.fit'), separator: items.length > 0, run: () => { this.fitPriceScale() } },
       { id: 'view.reset', label: this.t('context.reset'), run: () => { this.resetChartView() } },
       { id: 'view.latest', label: this.t('context.latest'), run: () => { this.chart.view.followLatest() } },
-      { id: 'image.copy', label: this.t('png.copy'), separator: true, run: () => { void this.copyImage() } }
+      { id: 'image.copy', label: this.t('png.copy'), separator: true, run: () => { void this.copyImage() } },
+      { id: 'data.csv', label: this.t('csv.title'), run: () => { this.exportCsv() } }
     )
     if (this.chart.drawings.getSnapshot().drawings.length > 0) items.push({ id: 'drawings.toggle', label: this.t(this.chart.drawings.getSnapshot().viewHidden ? 'draw.showAll' : 'draw.hideAll'), run: () => { this.chart.drawings.setViewHidden(!this.chart.drawings.getSnapshot().viewHidden) } })
     if (this.chart.drawings.getSnapshot().drawings.length > 0) items.push({ id: 'drawings.clear', label: this.t('context.removeAll'), danger: true, separator: true, run: () => { this.chart.drawings.clear() } })
@@ -2500,6 +2563,7 @@ export class ChartWorkspace {
     add('view.zoomBox', t('draw.zoomBox'), 'palette.group.view', () => { this.chart.armZoomBox(); this.setToolValue(null) }, { shortcut: 'Alt+Z', keywords: ['zoom', 'box', 'rectangle', 'magnify', 'region'] })
     for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })
+    add('view.lastPrice', t('palette.lastPrice'), 'palette.group.view', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { keywords: ['last', 'price', 'line', 'label', 'countdown', 'tag'] })
     add('view.watermark', t('palette.watermark'), 'palette.group.view', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { keywords: ['watermark', 'symbol', 'background'] })
     add('view.legendVisible', t('palette.legendVisible'), 'palette.group.view', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { keywords: ['legend', 'ohlc', 'title', 'hide', 'show'] })
     add('view.legend', t(this.legendCollapsed ? 'legend.unfold' : 'legend.fold'), 'palette.group.view', () => { this.setLegendCollapsed(!this.legendCollapsed) }, { keywords: ['legend', 'indicators', 'fold', 'collapse', 'hide'] })
@@ -2518,6 +2582,7 @@ export class ChartWorkspace {
     add('replay.play', t(this.getReplayState().playing ? 'replay.pause' : 'replay.play'), 'palette.group.replay', () => { if (this.getReplayState().playing) this.pauseReplay(); else this.playReplay() }, { when: () => replaying })
     add('replay.exit', t('replay.exit'), 'palette.group.replay', () => { this.exitReplay() }, { when: () => replaying })
     add('workspace.png', t('png.title'), 'palette.group.general', () => { void this.download() }, { shortcut: 'Alt+S' })
+    add('workspace.csv', t('csv.title'), 'palette.group.general', () => { this.exportCsv() }, { keywords: ['csv', 'export', 'data', 'spreadsheet', 'excel', 'download'], when: () => this.getStatus().state === 'ready' })
     return [...commands, ...this.commandRegistry.list()]
   }
 

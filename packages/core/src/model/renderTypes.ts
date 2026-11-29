@@ -33,6 +33,8 @@ export interface EngineRenderOptions {
   grid?: string
   /** Which grid lines the price pane draws: price levels only (default), time ticks only, both, or none. */
   gridLines?: 'horizontal' | 'vertical' | 'both' | 'none'
+  /** The newest bar's price on the price axis: its tag and a dashed line across the plot (default), the tag alone, or neither (the countdown under the tag goes with it). */
+  lastPrice?: 'label-line' | 'label' | 'none'
   text?: string
   up?: string
   down?: string
