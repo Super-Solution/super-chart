@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/promise-function-async -- Load methods validate synchronously and return the shared queue promise without an async wrapper. */
 import { EngineChart, type EngineChartOptions, type EngineConfiguration } from './chart'
 import { formatDateQuery, parseDateQuery } from './goToDate'
+import { barsToCsv } from './csv'
 import { CompareOverlays, type CompareInfo } from './compareOverlay'
 import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
@@ -1883,6 +1884,24 @@ export class ChartWorkspace {
     }
   }
 
+  /**
+   * Save the loaded bars (open, high, low, close, volume; oldest first, time in UTC) as a CSV file. Only what is loaded is
+   * saved, so scroll back or use the range buttons first for more history; indicator values are not included.
+   */
+  exportCsv (): void {
+    this.assertLive()
+    try {
+      if (this.getStatus().state !== 'ready') throw new Error(this.t('csv.needData'))
+      const bars = this.chart.dataPort.getDataList()
+      const filename = `${this.symbol.ticker.replace(/[^a-z0-9._-]/gi, '_')}-${this.period.text.replace(/[^a-z0-9._-]/gi, '_')}.csv`
+      const url = this.win.URL.createObjectURL(new this.win.Blob([barsToCsv(bars)], { type: 'text/csv;charset=utf-8' })), link = this.node('a')
+      link.href = url; link.download = filename
+      this.root.append(link); link.click(); link.remove()
+      const timer = this.win.setTimeout(() => { this.win.URL.revokeObjectURL(url); this.downloads.delete(timer) }, 1000)
+      this.downloads.set(timer, url)
+    } catch (error) { this.showNotice(error) }
+  }
+
   /** Put the chart as a PNG on the clipboard (the same picture as the camera button saves). A browser without image clipboard access says so. */
   private async copyImage (): Promise<void> {
     if (this.disposed) return
@@ -2463,7 +2482,8 @@ export class ChartWorkspace {
       { id: 'view.fit', label: this.t('context.fit'), separator: items.length > 0, run: () => { this.fitPriceScale() } },
       { id: 'view.reset', label: this.t('context.reset'), run: () => { this.resetChartView() } },
       { id: 'view.latest', label: this.t('context.latest'), run: () => { this.chart.view.followLatest() } },
-      { id: 'image.copy', label: this.t('png.copy'), separator: true, run: () => { void this.copyImage() } }
+      { id: 'image.copy', label: this.t('png.copy'), separator: true, run: () => { void this.copyImage() } },
+      { id: 'data.csv', label: this.t('csv.title'), run: () => { this.exportCsv() } }
     )
     if (this.chart.drawings.getSnapshot().drawings.length > 0) items.push({ id: 'drawings.toggle', label: this.t(this.chart.drawings.getSnapshot().viewHidden ? 'draw.showAll' : 'draw.hideAll'), run: () => { this.chart.drawings.setViewHidden(!this.chart.drawings.getSnapshot().viewHidden) } })
     if (this.chart.drawings.getSnapshot().drawings.length > 0) items.push({ id: 'drawings.clear', label: this.t('context.removeAll'), danger: true, separator: true, run: () => { this.chart.drawings.clear() } })
@@ -2518,6 +2538,7 @@ export class ChartWorkspace {
     add('replay.play', t(this.getReplayState().playing ? 'replay.pause' : 'replay.play'), 'palette.group.replay', () => { if (this.getReplayState().playing) this.pauseReplay(); else this.playReplay() }, { when: () => replaying })
     add('replay.exit', t('replay.exit'), 'palette.group.replay', () => { this.exitReplay() }, { when: () => replaying })
     add('workspace.png', t('png.title'), 'palette.group.general', () => { void this.download() }, { shortcut: 'Alt+S' })
+    add('workspace.csv', t('csv.title'), 'palette.group.general', () => { this.exportCsv() }, { keywords: ['csv', 'export', 'data', 'spreadsheet', 'excel', 'download'], when: () => this.getStatus().state === 'ready' })
     return [...commands, ...this.commandRegistry.list()]
   }
 

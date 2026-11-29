@@ -442,6 +442,9 @@ own picker.
   appends host entries after a divider; `contextMenu: false` leaves the browser's
   own menu alone. The `target` passed to `items` carries the drawing id and the
   price/time under the pointer.
+- **Export data:** the menu's *Export loaded bars as CSV* (also in the palette, and `workspace.exportCsv()`) saves the bars the chart holds
+  (`time` in UTC ISO 8601, `timestamp` in ms, open, high, low, close, volume; oldest first). Scroll back or use a longer range
+  first for more history; indicator values are not part of it.
 - **Price alerts are the host's.** The chart has no alert backend, but the menu and the drawing layer give a host what it
   needs: add an entry that creates the alert in the host's own service, and draw its level as a locked horizontal line.
 

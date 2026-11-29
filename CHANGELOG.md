@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.2 (unreleased)
+
+- **Export the loaded bars as CSV:** `workspace.exportCsv()`, the palette command and the right-click menu entry save `time` (UTC, ISO 8601), `timestamp` (ms), open, high, low, close and volume, oldest first, for the bars loaded in the chart. Indicator values are not included.
+
 ## 0.15.1
 
 - **Zoom out further:** the web chart's default window limits are now `maxBars` 5000 and `minCandleSpacing` 0.25 (were 3000 and 1), so a 1,300px plot can show up to 5,000 bars (before, no more than about one bar per pixel, 1,300). Bars under a pixel wide draw as a dense band, as on other charts. Set `chart: { viewport: { maxBars: 3000, minCandleSpacing: 1 } }` for the 0.15.0 limits.
