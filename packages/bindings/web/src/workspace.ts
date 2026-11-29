@@ -6,7 +6,7 @@ import { CompareOverlays, type CompareInfo } from './compareOverlay'
 import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
 import { EngineAnnotations, attachAnnotationIntents, type AnnotationIntentEvent, type EngineAnnotationTheme } from './annotations'
-import { themeName } from './tokens'
+import { themeName, colors as themeColors } from './tokens'
 import type { HoldDrawEvent } from './holdDraw'
 import { AUTO_THEME, WORKSPACE_CHROME_VARS, followColorScheme, getWorkspaceTheme, listWorkspaceThemes, resolveThemeName, type WorkspaceChromeKey, type WorkspaceThemeName } from './theme'
 import { createTranslator, resolveLocale, type Translator } from './i18n'
@@ -592,8 +592,11 @@ export class ChartWorkspace {
       this.watermarkToggle?.setAttribute('aria-pressed', String(render.watermark !== null))
       this.legendToggle?.setAttribute('aria-pressed', String(render.legend !== false))
       this.lastPriceToggle?.setAttribute('aria-pressed', String(render.lastPrice !== 'none'))
-      if (this.upColorInput !== null && typeof render.up === 'string' && HEX_COLOR.test(render.up)) this.upColorInput.value = render.up
-      if (this.downColorInput !== null && typeof render.down === 'string' && HEX_COLOR.test(render.down)) this.downColorInput.value = render.down
+      // With no colour set the theme's own is in use; show that one, not the input's black.
+      const base = themeColors(render.theme)
+      const up = render.up ?? base.up, down = render.down ?? base.down
+      if (this.upColorInput !== null && HEX_COLOR.test(up)) this.upColorInput.value = up
+      if (this.downColorInput !== null && HEX_COLOR.test(down)) this.downColorInput.value = down
     }
     // The chart does not exist yet while the toolbar is built; syncPresentation runs this once it does.
     this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false)); this.lastPriceToggle.setAttribute('aria-pressed', String(options.chart?.render?.lastPrice !== 'none'))
@@ -1379,6 +1382,7 @@ export class ChartWorkspace {
     this.applyChromeTheme(preset)
     this.chart.setRenderOptions({ ...getWorkspaceTheme(preset)!.render })
     this.annotations.setTheme(this.annotationTheme())
+    this.syncAppearance()
   }
 
   /**
