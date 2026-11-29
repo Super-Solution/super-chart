@@ -408,14 +408,12 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
       break
     }
     case 'info-line': {
-      // A segment that reads itself out: the price change with its percentage, and the time it spans.
+      // A segment that reads itself out: the price change with its percentage at the end (the bars and angle sit mid-line).
       line(a, b)
-      const delta = value.anchors[1].price - value.anchors[0].price, span = Math.abs(value.anchors[1].timestamp - value.anchors[0].timestamp)
+      const delta = value.anchors[1].price - value.anchors[0].price
       if (!Number.isFinite(delta)) break
       const percent = delta / Math.abs(value.anchors[0].price) * 100
-      const [unit, divisor]: [string, number] = span >= 86400000 ? ['d', 86400000] : span >= 3600000 ? ['h', 3600000]
-        : span >= 60000 ? ['m', 60000] : span >= 1000 ? ['s', 1000] : ['ms', 1]
-      measurement(`${Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · ` : ''}${Number((span / divisor).toFixed(2))} ${unit} · Δ`, delta)
+      measurement(`${Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · ` : ''}Δ`, delta)
       break
     }
     case 'time-range': {
