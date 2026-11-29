@@ -139,22 +139,33 @@ describe('polyline', () => {
 })
 
 describe('triangle pattern', () => {
-  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
-  const prices = [120, 100, 115, 105]
-  const drawing = { id: 't', type: 'triangle-pattern', anchors: prices.map((price, i) => ({ timestamp: (i + 1) * 10000, price })) } as unknown as Drawing
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 200 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 200 - price })
+  const build = (prices: number[]): Drawing => ({ id: 't', type: 'triangle-pattern', anchors: prices.map((price, i) => ({ timestamp: (i + 1) * 10000, price })) }) as unknown as Drawing
   it('has four points', () => {
     expect(DRAWING_TYPES).toContain('triangle-pattern')
     expect(drawingAnchorCount('triangle-pattern')).toBe(4)
   })
-  it('joins the points in order, draws the two trend lines A-C and B-D, and labels the corners A to D', () => {
-    const geometry = projectDrawing(drawing, (timestamp, price) => ({ x: timestamp / 100, y: 200 - price }), bounds)
-    const primitives = geometry?.primitives ?? []
+  it('converging trend lines run on to their apex, which is shaded with the first two corners', () => {
+    // The line through A and C and the line through B and D meet at x = 625, y = 95.75 (screen pixels), ahead of D.
+    const primitives = projectDrawing(build([120, 100, 114, 102]), project, bounds)?.primitives ?? []
     const lines = primitives.filter(item => item.kind === 'line')
-    expect(lines).toHaveLength(5)
-    expect(lines.slice(3)).toEqual([
-      { kind: 'line', from: { x: 100, y: 80 }, to: { x: 300, y: 85 } },
-      { kind: 'line', from: { x: 200, y: 100 }, to: { x: 400, y: 95 } }
-    ])
+    expect(lines).toHaveLength(6)
+    const [side, fromB, toA] = lines.slice(3) as any[] // the polygon's boundary in vertex order A, B, apex
+    expect(side.from).toEqual({ x: 100, y: 80 }); expect(side.to).toEqual({ x: 200, y: 100 })
+    expect(fromB.from).toEqual({ x: 200, y: 100 }); expect(toA.to).toEqual({ x: 100, y: 80 })
+    expect(fromB.to.x).toBeCloseTo(625, 6); expect(fromB.to.y).toBeCloseTo(95.75, 6)
+    expect(toA.from.x).toBeCloseTo(625, 6); expect(toA.from.y).toBeCloseTo(95.75, 6)
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(1)
     expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(['(A)', '(B)', '(C)', '(D)'])
+  })
+  it('lines that do not converge ahead are drawn only between their own points and nothing is shaded', () => {
+    const primitives = projectDrawing(build([120, 100, 125, 95]), project, bounds)?.primitives ?? []
+    const lines = primitives.filter(item => item.kind === 'line')
+    expect(lines.slice(3)).toEqual([
+      { kind: 'line', from: { x: 100, y: 80 }, to: { x: 300, y: 75 } },
+      { kind: 'line', from: { x: 200, y: 100 }, to: { x: 400, y: 105 } }
+    ])
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(0)
   })
 })
