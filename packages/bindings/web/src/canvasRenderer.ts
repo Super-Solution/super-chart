@@ -1,4 +1,4 @@
-import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType } from '@supersolutions/super-chart-core'
+import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, futureBarTime, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType } from '@supersolutions/super-chart-core'
 import { rectPainter, meanSpacing } from './rectPainter'
 import { paintPriceSeries } from './seriesRenderer'
 import { typicalPrice, halfBarWidth } from './geometry'
@@ -180,13 +180,42 @@ function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, ca
   }
 }
 
+/**
+ * The bars of the time axis: the visible ones, and, when the view scrolls past the newest bar, empty future slots with
+ * the times they would have, so the axis keeps naming time there as it does left of the data. Slots only for what is shown.
+ */
+function axisSlots (m: FinancialChartModel, snapshot: EngineRenderFrame['snapshot'], options: EngineRenderOptions): { timestamps: number[], positions: number[] } {
+  const timestamps = m.xKeys as number[], positions = m.xPositions, tail = snapshot.tailTimes
+  const span = snapshot.viewport.i1 - snapshot.viewport.i0
+  if (tail === undefined || snapshot.dataStart === undefined || !(span > 0)) return { timestamps, positions }
+  const g = m.geometry
+  const slots = Math.min(MAX_FUTURE_SLOTS, Math.floor(snapshot.viewport.i1) - snapshot.length + 1)
+  if (slots < 1) return { timestamps, positions }
+  const ts = timestamps.slice(), xs = Array.from(positions)
+  for (let k = 0; k < slots; k++) {
+    const time = futureBarTime(tail, k + 1, options.timespan)
+    if (!Number.isFinite(time)) break
+    ts.push(time); xs.push(g.left + (snapshot.length + k - snapshot.viewport.i0) / span * g.plotWidth)
+  }
+  return { timestamps: ts, positions: xs }
+}
+const MAX_FUTURE_SLOTS = 6000
+
+/** The time of the empty slot under `x` when it lies past the newest bar (NaN elsewhere), for the crosshair's time tag. */
+function futureTimeAt (m: FinancialChartModel, snapshot: EngineRenderFrame['snapshot'], x: number, options: EngineRenderOptions): number {
+  const tail = snapshot.tailTimes, span = snapshot.viewport.i1 - snapshot.viewport.i0, g = m.geometry
+  if (tail === undefined || !(span > 0)) return NaN
+  const ahead = Math.round(snapshot.viewport.i0 + (x - g.left) / g.plotWidth * span) - (snapshot.length - 1)
+  return ahead >= 1 ? futureBarTime(tail, ahead, options.timespan) : NaN
+}
 /** Where the time axis puts its ticks (x in pane pixels), the same choice `paintTimeAxis` makes, for a vertical grid to sit on them. */
-function timeTickXs (ctx: CanvasRenderingContext2D, m: FinancialChartModel, options: EngineRenderOptions): number[] {
-  const g = m.geometry, timestamps = m.xKeys as number[]
-  if (!(timestamps.length > 0 && timestamps.every(key => typeof key === 'number'))) return m.xTickIndices.map(index => m.xPositions[index]).filter(Number.isFinite)
+function timeTickXs (ctx: CanvasRenderingContext2D, m: FinancialChartModel, snapshot: EngineRenderFrame['snapshot'], options: EngineRenderOptions): number[] {
+  const g = m.geometry
+  if (!(m.xKeys.length > 0 && m.xKeys.every(key => typeof key === 'number'))) return m.xTickIndices.map(index => m.xPositions[index]).filter(Number.isFinite)
+  const { timestamps, positions } = axisSlots(m, snapshot, options)
   const sample = ctx.measureText(options.timespan === 'second' ? '00:00:00' : '00:00').width
-  return timeAxisTicks(timestamps, m.xPositions, { timeZone: options.timeZone, symbolTimezone: options.symbolTimezone, timespan: options.timespan, locale: options.locale, minSpacing: sample + 40, left: g.left, right: g.right })
-    .map(tick => m.xPositions[tick.index]).filter(Number.isFinite)
+  return timeAxisTicks(timestamps, positions, { timeZone: options.timeZone, symbolTimezone: options.symbolTimezone, timespan: options.timespan, locale: options.locale, minSpacing: sample + 40, left: g.left, right: g.right })
+    .map(tick => positions[tick.index]).filter(Number.isFinite)
 }
 
 const BOLD_FONT = /^(\d+)\s/
@@ -196,15 +225,15 @@ function boldFont (font: string): string { return font.replace(BOLD_FONT, '700 '
  * The time-axis row: round-time ticks chosen for the width (`timeAxisTicks`), each with a short stroke at its bar and
  * its label clear of the badge and the chart edge. Keys that are not timestamps (category axes) keep the three-point layout.
  */
-function paintTimeAxis (ctx: CanvasRenderingContext2D, m: FinancialChartModel, p: Palette, options: EngineRenderOptions): void {
+function paintTimeAxis (ctx: CanvasRenderingContext2D, m: FinancialChartModel, snapshot: EngineRenderFrame['snapshot'], p: Palette, options: EngineRenderOptions): void {
   const g = m.geometry
-  const timestamps = m.xKeys as number[]
-  const timed = timestamps.length > 0 && timestamps.every(key => typeof key === 'number')
+  const timed = m.xKeys.length > 0 && m.xKeys.every(key => typeof key === 'number')
+  const { timestamps, positions } = timed ? axisSlots(m, snapshot, options) : { timestamps: [], positions: m.xPositions }
   let labels: Array<{ index: number, label: string, emphasised: boolean }>
   if (timed) {
     const seconds = options.timespan === 'second'
     const sample = ctx.measureText(seconds ? '00:00:00' : '00:00').width
-    labels = timeAxisTicks(timestamps, m.xPositions, {
+    labels = timeAxisTicks(timestamps, positions, {
       timeZone: options.timeZone,
       symbolTimezone: options.symbolTimezone,
       timespan: options.timespan,
@@ -223,9 +252,9 @@ function paintTimeAxis (ctx: CanvasRenderingContext2D, m: FinancialChartModel, p
   for (const { index, label, emphasised } of labels) {
     ctx.font = emphasised ? heavy : font
     const width = Math.min(ctx.measureText(label).width, Math.max(1, g.width - 8))
-    const x = timeLabelCentre(m.xPositions[index], width, g.width, 4)
+    const x = timeLabelCentre(positions[index], width, g.width, 4)
     if (x - width / 2 < labelRight + 8) continue
-    ctx.beginPath(); ctx.moveTo(Math.round(m.xPositions[index]) + 0.5, g.bottom); ctx.lineTo(Math.round(m.xPositions[index]) + 0.5, g.bottom + 4); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(Math.round(positions[index]) + 0.5, g.bottom); ctx.lineTo(Math.round(positions[index]) + 0.5, g.bottom + 4); ctx.stroke()
     ctx.fillStyle = emphasised ? options.text ?? p.ink : p.text
     ctx.fillText(label, x, Math.min(g.height - 8, g.bottom + 18), width)
     labelRight = x + width / 2
@@ -315,7 +344,7 @@ export function paintEngineFrame (
         }
       }
       if ((grid === 'vertical' || grid === 'both') && frame.indicatorPane !== true) {
-        for (const tickX of timeTickXs(ctx, m, options)) { const x = Math.round(tickX) + 0.5; ctx.moveTo(x, g.top); ctx.lineTo(x, g.bottom) }
+        for (const tickX of timeTickXs(ctx, m, frame.snapshot, options)) { const x = Math.round(tickX) + 0.5; ctx.moveTo(x, g.top); ctx.lineTo(x, g.bottom) }
       }
       ctx.stroke()
 
@@ -443,7 +472,7 @@ export function paintEngineFrame (
       ctx.fillStyle = p.onMarket; ctx.textAlign = strip.align
       ctx.fillText(options.formatPrice?.(last.close, digits) ?? last.close.toFixed(digits), strip.textX, Math.round(lastY), Math.max(1, strip.width - 10))
     }
-    if (options.showTimeAxis !== false) paintTimeAxis(ctx, m, p, options)
+    if (options.showTimeAxis !== false) paintTimeAxis(ctx, m, frame.snapshot, p, options)
   } finally { ctx.restore() }
 }
 
@@ -567,8 +596,9 @@ export function paintEngineCursor (
       ctx.fillStyle = p.tagText; ctx.textAlign = strip.align
       ctx.fillText(text, strip.textX, y, Math.max(1, strip.width - 10))
     }
-    if (options.showTimeAxis !== false && hit !== null) {
-      const time = timeLabel(timeFormat(options.timeZone ?? 'UTC'), hit.timestamp, options, 'crosshair')
+    const at = hit !== null ? hit.timestamp : free ? futureTimeAt(m, frame.snapshot, x, options) : NaN
+    if (options.showTimeAxis !== false && Number.isFinite(at)) {
+      const time = timeLabel(timeFormat(options.timeZone ?? 'UTC'), at, options, 'crosshair')
       const timeWidth = Math.min(g.width - 8, ctx.measureText(time).width + 12)
       const timeX = timeLabelCentre(px, timeWidth, g.width, 2)
       const timeY = Math.min(g.height - 8, g.bottom + 18)

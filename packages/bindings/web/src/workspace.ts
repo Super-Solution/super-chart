@@ -852,6 +852,8 @@ export class ChartWorkspace {
         return
       }
       const typing = key.target instanceof this.win.HTMLElement && key.target.closest('input,textarea,select,[contenteditable="true"]') !== null
+      // The zoom box listens on the plot; with focus on its own rail button Escape would not reach it.
+      if (key.key === 'Escape' && !typing && this.chart.isZoomBoxArmed()) { key.preventDefault(); this.run(() => { this.chart.disarmZoomBox() }); return }
       // `?` lists every command with its shortcut, as in other charting tools; the palette is that list.
       if (key.key === '?' && !typing && !key.ctrlKey && !key.metaKey && !key.altKey && this.paletteEnabled) {
         key.preventDefault(); key.stopPropagation(); this.openCommandPalette(); return
@@ -901,8 +903,8 @@ export class ChartWorkspace {
     // The two buttons a terminal floats over the plot once the view has been moved: back to the latest bar, and reset.
     this.navFab = this.node('div'); this.navFab.className = 'sc-navfab'; this.navFab.setAttribute('role', 'group'); this.navFab.hidden = true
     this.navFab.append(
-      this.control('nav.latest', () => this.run(() => { this.chart.view.followLatest() }), { icon: 'latest', iconOnly: true, title: 'nav.latest.title' }),
-      this.control('nav.reset', () => this.run(() => { this.resetChartView() }), { icon: 'resetView', iconOnly: true, title: 'nav.reset.title' })
+      this.control('nav.latest', () => this.run(() => { this.chart.view.followLatest(); this.refocusPlot() }), { icon: 'latest', iconOnly: true, title: 'nav.latest.title' }),
+      this.control('nav.reset', () => this.run(() => { this.resetChartView(); this.refocusPlot() }), { icon: 'resetView', iconOnly: true, title: 'nav.reset.title' })
     )
     this.navFab.children[0].setAttribute('data-nav', 'latest'); this.navFab.children[1].setAttribute('data-nav', 'reset')
     this.stageNode = stage
@@ -2182,6 +2184,9 @@ export class ChartWorkspace {
     this.navFab.style.right = `${right}px`; this.navFab.style.bottom = `${bottom}px`
   }
 
+  /** Focus returns to the plot after a floating button that may disappear (jump to latest, reset, close a pane), so the keyboard keeps working. */
+  private refocusPlot (): void { this.chartHost.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true }) }
+
   /** Per pane: maximize or restore (any pane while there are several) and remove (indicator panes), shown over the pane's top right. */
   private syncPaneBars (): void {
     const state = this.chart.getNavigationState()
@@ -2192,7 +2197,7 @@ export class ChartWorkspace {
     for (const [id, entry] of this.paneBars) if (!live.has(id)) { entry.bar.remove(); this.paneBars.delete(id) }
     for (const pane of panes) {
       const state2 = state!, isMax = maximized(pane.id), right = state2.axisSide === 'left' ? 10 : state2.axisWidth + 10
-      const key = `${isMax}|${Math.round(pane.top)}|${right}`
+      const small = pane.height < 44, key = `${isMax}|${Math.round(pane.top)}|${right}|${small}`
       let entry = this.paneBars.get(pane.id)
       if (entry === undefined) {
         const bar = this.node('div'); bar.className = 'sc-panebar'; bar.setAttribute('role', 'group')
@@ -2209,6 +2214,7 @@ export class ChartWorkspace {
           const close = this.control('pane.close', () => this.run(() => {
             for (const indicator of this.chart.listIndicators()) if (`indicator:${indicator.id}` === id) this.chart.removeIndicator(indicator.id)
             if (this.chart.getLayoutOptions().paneWeights !== undefined) this.chart.setLayout({ paneWeights: undefined })
+            this.refocusPlot()
           }), { icon: 'stop', iconOnly: true, title: 'pane.close' })
           close.setAttribute('data-pane-action', 'close')
           bar.append(close)
@@ -2224,6 +2230,8 @@ export class ChartWorkspace {
       this.setLabel(toggle, this.t(isMax ? 'pane.restore' : 'pane.maximize'))
       const icon = toggle.querySelector('.sc-icon'); if (icon !== null) icon.replaceWith(createIcon(this.doc, isMax ? 'restore' : 'maximize'))
       entry.bar.style.right = `${right}px`; entry.bar.style.top = `${pane.top + 8}px`
+      // A pane squeezed under the bar's own height (another one maximized) has no room for it; the pane can be restored from the one that fills the chart.
+      entry.bar.hidden = small
     }
   }
 

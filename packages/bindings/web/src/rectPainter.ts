@@ -18,5 +18,18 @@ export function rectPainter (ctx: CanvasRenderingContext2D, mode: 'fill' | 'stro
   const separate = mode === 'fill' && width <= spacing + 0.01
   if (separate) return { add: (x, y, w, h) => { ctx.fillRect(x, y, w, h) }, end: () => {} }
   ctx.beginPath()
-  return { add: (x, y, w, h) => { ctx.rect(x, y, w, h) }, end: () => { if (mode === 'fill') ctx.fill(); else ctx.stroke() } }
+  if (mode === 'stroke') return { add: (x, y, w, h) => { ctx.rect(x, y, w, h) }, end: () => { ctx.stroke() } }
+  // Overlapping neighbours (a zoomed-out chart, under a pixel apiece) still go through a path, but in short runs: the
+  // filler's cost grows faster than the run length, so 5,000 bars in one path took about 200 ms a frame on a software
+  // canvas and the same bars in runs of 64 take a few. Only the neighbours at a run's edge are composited twice.
+  let count = 0
+  return {
+    add: (x, y, w, h) => {
+      ctx.rect(x, y, w, h)
+      if (++count === RUN) { ctx.fill(); ctx.beginPath(); count = 0 }
+    },
+    end: () => { if (count > 0) ctx.fill() }
+  }
 }
+
+const RUN = 64

@@ -179,7 +179,7 @@ export class EngineChart {
     validatePriceScale(this.layout.priceScale ?? {})
     // Zoom reaches about five bars across the plot (150px a candle) and several thousand bars out; the plot may be scrolled until only
     // the latest candle is left on screen.
-    this.viewportOptions = { minBars: 5, maxBars: 3000, rightPaddingBars: 12, overscrollBars: 10000, minCandleSpacing: 1, maxCandleSpacing: 150, ...options.viewport }
+    this.viewportOptions = { minBars: 5, maxBars: 5000, rightPaddingBars: 12, overscrollBars: 10000, minCandleSpacing: 0.25, maxCandleSpacing: 150, ...options.viewport }
     viewportLimitsForWidth(0, this.viewportOptions)
     this.resolution = { ...options.resolution }
     if (this.resolution.maxPixelRatio !== undefined && (!Number.isFinite(this.resolution.maxPixelRatio) || this.resolution.maxPixelRatio <= 0)) throw new RangeError('Pixel ratio cap must be positive and finite')
@@ -196,7 +196,7 @@ export class EngineChart {
     if (options.cursor !== undefined && !CURSOR_MODES.includes(options.cursor)) throw new RangeError(`Unknown cursor mode ${JSON.stringify(options.cursor)}`)
     this.cursorMode = options.cursor ?? 'cross'; this.root.dataset.scCursor = this.cursorMode
     this.root.setAttribute('role', 'group')
-    this.root.setAttribute('aria-label', options.ariaLabel ?? 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle. Shift with left or right arrow reads one bar at a time.')
+    this.root.setAttribute('aria-label', options.ariaLabel ?? 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle; Control with up or down arrow zooms. Shift with left or right arrow reads one bar at a time.')
     this.canvas = this.doc.createElement('canvas')
     this.drawingCanvas = this.doc.createElement('canvas')
     this.drawingCanvas.width = this.drawingCanvas.height = 1

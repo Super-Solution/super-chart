@@ -266,7 +266,7 @@ These change what a workspace looks like with no options. Each has an option tha
 | Default | Was | Now | To keep the old one |
 |---|---|---|---|
 | Wheel over a price axis | zoomed time | scales price about the pointer | none; use the wheel on the plot or the time strip for time |
-| Viewport limits (web chart) | `minBars` 20, `maxBars` 1200, scrolling stopped 12 bars past the latest bar | `minBars` 5, `maxBars` 3000, candle spacing 1 to 150px, `overscrollBars` 10000 | `chart: { viewport: { minBars: 20, maxBars: 1200, overscrollBars: 12 } }` (and `minCandleSpacing`, `maxCandleSpacing` as you need) |
+| Viewport limits (web chart) | `minBars` 20, `maxBars` 1200, scrolling stopped 12 bars past the latest bar | `minBars` 5, `maxBars` 5000 (3000 in 0.15.0), candle spacing 0.25 (1 in 0.15.0) to 150px, `overscrollBars` 10000 | `chart: { viewport: { minBars: 20, maxBars: 1200, overscrollBars: 12 } }` (and `minCandleSpacing`, `maxCandleSpacing` as you need) |
 | A new bar while the latest bar is visible | the window stayed, the new bar entered at the right | the window advances with the new bar; scrolled back, it stays | none |
 | Window resize | the bar count stayed, so candles stretched | the candle width and right edge stay | none |
 | Mouse drag release | glided with inertia | stops where released (touch and pen still glide) | `mouseInertia: true` |
