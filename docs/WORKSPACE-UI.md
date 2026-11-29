@@ -192,12 +192,19 @@ multiple workspaces can have different variables without sharing application sta
 
 ## Navigation defaults
 
-Web charts now enable inertial panning by default and limit the viewport to
-20–1200 visible candles (short histories remain usable). Hosts can change these
-with `chart: { inertia: false, viewport: { minBars: 30, maxBars: 600 } }`.
-The same bounds apply to wheel, pinch, keyboard and programmatic navigation;
-reduced-motion preference disables coasting and wheel easing. Candle body width
+Web charts limit the viewport to 5–5000 visible candles (short histories remain usable), with at least 0.25px
+and at most 150px per candle, 12 bars of room after the latest bar by default and scrolling up to 10,000 bars into
+the future (`overscrollBars`). Touch and pen drags coast after release (`inertia: false` turns that off); mouse
+drags stop where released unless `mouseInertia: true`. Hosts can change the limits with
+`chart: { viewport: { minBars: 30, maxBars: 600 } }`. The same bounds apply to wheel, pinch, keyboard and
+programmatic navigation; reduced-motion preference disables coasting and wheel easing. Candle body width
 scales with the available slot instead of stopping at 12px.
+
+Other navigation: the wheel over a price axis (the price pane's or an indicator pane's) scales that axis about the
+pointer; `Ctrl`/`Cmd` with the up or down arrow zooms; the zoom box (`Alt+Z`, the rail's Zoom in) zooms to a dragged
+rectangle in time and price; the floating buttons at the bottom right of the plot return to the latest bar and reset
+the view; a new bar moves the window along when the latest bar was in view. 0.15.0 and 0.15.1 changes are listed in
+`CHANGELOG.md` and `docs/OWNED-API-MIGRATION.md`.
 
 Wheel and trackpad gestures no longer lock to one of four directions. Each event
 is split into a pan part and a zoom part; the weaker part is dropped only when it
@@ -255,8 +262,8 @@ time interval for future drawing anchors.
 ```ts
 chart: {
   viewport: {
-    minBars: 20, maxBars: 1200, rightPaddingBars: 12,
-    minCandleSpacing: 1.5, maxCandleSpacing: 40
+    minBars: 5, maxBars: 5000, rightPaddingBars: 12, overscrollBars: 10000,
+    minCandleSpacing: 0.25, maxCandleSpacing: 150
   },
   // Optional quality trade-off, applied separately to each live Canvas layer.
   resolution: { maxPixelRatio: 2, maxCanvasPixels: 2_000_000 },
