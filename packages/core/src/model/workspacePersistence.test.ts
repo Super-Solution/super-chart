@@ -27,3 +27,14 @@ describe('workspace document render options', () => {
     expect(() => parseWorkspaceDocument(document({ lastPrice: 'hidden' }))).toThrow(/Unknown last price mode/)
   })
 })
+
+describe('workspace document price scale', () => {
+  const withScale = (priceScale: Record<string, unknown>): string => JSON.stringify({
+    version: 1, symbol: { ticker: 'AAA' }, period: { multiplier: 1, timespan: 'hour', text: '1h' },
+    render: {}, layout: { priceScale }, indicators: [], drawings: { version: 1, drawings: [] }
+  })
+  it('saves the price to bar ratio lock and rejects a non-boolean', () => {
+    expect(parseWorkspaceDocument(withScale({ lockBarRatio: true })).layout.priceScale?.lockBarRatio).toBe(true)
+    expect(() => parseWorkspaceDocument(withScale({ lockBarRatio: 'yes' }))).toThrow()
+  })
+})

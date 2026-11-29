@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.3 (unreleased)
+
+- **Lock price to bar ratio:** new `priceScale.lockBarRatio` (a Scale-group button, right-click menu on the price axis, palette command, `workspace.setLockBarRatio(locked)`). While on, zooming the time axis scales the price range by the same factor around its centre, so candles keep their shape; the range stops fitting itself to the data until you press Auto. Saved with the document.
+
 ## 0.15.2
 
 - **Candle colours:** the Chart menu has *Rising colour* and *Falling colour* pickers, and `workspace.setCandleColors({ up, down })` takes `#rrggbb`. They drive candles, volume and the legend and are saved with the document; choosing a theme sets them again.

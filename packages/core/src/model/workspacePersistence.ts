@@ -158,8 +158,9 @@ function layoutOf (value: unknown): EngineLayout {
   if (input.priceRatio !== undefined) result.priceRatio = finite(input.priceRatio, 'price ratio')
   if (input.overlayRatio !== undefined) result.overlayRatio = finite(input.overlayRatio, 'overlay ratio')
   if (input.priceScale !== undefined) {
-    const scale = object(input.priceScale, ['mode', 'reversed', 'range'], [], 'price scale')
+    const scale = object(input.priceScale, ['mode', 'reversed', 'range', 'lockBarRatio'], [], 'price scale')
     if (scale.reversed !== undefined) flag(scale.reversed, 'reversed scale')
+    if (scale.lockBarRatio !== undefined) flag(scale.lockBarRatio, 'bar ratio lock')
     if (scale.range !== undefined) {
       if (!Array.isArray(scale.range) || scale.range.length !== 2) throw new TypeError('Price range requires two raw prices')
       const low = finite(scale.range[0], 'price range minimum'), high = finite(scale.range[1], 'price range maximum')

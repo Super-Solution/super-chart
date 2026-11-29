@@ -442,6 +442,7 @@ own picker.
   appends host entries after a divider; `contextMenu: false` leaves the browser's
   own menu alone. The `target` passed to `items` carries the drawing id and the
   price/time under the pointer.
+- **Lock price to bar ratio:** the scale button, the price-axis menu or `workspace.setLockBarRatio(true)` (layout `priceScale: { lockBarRatio: true }`). Zooming the time axis then scales the price range by the same factor around its centre, so candles keep their shape (TradingView's switch of the same name); the range no longer fits the data until Auto is pressed. Saved with the document.
 - **Candle colours:** the Chart menu's *Rising colour* and *Falling colour* (or `workspace.setCandleColors({ up: '#2962ff', down: '#f7a600' })`, `#rrggbb` only) recolour candles, volume and the legend. A theme preset sets both again, so pick the theme first. Saved with the document.
 - **Last price:** the Chart menu's *Last price* switch (palette, `workspace.setLastPriceVisible(false)`, or `render.lastPrice`: `'label-line'`, `'label'`, `'none'`) hides the newest bar's tag on the axis, its dashed line and the countdown under it. Saved with the document.
 - **Export data:** the menu's *Export loaded bars as CSV* (also in the palette, and `workspace.exportCsv()`) saves the bars the chart holds

@@ -5,6 +5,11 @@ export interface PriceScaleOptions {
   reversed?: boolean
   /** Raw price bounds, not log or percentage values. */
   range?: readonly [number, number]
+  /**
+   * Keep the price-to-bar ratio: zooming the time axis rescales the price range around its centre by the same factor,
+   * so candles keep their shape (TradingView's "Lock price to bar ratio"). The range stops following the data while on.
+   */
+  lockBarRatio?: boolean
 }
 export interface PriceScale {
   min: number
@@ -17,6 +22,7 @@ export interface PriceScale {
 
 export function validatePriceScale (options: PriceScaleOptions): void {
   if (options.mode !== undefined && !['linear', 'log', 'percentage'].includes(options.mode)) throw new RangeError('Unknown price scale')
+  if (options.lockBarRatio !== undefined && typeof options.lockBarRatio !== 'boolean') throw new TypeError('lockBarRatio must be true or false')
   if (options.range !== undefined) {
     const [min, max] = options.range
     if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max || (options.mode === 'log' && min <= 0)) throw new RangeError('Invalid price scale range')
