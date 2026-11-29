@@ -150,7 +150,7 @@ function renderOf (value: unknown): WorkspaceSavedRender {
   return { ...input } as WorkspaceSavedRender
 }
 function layoutOf (value: unknown): EngineLayout {
-  const input = object(value, ['axisSide', 'axisGutter', 'priceScale', 'priceRatio', 'paneWeights', 'overlayRatio'], [], 'layout')
+  const input = object(value, ['axisSide', 'axisGutter', 'priceScale', 'priceRatio', 'paneWeights', 'paneScales', 'overlayRatio'], [], 'layout')
   const result: EngineLayout = {}
   if (input.axisSide !== undefined) { if (input.axisSide !== 'left' && input.axisSide !== 'right') throw new RangeError('Axis side must be left or right'); result.axisSide = input.axisSide }
   if (input.axisGutter !== undefined) result.axisGutter = finite(input.axisGutter, 'axis gutter')
@@ -174,6 +174,20 @@ function layoutOf (value: unknown): EngineLayout {
     if (entries.length > WORKSPACE_DOCUMENT_LIMITS.indicators + 1) throw new RangeError('Too many pane weights')
     for (const [id, weight] of entries) { text(id, 'pane weight id', 256); finite(weight, 'pane weight') }
     result.paneWeights = Object.fromEntries(entries) as Record<string, number>
+  }
+  if (input.paneScales !== undefined) {
+    if (input.paneScales === null || typeof input.paneScales !== 'object' || Array.isArray(input.paneScales)) throw new TypeError('Invalid pane scales')
+    const entries = Object.entries(input.paneScales)
+    if (entries.length > WORKSPACE_DOCUMENT_LIMITS.indicators + 1) throw new RangeError('Too many pane scales')
+    const scales: Record<string, { range?: [number, number] }> = Object.create(null)
+    for (const [id, value] of entries) {
+      text(id, 'pane scale id', 256)
+      const scale = object(value, ['range'], [], 'pane scale')
+      if (scale.range === undefined) { scales[id] = {}; continue }
+      if (!Array.isArray(scale.range) || scale.range.length !== 2) throw new TypeError('Pane range requires two numbers')
+      scales[id] = { range: [finite(scale.range[0], 'pane range minimum'), finite(scale.range[1], 'pane range maximum')] }
+    }
+    result.paneScales = scales
   }
   validateEngineLayout(result)
   return result

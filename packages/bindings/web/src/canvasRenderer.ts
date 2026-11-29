@@ -1,4 +1,5 @@
 import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType } from '@supersolutions/super-chart-core'
+import { rectPainter, meanSpacing } from './rectPainter'
 import { paintPriceSeries } from './seriesRenderer'
 import { typicalPrice, halfBarWidth } from './geometry'
 import { timeLabelCentre } from './badge'
@@ -151,7 +152,7 @@ function direction (open: number, close: number): number {
  * (`hollow-candles`, `hollow-down-candles`, `outline-candles`). A path per group, not a stroke per bar.
  */
 function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, candles: readonly ChartCandlePoint[], half: number, type: 'candles' | 'ohlc', p: Palette): void {
-  const bodies = type === 'candles'
+  const bodies = type === 'candles', spacing = meanSpacing(candles.map(candle => candle.x))
   ctx.lineWidth = 1
   for (const group of [1, -1, 0]) {
     const color = group > 0 ? p.up : group < 0 ? p.down : p.flat
@@ -170,12 +171,12 @@ function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, ca
     }
     ctx.stroke()
     if (!bodies || group === 0) continue
-    ctx.beginPath()
+    const body = rectPainter(ctx, 'fill', 2 * half, spacing)
     for (const candle of candles) {
       if (direction(candle.o, candle.c) !== group) continue
-      ctx.rect(candle.x - half, candle.bodyTop, 2 * half, Math.max(1, candle.bodyBottom - candle.bodyTop))
+      body.add(candle.x - half, candle.bodyTop, 2 * half, Math.max(1, candle.bodyBottom - candle.bodyTop))
     }
-    ctx.fill()
+    body.end()
   }
 }
 
@@ -282,9 +283,13 @@ export function paintEngineFrame (
   const p = palette(options)
   const digits = precision(options.pricePrecision ?? frame.pricePrecision ?? derivePrecision(frame.snapshot.bars))
   const bars = frame.snapshot.bars
-  const last = frame.indicatorPane === true ? undefined : bars[bars.length - 1]
-  const lastY = last === undefined ? NaN : m.y(last.close)
-  const showLast = last !== undefined && Number.isFinite(lastY) && lastY >= g.top && lastY <= g.bottom
+  // The last price is the newest bar's, also while the view is scrolled back; its tag stays on the axis at the nearer edge
+  // when the price is off the visible range, and its line is only drawn while the price is in range.
+  const last = frame.indicatorPane === true ? undefined : frame.snapshot.latestBar ?? bars[bars.length - 1]
+  const rawY = last === undefined ? NaN : m.y(last.close)
+  const lastInRange = Number.isFinite(rawY) && rawY >= g.top && rawY <= g.bottom
+  const lastY = Number.isFinite(rawY) ? Math.max(g.top + 9, Math.min(g.bottom - 9, rawY)) : NaN
+  const showLast = last !== undefined && Number.isFinite(lastY)
   const lastColor = last === undefined ? p.flat : [p.down, p.flat, p.up][direction(last.open, last.close) + 1]
   ctx.save()
   try {
@@ -343,17 +348,17 @@ export function paintEngineFrame (
           if (series.source.type === 'bar') {
             const base = Math.max(m.min, Math.min(m.max, style?.base ?? 0))
             const zero = series.zeroY !== undefined ? series.zeroY : Math.max(g.top, Math.min(g.bottom, m.y(base)))
-            const signed = series.points.some(point => point.value < base)
+            const signed = series.points.some(point => point.value < base), barSpacing = meanSpacing(series.points.map(point => point.x))
             if (own === undefined && !signed && directions === null) directions = new Map(bars.map(bar => [bar.timestamp, direction(bar.open, bar.close)]))
             for (const rising of [true, false]) {
               ctx.fillStyle = own ?? (rising ? p.upBar : p.downBar)
-              ctx.beginPath()
+              const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
               for (const point of series.points) {
                 const up = own !== undefined || (signed ? point.value >= base : directions?.get(point.key) !== -1)
                 if (up !== rising) continue
-                ctx.rect(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
+                bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
               }
-              ctx.fill()
+              bars.end()
               if (own !== undefined) break
             }
             continue
@@ -406,7 +411,7 @@ export function paintEngineFrame (
       paintSeries(m.plottedSeries.filter(series => series.zeroY === undefined))
       ctx.setLineDash([])
 
-      if (showLast) {
+      if (showLast && lastInRange) {
         const y = Math.round(lastY) + 0.5
         ctx.strokeStyle = lastColor; ctx.lineWidth = 1; ctx.setLineDash([2, 3])
         ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke(); ctx.setLineDash([])
@@ -462,10 +467,11 @@ export function engineLegendRowBoxes (ctx: CanvasRenderingContext2D, frame: Engi
 export function paintEngineLastCaption (ctx: CanvasRenderingContext2D, frame: EngineRenderFrame, text: string, options: EngineRenderOptions = {}): void {
   const m = frame.model, g = m.geometry
   if (!ready(m) || frame.indicatorPane === true || text === '') return
-  const last = frame.snapshot.bars[frame.snapshot.bars.length - 1]
+  const last = frame.snapshot.latestBar ?? frame.snapshot.bars[frame.snapshot.bars.length - 1]
   if (last === undefined) return
-  const y = m.y(last.close)
-  if (!Number.isFinite(y) || y < g.top || y > g.bottom) return
+  const raw = m.y(last.close)
+  if (!Number.isFinite(raw)) return
+  const y = Math.max(g.top + 9, Math.min(g.bottom - 9, raw))
   const p = palette(options), strip = axisStrip(g)
   const color = [p.down, p.flat, p.up][direction(last.open, last.close) + 1]
   const top = Math.min(g.bottom - 16, Math.round(y) + 10)

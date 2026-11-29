@@ -16,6 +16,8 @@ export interface RealtimeViewSnapshot {
   readonly following: boolean
   readonly mode: CandleMode
   readonly bars: ReadonlyArray<Readonly<MarketBar>>
+  /** The newest bar, in the snapshot's mode, when the viewport has scrolled away from it (it is then not the last of `bars`). */
+  readonly latestBar?: Readonly<MarketBar>
   /** Indicators always use raw prices, including in Heikin Ashi display mode. */
   readonly ma20: ReadonlyArray<number | null>
   readonly ema21: ReadonlyArray<number | null>
@@ -85,7 +87,7 @@ export class RealtimeView {
   setLimits (limits: ViewportLimits): void {
     if (this._disposed) return
     const next = resolveViewportLimits(limits)
-    if (next.minBars === this._limits.minBars && next.maxBars === this._limits.maxBars && next.rightPaddingBars === this._limits.rightPaddingBars) return
+    if (next.minBars === this._limits.minBars && next.maxBars === this._limits.maxBars && next.rightPaddingBars === this._limits.rightPaddingBars && next.overscrollBars === this._limits.overscrollBars) return
     this._limits = Object.freeze(next)
     this._count = this._validCount(this._count)
     this._viewport = this._following ? this._default(this._count) : this._clamp(this._viewport)
@@ -114,6 +116,26 @@ export class RealtimeView {
   zoom (factor: number, anchor = 0.5): void {
     if (!Number.isFinite(factor) || factor <= 0 || !Number.isFinite(anchor)) return
     this.setViewport((this._continuous ? zoomContinuousViewport : zoomViewport)(this._viewport, this._length, factor, anchor, this._limits))
+  }
+
+  /**
+   * The plot became `ratio` times as wide: keep the candle width and the right edge, so a wider plot shows more bars and a
+   * narrower one fewer (the way a terminal behaves when a side panel opens). It is a layout change, not a navigation step: it
+   * leaves the undo history alone. A view that follows the latest bar keeps following.
+   */
+  resize (ratio: number): void {
+    if (this._disposed || this._length === 0 || !Number.isFinite(ratio) || ratio <= 0 || ratio === 1) return
+    const count = this._validCount((viewportSpan(this._viewport) - 1) * ratio + 1)
+    if (this._following) {
+      this._count = count
+      this._viewport = this._default(count)
+    } else {
+      const i1 = this._viewport.i1
+      this._viewport = this._clamp({ i0: i1 - (count - 1), i1 })
+      this._count = viewportSpan(this._viewport)
+    }
+    this._publish()
+    this.prefetchHistory()
   }
 
   followLatest (count = this._count): void {
@@ -265,6 +287,11 @@ export class RealtimeView {
       // A page can leave the person still near the new edge (a fast fling, or a short page): keep filling ahead. Later,
       // so the loader has finished handling this answer.
       void Promise.resolve().then(() => { this.prefetchHistory() })
+    } else if (this._continuous && change.kind === 'tail' && this._length > oldLength && this._viewport.i1 >= oldLength - 1) {
+      // The latest candle is on screen: stay with it as it advances, the way a terminal does (it keeps its offset from the
+      // right edge instead of letting a new bar push the view one candle further from the latest).
+      const added = this._length - oldLength
+      this._viewport = this._clamp({ i0: this._viewport.i0 + added, i1: this._viewport.i1 + added })
     } else {
       this._viewport = this._clamp(this._viewport)
     }
@@ -288,8 +315,10 @@ export class RealtimeView {
     const reuse = this._continuous && previous !== undefined && previous.version === this._series.version &&
       previous.mode === this._mode && previous.dataStart === from && Math.min(previous.length - 1, Math.ceil(previous.viewport.i1)) === to
     const data = reuse ? previous : this._series.snapshot(from, to + 1, this._mode)
+    const latestBar = reuse ? previous.latestBar : to >= this._length - 1 || this._length === 0 ? undefined : this._series.snapshot(this._length - 1, this._length, this._mode).bars[0]
     return Object.freeze({
       ...data,
+      ...(latestBar === undefined ? {} : { latestBar: Object.freeze({ ...latestBar }) }),
       ...(this._continuous ? { dataStart: from } : {}),
       bars: reuse ? previous.bars : Object.freeze(data.bars.map(bar => Object.freeze(bar))),
       ma20: Object.freeze(data.ma20),

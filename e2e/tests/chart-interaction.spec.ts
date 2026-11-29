@@ -2,7 +2,7 @@ import { test, expect, openHarness, pageErrors } from './fixtures'
 
 // Existing input and market-control cases. Legacy theme/legend/icon and removed
 // engine-option contracts are retired; these use the new public engine API.
-test('wheel over the main pane and the price axis zooms the owned viewport', async ({ page }) => {
+test('wheel over the main pane zooms time, over the price axis it scales price only', async ({ page }) => {
   await openHarness(page)
   const state = await page.evaluate(async () => {
     const { H } = window as any
@@ -13,16 +13,19 @@ test('wheel over the main pane and the price axis zooms the owned viewport', asy
     const root = container.querySelector('.sc-chart [tabindex="0"]') as HTMLElement
     const span = () => { const v = chart.view.getSnapshot().viewport; return v.i1 - v.i0 }
     const r = root.getBoundingClientRect(), before = span()
+    const range = () => { const s = chart.frame.panes[0].scale; return s.max - s.min }
     const wheel = (x: number) => root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: r.top + r.height / 3, deltaY: -100 }))
     wheel(r.left + r.width / 2)
     await H.sleep(60)
     const afterMain = span()
+    const rangeBefore = range()
     wheel(r.right - 10)
-    await H.sleep(60)
-    return { before, afterMain, afterAxis: span() }
+    await H.sleep(120)
+    return { before, afterMain, afterAxis: span(), rangeBefore, rangeAfter: range() }
   })
   expect(state.afterMain).toBeLessThan(state.before)
-  expect(state.afterAxis).toBeLessThan(state.afterMain)
+  expect(state.afterAxis).toBe(state.afterMain)
+  expect(state.rangeAfter).toBeLessThan(state.rangeBefore)
   expect(await pageErrors(page)).toEqual([])
 })
 

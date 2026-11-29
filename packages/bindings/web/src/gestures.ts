@@ -18,6 +18,8 @@ export function attachEngineGestures (
   cursor: (x: number | null, y?: number) => void,
   options: {
     inertia?: boolean
+    /** Also glide after a mouse drag; touch and pen glide whenever `inertia` is on. */
+    mouseInertia?: boolean
     reducedMotion?: boolean
     /** Dragging the plot up or down moves the price range. `begin` may refuse (return false); `move` gets the distance since the start of the drag. */
     verticalPan?: { begin: (x: number, y: number) => boolean, move: (dy: number) => void, end: () => void }
@@ -150,7 +152,7 @@ export function attachEngineGestures (
     sample = { x: p.x, time: win.performance.now() }; velocity = 0
   }
   const clear = (): void => {
-    stop(); cancelHold(); endVertical(); endMeasuring(); drag = null; inspection = false
+    delete element.dataset.scPanning; stop(); cancelHold(); endVertical(); endMeasuring(); drag = null; inspection = false
     const ids = [...pointers.keys()]
     pointers.clear()
     for (const id of ids) if (element.hasPointerCapture(id)) element.releasePointerCapture(id)
@@ -206,6 +208,7 @@ export function attachEngineGestures (
     if (inspection && pointers.size === 1) { cursor(x, y); return }
     if (drag === null || !valid(drag)) { pending = null; rebase(); return }
     const p = position(), now = eventTime(e)
+    if (pointers.size === 1 && e.pointerType === 'mouse' && Math.hypot(p.x - drag.x, p.y - drag.y) > 3) element.dataset.scPanning = ''
     const factor = pointers.size === 2 && drag.distance > 1 ? Math.max(1, p.distance) / drag.distance : 1
     const anchor = Math.max(0, Math.min(1, (drag.x - drag.left) / drag.width))
     const zoomed = zoomViewport(drag.start, drag.length, factor, anchor, view.getLimits())
@@ -243,12 +246,13 @@ export function attachEngineGestures (
     if (last.x !== e.clientX - r.left || last.y !== e.clientY - r.top) movePointer(e)
     const wasSingle = pointers.size === 1, recent = win.performance.now() - sample.time < 80
     const currentDrag = drag !== null && valid(drag)
+    delete element.dataset.scPanning
     flush(); cancelHold(); endVertical(); pointers.delete(e.pointerId)
     if (element.hasPointerCapture(e.pointerId)) element.releasePointerCapture(e.pointerId)
     if (pointers.size > 0) { rebase(); return }
     const frame = readFrame(), speed = velocity
     drag = null
-    if (!inspection && wasSingle && currentDrag && recent && frame !== null && options.inertia === true && options.reducedMotion !== true && reduced?.matches !== true && Math.abs(speed) > 0.05) {
+    if (!inspection && wasSingle && currentDrag && recent && frame !== null && options.inertia === true && (e.pointerType !== 'mouse' || options.mouseInertia === true) && options.reducedMotion !== true && reduced?.matches !== true && Math.abs(speed) > 0.05) {
       coast = { frame, start: { ...frame.observed }, velocity: speed, started: win.performance.now() }
       schedule()
     } else view.endNavigation()
@@ -292,7 +296,10 @@ export function attachEngineGestures (
     if (panSign !== 0) wheel.pan = panSign
     if (zoomSign !== 0) wheel.zoom = zoomSign
     const x = e.clientX - bounds().left
-    if (zoom !== 0) wheel.target = zoomViewport(wheel.target, frame.length, Math.exp(-zoom * 0.002), (x - frame.left) / frame.width, view.getLimits())
+    // A trackpad pinch arrives as ctrl+wheel with small deltas (a few pixels each); a mouse wheel with ctrl held sends notches of
+    // 50 or more. The pinch gets five times the gain so two fingers can cross the whole zoom range in one stroke.
+    const gain = e.ctrlKey && Math.abs(zoom) < 50 ? 0.01 : 0.002
+    if (zoom !== 0) wheel.target = zoomViewport(wheel.target, frame.length, Math.exp(-zoom * gain), (x - frame.left) / frame.width, view.getLimits())
     if (pan !== 0) {
       const bars = pan / frame.width * Math.max(0, viewportSpan(wheel.target) - 1)
       wheel.target = clampViewport({ i0: wheel.target.i0 + bars, i1: wheel.target.i1 + bars }, frame.length, view.getLimits())
@@ -302,7 +309,15 @@ export function attachEngineGestures (
   }, false)
   on('keydown', event => {
     const e = event as KeyboardEvent
-    if (editable(e.target) || e.ctrlKey || e.metaKey || e.isComposing) return
+    if (editable(e.target) || e.isComposing) return
+    // Ctrl (Cmd) with Up or Down zooms about the centre, as in TradingView; other ctrl/cmd chords belong to the host.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      flush(); clear()
+      view.zoom(e.key === 'ArrowUp' ? 1.5 : 1 / 1.5)
+      e.preventDefault()
+      return
+    }
+    if (e.ctrlKey || e.metaKey) return
     if (e.altKey) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         flush(); clear()

@@ -8,23 +8,36 @@ import { resolveHoldDraw, type DrawByHoldingOptions, type HoldDrawEvent, type Re
 import { paintDrawings } from './drawingRenderer'
 import type { EngineLayer } from './layer'
 import { attachPaneInteraction } from './paneInteraction'
+import { attachZoomBox, type ZoomBox } from './zoomBox'
 import { DrawingImageRenderer } from './drawingMedia'
 import { snapToBar } from './magnet'
 import { attachPoweredBy, type PoweredByBadge } from './badge'
+
+export type CursorMode = 'cross' | 'dot' | 'arrow'
+const CURSOR_MODES: readonly CursorMode[] = ['cross', 'dot', 'arrow']
+// The cursor rules live in a style element inside the chart root so they apply wherever the chart is mounted. Inline cursors
+// set by the pane and drawing handlers (resize arrows, grab) are more specific and still win; `!important` ones are the modes
+// that override them: panning and the zoom box.
+const CURSOR_CSS = '[data-sc-cursor=cross]{cursor:crosshair}[data-sc-cursor=dot]{cursor:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'17\' height=\'17\'%3E%3Ccircle cx=\'8.5\' cy=\'8.5\' r=\'2.5\' fill=\'white\' stroke=\'black\' stroke-width=\'1\'/%3E%3C/svg%3E") 8 8,crosshair}[data-sc-panning],[data-sc-panning] *{cursor:grabbing!important}[data-sc-zoom],[data-sc-zoom] *{cursor:zoom-in!important}'
 
 export interface EngineChartOptions {
   count?: number
   /** Ask for older history while this many bars are left of the view (default about 1.5 screens); 0 asks only at the edge. */
   prefetchBars?: number
   /** Visible candle bounds for wheel, pinch, keyboard and programmatic navigation. */
-  viewport?: { minBars?: number, maxBars?: number, rightPaddingBars?: number, minCandleSpacing?: number, maxCandleSpacing?: number }
+  viewport?: { minBars?: number, maxBars?: number, rightPaddingBars?: number, overscrollBars?: number, minCandleSpacing?: number, maxCandleSpacing?: number }
   /** Optional quality budget per Canvas layer; default uses the device pixel ratio. */
   resolution?: { maxPixelRatio?: number, maxCanvasPixels?: number }
   mode?: CandleMode
   layout?: EngineLayout
   render?: EngineRenderOptions
   indicators?: readonly EngineIndicatorSpec[]
+  /** Let a flicked drag keep gliding. On for touch and pen; a mouse drag stops where it is released unless `mouseInertia` is set. */
   inertia?: boolean
+  /** Also glide after a mouse drag (default false: desk charts stop where the pointer lets go). */
+  mouseInertia?: boolean
+  /** The pointer over the plot: `cross` (default; the crosshair cursor), `dot` (a small dot) or `arrow`. The crosshair lines follow either way. */
+  cursor?: CursorMode
   onInspect?: (inspection: EngineInspection | null) => void
   /** A tool ended: `completed` when a drawing was placed, `cancelled` on Escape. The tool is already disarmed; call `setDrawingTool` to arm it again. */
   onToolComplete?: (reason: ToolEnd) => void
@@ -63,7 +76,8 @@ function copyLayout (layout: EngineLayout): EngineLayout {
         ...(layout.priceScale.range === undefined ? {} : { range: [...layout.priceScale.range] as [number, number] })
       }
     }),
-    ...(layout.paneWeights === undefined ? {} : { paneWeights: { ...layout.paneWeights } })
+    ...(layout.paneWeights === undefined ? {} : { paneWeights: { ...layout.paneWeights } }),
+    ...(layout.paneScales === undefined ? {} : { paneScales: Object.fromEntries(Object.entries(layout.paneScales).map(([id, scale]) => [id, scale.range === undefined ? {} : { range: [scale.range[0], scale.range[1]] as [number, number] }])) })
   }
 }
 
@@ -106,6 +120,9 @@ export class EngineChart {
   /** Control (Command on a Mac) is down: it flips the magnet for as long as it is held. */
   private modifierHeld = false
   private activeTool: DrawingType | null = null
+  private cursorMode: CursorMode = 'cross'
+  private zoomBox: ZoomBox | null = null
+  private readonly zoomBoxListeners = new Set<(armed: boolean) => void>()
   private holdDraw: ResolvedHoldDraw | null
   private holdListener: ((event: HoldDrawEvent) => void) | undefined
   private readonly onInspect?: EngineChartOptions['onInspect']
@@ -160,7 +177,9 @@ export class EngineChart {
     this.layout = copyLayout(options.layout ?? {})
     validateEngineLayout(this.layout)
     validatePriceScale(this.layout.priceScale ?? {})
-    this.viewportOptions = { minBars: 20, maxBars: 1200, rightPaddingBars: 12, ...options.viewport }
+    // Zoom reaches about five bars across the plot (150px a candle) and several thousand bars out; the plot may be scrolled until only
+    // the latest candle is left on screen.
+    this.viewportOptions = { minBars: 5, maxBars: 3000, rightPaddingBars: 12, overscrollBars: 10000, minCandleSpacing: 1, maxCandleSpacing: 150, ...options.viewport }
     viewportLimitsForWidth(0, this.viewportOptions)
     this.resolution = { ...options.resolution }
     if (this.resolution.maxPixelRatio !== undefined && (!Number.isFinite(this.resolution.maxPixelRatio) || this.resolution.maxPixelRatio <= 0)) throw new RangeError('Pixel ratio cap must be positive and finite')
@@ -173,6 +192,9 @@ export class EngineChart {
     this.root = this.doc.createElement('div')
     this.root.style.cssText = 'position:relative;width:100%;height:100%;min-height:0;overflow:hidden;touch-action:none;'
     this.root.tabIndex = 0
+    const cursorStyle = this.doc.createElement('style'); cursorStyle.textContent = CURSOR_CSS; this.root.append(cursorStyle)
+    if (options.cursor !== undefined && !CURSOR_MODES.includes(options.cursor)) throw new RangeError(`Unknown cursor mode ${JSON.stringify(options.cursor)}`)
+    this.cursorMode = options.cursor ?? 'cross'; this.root.dataset.scCursor = this.cursorMode
     this.root.setAttribute('role', 'group')
     this.root.setAttribute('aria-label', options.ariaLabel ?? 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle. Shift with left or right arrow reads one bar at a time.')
     this.canvas = this.doc.createElement('canvas')
@@ -216,6 +238,12 @@ export class EngineChart {
       cancel: (id: number): void => { this.inputs.delete(id) }
     }
     this.unsubscribers.push(attachPaneInteraction(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, frameScheduler))
+    this.zoomBox = attachZoomBox(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, armed => {
+      if (armed) { this.root.dataset.scZoom = '' } else delete this.root.dataset.scZoom
+      for (const listener of [...this.zoomBoxListeners]) { try { listener(armed) } catch (error) { this.win.console.warn('Zoom box listener failed', error) } }
+    })
+    const zoomBox = this.zoomBox
+    this.unsubscribers.push(() => { zoomBox.dispose() })
     // Registered before the drawing input so it sees every press and move first; it never stops them.
     const syncModifier = (held: boolean): void => {
       if (this.modifierHeld === held) return
@@ -241,6 +269,7 @@ export class EngineChart {
     })
     this.stopGestures = attachEngineGestures(this.root, this.view, () => this.frame?.model.geometry ?? null, (x, y) => { this.moveCursor(x, y ?? null) }, {
       inertia: options.inertia !== false,
+      mouseInertia: options.mouseInertia === true,
       verticalPan: {
         begin: (x, y) => this.beginPricePan(x, y),
         move: dy => { this.movePricePan(dy) },
@@ -383,8 +412,39 @@ export class EngineChart {
     this.holdListener = listener
   }
 
+  /** Set the pointer over the plot (see `EngineChartOptions.cursor`). */
+  setCursorMode (mode: CursorMode): void {
+    this.assertLive()
+    if (!CURSOR_MODES.includes(mode)) throw new RangeError(`Unknown cursor mode ${JSON.stringify(mode)}`)
+    this.cursorMode = mode; this.root.dataset.scCursor = mode
+  }
+
+  getCursorMode (): CursorMode { return this.cursorMode }
+
+  /**
+   * Zoom to a rectangle: the next drag on the plot draws a box, and its bars and prices fill the chart (one use; Escape or a
+   * click cancels). Arming drops any armed drawing tool. Back (`view.undoNavigation`) returns the time range; the price range
+   * returns with `setLayout({ priceScale: { range: undefined } })` or a double-click on the price axis.
+   */
+  armZoomBox (): void {
+    this.assertLive()
+    this.setDrawingTool(null); this.dismissMeasure()
+    this.zoomBox?.arm()
+  }
+
+  disarmZoomBox (): void { this.assertLive(); this.zoomBox?.disarm() }
+
+  isZoomBoxArmed (): boolean { return !this.disposed && this.zoomBox !== null && this.zoomBox.armed }
+
+  /** Called when the zoom box is armed or disarmed (by use, Escape, or `disarmZoomBox`). Returns the unsubscribe function. */
+  onZoomBoxChanged (listener: (armed: boolean) => void): () => void {
+    this.assertLive(); this.zoomBoxListeners.add(listener)
+    return () => { this.zoomBoxListeners.delete(listener) }
+  }
+
   setDrawingTool (tool: DrawingType | null): void {
     this.assertLive()
+    this.zoomBox?.disarm()
     // An unknown name would arm a tool that swallows every pointer gesture and draws nothing.
     if (tool !== null && !(DRAWING_TYPES as readonly string[]).includes(tool)) throw new RangeError(`Unknown drawing tool ${JSON.stringify(tool)}`)
     // Arming a tool shows hidden drawings again: drawing into an invisible layer would look broken.
@@ -499,6 +559,26 @@ export class EngineChart {
    * Notified (once per microtask) after the layout changed, whether by `setLayout`, by dragging the price axis or a
    * pane divider, or by double-clicking the axis to fit it. Read `getLayoutOptions()` for the new state.
    */
+  /**
+   * How the view stands against the latest bar, and how much room the axes take (pixels from the chart's right and bottom
+   * edges to the plot), as of the last frame; null before there is data. For host chrome that floats over the plot.
+   */
+  getNavigationState (): { following: boolean, latestVisible: boolean, priceRangeManual: boolean, axisSide: 'left' | 'right', axisWidth: number, timeStripHeight: number, panes: ReadonlyArray<{ id: string, top: number, height: number }> } | null {
+    const frame = this.frame
+    const last = frame === null ? undefined : frame.panes[frame.panes.length - 1]
+    if (this.disposed || frame === null || last === undefined || frame.snapshot.length === 0) return null
+    const g = frame.model.geometry, snapshot = frame.snapshot
+    return {
+      following: snapshot.following,
+      latestVisible: snapshot.viewport.i1 >= snapshot.length - 1,
+      priceRangeManual: this.layout.priceScale?.range !== undefined || Object.values(this.layout.paneScales ?? {}).some(scale => scale.range !== undefined),
+      axisSide: g.axisSide === 'left' ? 'left' : 'right',
+      axisWidth: g.axisSide === 'left' ? g.left : g.width - g.right,
+      timeStripHeight: last.top + last.height - (last.top + last.frame.model.geometry.bottom),
+      panes: frame.panes.map(pane => ({ id: pane.id, top: pane.top, height: pane.height }))
+    }
+  }
+
   /** Notified after each frame in which the plot or the drawings were repainted (a pan, a zoom, a data or drawing change). */
   onFrame (listener: () => void): () => void {
     this.assertLive(); this.frameListeners.add(listener)
@@ -915,7 +995,10 @@ export class EngineChart {
       pixelBudget === undefined || rect.width <= 0 || rect.height <= 0 ? Infinity : Math.sqrt(pixelBudget / (rect.width * rect.height)))
     const plotWidth = rect.width > 0 ? financialGeometry(rect.width, rect.height, this.layout.axisGutter, 12, this.layout.axisSide ?? 'right').plotWidth : 0
     if (plotWidth > 0 && plotWidth !== this.densityWidth) {
+      const previousWidth = this.densityWidth
       this.densityWidth = plotWidth; this.view.setLimits(viewportLimitsForWidth(plotWidth, this.viewportOptions))
+      // A wider or narrower plot shows more or fewer bars at the same candle width.
+      if (previousWidth > 0) this.view.resize(plotWidth / previousWidth)
     }
     const sizeChanged = rect.width !== this.width || rect.height !== this.height
     if (sizeChanged || ratio !== this.ratio) {

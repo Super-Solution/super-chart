@@ -4,20 +4,20 @@ import type { Page } from '@playwright/test'
 // Existing motion and custom-series cases migrated to fractional owned views.
 // Removed tween timing, clock text, favourites and native-candle transparency
 // implementation assertions are not contracts of the new engine.
-async function mount (page: Page): Promise<{ x: number, y: number, width: number, height: number }> {
-  await page.evaluate(async () => {
+async function mount (page: Page, chartOptions: Record<string, unknown> = {}): Promise<{ x: number, y: number, width: number, height: number }> {
+  await page.evaluate(async options => {
     const { H } = window as any
-    const { pro } = H.mount({ id: 'motion', chart: { chart: { inertia: true, indicators: [], prefetchBars: 0 } } })
+    const { pro } = H.mount({ id: 'motion', chart: { chart: { inertia: true, mouseInertia: true, indicators: [], prefetchBars: 0, ...options } } })
     ;(window as any).pro = pro
     await H.ready(pro)
     pro.chart.view.setViewport({ i0: 100, i1: 199 })
     await H.sleep(50)
-  })
+  }, chartOptions)
   return (await page.locator('#motion .sc-chart [tabindex="0"]').boundingBox())!
 }
 
-async function flick (page: Page, hold: number): Promise<number[]> {
-  const bounds = await mount(page)
+async function flick (page: Page, hold: number, chartOptions: Record<string, unknown> = {}): Promise<number[]> {
+  const bounds = await mount(page, chartOptions)
   await page.mouse.move(bounds.x + 250, bounds.y + 120)
   await page.mouse.down()
   for (let i = 1; i <= 12; i++) {
@@ -72,6 +72,12 @@ test('inertial pan continues after a fast release and decays', async ({ page }) 
   expect(after.reduce((sum, value) => sum + value, 0)).toBeGreaterThan(0)
   const half = Math.floor(after.length / 2)
   expect(after.slice(0, half).reduce((sum, value) => sum + Math.abs(value), 0)).toBeGreaterThan(after.slice(half).reduce((sum, value) => sum + Math.abs(value), 0))
+  expect(await pageErrors(page)).toEqual([])
+})
+
+test('a mouse drag stops where it is released unless mouseInertia is on', async ({ page }) => {
+  await openHarness(page)
+  expect((await flick(page, 0, { mouseInertia: false })).length).toBe(0)
   expect(await pageErrors(page)).toEqual([])
 })
 

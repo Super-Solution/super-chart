@@ -1,4 +1,5 @@
 import { baselineSegments, halfBarWidth, columnExtents, hlcAreaPoints, stepLinePoints, type Bar } from './geometry'
+import { rectPainter, meanSpacing } from './rectPainter'
 import { nearestBarIndex, type ChartCandlePoint, type FinancialChartModel, type EngineRenderFrame, type EngineRenderOptions } from '@supersolutions/super-chart-core'
 import { colors } from './tokens'
 
@@ -127,7 +128,7 @@ export function paintPriceSeries (
 ): boolean {
   const type = options.chartType ?? 'candles'
   if (type === 'candles' || type === 'ohlc' || type === 'line' || type === 'area') return false
-  const model = frame.model, candles = model.plottedCandles, half = bodyHalfWidth ?? halfBarWidth(model)
+  const model = frame.model, candles = model.plottedCandles, half = bodyHalfWidth ?? halfBarWidth(model), spacing = meanSpacing(candles.map(candle => candle.x))
   const theme = colors(options.theme)
   const up = options.up ?? theme.up, down = options.down ?? theme.down, line = options.line ?? theme.ink
   const color = (rising: boolean): string => rising ? up : down
@@ -150,15 +151,16 @@ export function paintPriceSeries (
             ctx.moveTo(candle.x, candle.wickTop); ctx.lineTo(candle.x, top)
             ctx.moveTo(candle.x, top + height); ctx.lineTo(candle.x, candle.wickBottom)
           }
-          ctx.stroke(); ctx.beginPath()
+          ctx.stroke()
+          const bodies = rectPainter(ctx, hollow ? 'stroke' : 'fill', half * 2, spacing)
           for (const candle of candles) {
             if ((candle.c >= candle.o) !== rising) continue
             const { bodyTop, bodyBottom } = candle
             if (!Number.isFinite(bodyTop) || !Number.isFinite(bodyBottom)) continue
             const height = Math.max(1, bodyBottom - bodyTop)
-            ctx.rect(candle.x - half, (bodyTop + bodyBottom - height) / 2, half * 2, height)
+            bodies.add(candle.x - half, (bodyTop + bodyBottom - height) / 2, half * 2, height)
           }
-          if (hollow) ctx.stroke(); else ctx.fill()
+          bodies.end()
         }
         break
       }
@@ -169,7 +171,8 @@ export function paintPriceSeries (
         }
         for (let group = 0; group < 2; group++) {
           const rising = group === 0
-          ctx.fillStyle = color(rising); ctx.beginPath()
+          ctx.fillStyle = color(rising)
+          const columns = rectPainter(ctx, 'fill', half * 2, spacing)
           for (const candle of candles) {
             const index = frame.snapshot.bars[candle.index]?.timestamp === candle.t ? candle.index
               : typeof candle.t === 'number' ? nearestBarIndex(frame.snapshot.bars, candle.t) : null
@@ -178,9 +181,9 @@ export function paintPriceSeries (
             if (extent.up !== rising) continue
             const a = model.y(extent.from), b = model.y(extent.to)
             if (!Number.isFinite(a) || !Number.isFinite(b)) continue
-            ctx.rect(candle.x - half, Math.min(a, b), half * 2, Math.max(1, Math.abs(b - a)))
+            columns.add(candle.x - half, Math.min(a, b), half * 2, Math.max(1, Math.abs(b - a)))
           }
-          ctx.fill()
+          columns.end()
         }
         break
       }

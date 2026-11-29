@@ -9,8 +9,10 @@ export function clampContinuousViewport (value: Viewport, length: number, limits
   const extent = Math.min(Number.MAX_SAFE_INTEGER, length + bounds.rightPaddingBars)
   const span = Math.max(Math.min(bounds.minBars, extent), Math.min(extent, bounds.maxBars, right - left + 1))
   // Always retain at least the latest real candle; padding is empty space, not data.
-  const i0 = Math.max(0, Math.min(left, extent - span, length - 1))
-  return { i0, i1: Math.min(extent - 1, i0 + span - 1) }
+  // Scrolling may reach further into the future than the default window leaves room for (overscrollBars).
+  const reach = Math.min(Number.MAX_SAFE_INTEGER, length + bounds.overscrollBars)
+  const i0 = Math.max(0, Math.min(left, reach - span, length - 1))
+  return { i0, i1: Math.min(reach - 1, i0 + span - 1) }
 }
 
 export function zoomContinuousViewport (value: Viewport, length: number, factor: number, anchor: number, limits?: ViewportLimits): Viewport {

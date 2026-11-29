@@ -33,6 +33,12 @@ export interface TimeTickOptions {
 // Ranks order the boundaries a bar can start. Larger wins when two ticks compete for room.
 const YEAR = 100
 const MONTH = 90
+// When twelve months do not fit, the first month of each half year and quarter stays: "2024 Apr Jul Oct 2025". These outrank
+// a plain month but not a year, so the finer level is only added while it fits.
+const HALF_YEAR = 99
+const QUARTER = 98
+/** The rank of the bar that starts `month` (0 to 11), January being a year. */
+const monthRank = (month: number): number => month === 0 ? YEAR : month % 6 === 0 ? HALF_YEAR : month % 3 === 0 ? QUARTER : MONTH
 // A bar that opens a new group of 15, 10, 5 or 2 days of the month outranks a plain new day, so a daily chart reads
 // "Nov 16 Dec 16" rather than losing its days between the months.
 const DAY_GROUPS: ReadonlyArray<readonly [number, number]> = [[15, 85], [10, 84], [5, 83], [2, 82]]
@@ -117,14 +123,14 @@ function fieldsAt (timestamp: number, timeZone: string, dateOnly: boolean): Fiel
 /** The largest boundary this bar starts, judged against the bar before it (or, for the first bar, against the clock). */
 function rankOf (now: Fields, before: Fields | null, dateOnly: boolean): number {
   if (before === null) {
-    if (now.day === 1 && now.second === 0) return now.month === 0 ? YEAR : MONTH
+    if (now.day === 1 && now.second === 0) return monthRank(now.month)
     if (now.second === 0) return DAY
     if (dateOnly) return 0
     for (const [step, rank] of TIME_STEPS) if (now.second % step === 0) return rank
     return 0
   }
   if (now.year !== before.year) return YEAR
-  if (now.month !== before.month) return MONTH
+  if (now.month !== before.month) return monthRank(now.month)
   if (now.day !== before.day) {
     for (const [size, rank] of DAY_GROUPS) if (Math.floor((now.day - 1) / size) !== Math.floor((before.day - 1) / size)) return rank
     return DAY

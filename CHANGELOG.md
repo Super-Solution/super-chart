@@ -3,6 +3,23 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.0
+
+Navigation brought in line with what people coming from TradingView expect (zoom, scroll, zoom box, price axes, last price). **Defaults that change for existing hosts** are in `docs/OWNED-API-MIGRATION.md`, "Defaults that changed after 0.14":
+
+- **Wheel over a price axis scales the price**, about the pointer, instead of zooming time. The same works on an indicator pane's own axis: drag or wheel scales that pane (`layout.paneScales`, saved with the workspace), a double-click returns it to automatic. A hand-set range stays within 1/200 to 10 times the automatic span.
+- **Zoom box** (`chart.armZoomBox()`, rail button, `Alt+Z`, palette): drag a rectangle on the plot and the time range and price range become the box's; one use per arming, Escape or a bare click cancels, and Back returns the time range. `armZoomBox`, `disarmZoomBox`, `isZoomBoxArmed`, `onZoomBoxChanged` on the chart.
+- **Scroll past the latest bar**: new viewport limit `overscrollBars` (default 10000 in the web chart; never less than `rightPaddingBars`). A new bar keeps the view with the latest when the latest bar was in view (`i1 >= length - 1`); scrolled back in history, the view stays where it is.
+- `Ctrl`/`Cmd` + `ArrowUp`/`ArrowDown` zoom in and out. Trackpad pinch (`ctrlKey` wheel) is five times faster than before, as on other charts. The zoom range is wider (`minBars` 5, `maxBars` 3000, candle spacing 1 to 150px).
+- **Floating buttons** at the bottom right of the plot: "latest" while the newest bar is off screen, "reset" once the view, a price range or an indicator range was moved. "Reset chart view" (`Alt+R`, menu, palette, `workspace.resetView()`) now also clears hand-set price ranges.
+- **Last price** is the newest bar's, also when scrolled into history, and its tag stays on the axis at the nearer edge when that price is off screen.
+- **Resize keeps the candle width and the right edge** (`RealtimeView.resize(ratio)`), instead of stretching the bars.
+- **Mouse drags stop dead** on release (touch and pen keep their glide). Opt back in with `mouseInertia: true`. A grabbing cursor shows while panning; the plot cursor is crosshair by default (`cursor` option, `setCursorMode`: cross, dot, arrow; palette commands).
+- **Per-pane buttons**: maximize/restore for any pane while there are several, and close for an indicator pane (removes that indicator).
+- `getNavigationState()` reports following, latest visible, manual price ranges and pane geometry for hosts that draw their own controls. `snapshot.latestBar` carries the newest bar when the viewport does not show it.
+- **Time axis** keeps quarter and half-year months ("2024 Apr Jul Oct 2025") when twelve labels do not fit.
+- **Faster software rendering:** candle bodies, volume bars and columns are drawn with `fillRect` instead of one path of hundreds of rectangles (about 80ms down to under 1ms for 800 bars on a canvas without GPU); a path is kept only when bars overlap.
+
 ## 0.14.1
 
 Found on a live chart with ten indicators: the Indicators menu gave no sign that a click had worked, so one indicator was added again and again.
