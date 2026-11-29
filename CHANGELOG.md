@@ -7,6 +7,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 
 - **Zoom out further:** the web chart's default window limits are now `maxBars` 5000 and `minCandleSpacing` 0.25 (were 3000 and 1), so a 1,300px plot can show up to 5,000 bars (before, no more than about one bar per pixel, 1,300). Bars under a pixel wide draw as a dense band, as on other charts. Set `chart: { viewport: { maxBars: 3000, minCandleSpacing: 1 } }` for the 0.15.0 limits.
 - **Faster dense charts:** bodies and volume bars that overlap (a zoomed-out chart) were one path of thousands of rectangles; on a canvas without GPU 5,000 bars with the default volume and moving average took about 210ms a frame, now about 35ms. Overlapping bars are painted in runs of 64 (a bar at a run's edge may be composited twice when its colour is translucent).
+- **The empty future has times:** scrolled past the newest bar, the time axis keeps labelling (the next bars' times, stepped by the recent interval, or by the calendar for month and year bars) and the crosshair's time tag names the slot under the pointer. `RealtimeViewSnapshot.tailTimes` (new, optional) carries the newest bar times while the view reaches past them; `futureBarTime` is exported from core.
 - **Escape** disarms the zoom box when its rail button has the keyboard focus (the key was only heard on the plot).
 - **Focus returns to the plot** after the floating "latest" and "reset" buttons and the pane close button, which hide themselves, so the keyboard keeps working.
 

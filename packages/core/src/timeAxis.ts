@@ -210,3 +210,30 @@ function placeByRank (candidates: readonly number[], ranks: Int16Array, position
   }
   return kept
 }
+
+/**
+ * The time of the `ahead`-th bar after the last of `timestamps` (1 is the next), for the empty future past the newest
+ * bar, so the axis and the crosshair can name it. The step is the middle one of the last intervals (a weekend gap on
+ * daily bars does not become the step); month and year bars step by the calendar. NaN when fewer than two bars say
+ * nothing about the step.
+ */
+export function futureBarTime (timestamps: ArrayLike<number>, ahead: number, timespan?: Timespan): number {
+  const n = timestamps.length
+  if (n < 2 || !(ahead >= 1)) return NaN
+  const last = timestamps[n - 1]
+  const gaps: number[] = []
+  for (let i = Math.max(1, n - 8); i < n; i++) gaps.push(timestamps[i] - timestamps[i - 1])
+  gaps.sort((a, b) => a - b)
+  const step = gaps[gaps.length >> 1]
+  if (!(step > 0) || !Number.isFinite(last)) return NaN
+  if (timespan === 'month' || timespan === 'year') {
+    const unit = timespan === 'year' ? 12 : 1
+    const months = Math.max(unit, Math.round(step / (30.4375 * 86400000) / unit) * unit)
+    const date = new Date(last)
+    const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months * ahead, date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()))
+    // 31 Jan plus a month is the end of February, not early March.
+    if (target.getUTCDate() !== date.getUTCDate()) target.setUTCDate(0)
+    return target.getTime()
+  }
+  return last + step * ahead
+}
