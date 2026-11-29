@@ -196,7 +196,7 @@ export class EngineChart {
     if (options.cursor !== undefined && !CURSOR_MODES.includes(options.cursor)) throw new RangeError(`Unknown cursor mode ${JSON.stringify(options.cursor)}`)
     this.cursorMode = options.cursor ?? 'cross'; this.root.dataset.scCursor = this.cursorMode
     this.root.setAttribute('role', 'group')
-    this.root.setAttribute('aria-label', options.ariaLabel ?? 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle. Shift with left or right arrow reads one bar at a time.')
+    this.root.setAttribute('aria-label', options.ariaLabel ?? 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle; Control with up or down arrow zooms. Shift with left or right arrow reads one bar at a time.')
     this.canvas = this.doc.createElement('canvas')
     this.drawingCanvas = this.doc.createElement('canvas')
     this.drawingCanvas.width = this.drawingCanvas.height = 1

@@ -12,7 +12,7 @@ import type { DrawingType, EngineChartType } from '@supersolutions/super-chart-c
 /** English is the source catalogue; every other locale is a partial overlay that falls back to it key by key. */
 const EN = {
   'workspace.label': 'Chart workspace',
-  'chart.label': 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle. Shift with left or right arrow reads one bar at a time.',
+  'chart.label': 'Chart. Drag to pan, pinch or wheel to zoom; Home follows the latest candle; Control with up or down arrow zooms. Shift with left or right arrow reads one bar at a time.',
   'a11y.summary': 'Price chart, {chartType}. {shown} of {total} bars in view, {from} to {to}. Last bar in view: open {open}, high {high}, low {low}, close {close}{change}.{indicators}',
   'a11y.change': ', {change} from the previous close',
   'a11y.indicators': ' Indicators: {names}.',
@@ -413,7 +413,7 @@ export type WorkspaceMessages = Readonly<Partial<Record<WorkspaceMessageKey | (s
 /** Traditional Chinese, the only non-English catalogue that ships with the package. */
 const ZH_TW: Record<string, string> = {
   'workspace.label': '圖表工作區',
-  'chart.label': '圖表。拖曳平移，雙指或滾輪縮放；按 Home 回到最新 K 線。Shift 加左右方向鍵可逐根讀取。',
+  'chart.label': '圖表。拖曳平移，雙指或滾輪縮放；按 Home 回到最新 K 線；Ctrl 加上下方向鍵縮放。Shift 加左右方向鍵可逐根讀取。',
   'a11y.summary': '價格圖表，{chartType}。目前顯示 {total} 根中的 {shown} 根，{from} 至 {to}。最後一根：開 {open}、高 {high}、低 {low}、收 {close}{change}。{indicators}',
   'a11y.change': '，較前收 {change}',
   'a11y.indicators': '指標：{names}。',
