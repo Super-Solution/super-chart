@@ -70,3 +70,52 @@ describe('head and shoulders', () => {
     expect(neckline).toBeDefined()
   })
 })
+
+describe('fib channel', () => {
+  const drawing = { id: 'f', type: 'fibonacci-channel', anchors: [{ timestamp: 0, price: 1 }, { timestamp: 1, price: 2 }, { timestamp: 2, price: 3 }] } as unknown as Drawing
+  it('takes three points', () => { expect(drawingAnchorCount('fibonacci-channel')).toBe(3) })
+  it('draws lines parallel to the first two points, level 1 through the third', () => {
+    // Trend line from (0,100) to (100,80): slope -0.2. The third anchor at x=200 is at y=40 where the line is at 60, so one level is 20 up.
+    const points = [{ x: 0, y: 100 }, { x: 100, y: 80 }, { x: 200, y: 40 }]
+    const geometry = projectDrawing(drawing, (timestamp) => points[timestamp], { left: 0, top: 0, right: 400, bottom: 200 })
+    const lines = (geometry?.primitives ?? []).filter(item => item.kind === 'line')
+    const through = lines.find(item => Math.abs((item.from.y + (200 - item.from.x) * (item.to.y - item.from.y) / (item.to.x - item.from.x)) - 40) < 1e-6)
+    expect(through).toBeDefined()
+    // Every level keeps the slope of the trend line.
+    for (const item of lines) expect((item.to.y - item.from.y) / (item.to.x - item.from.x)).toBeCloseTo(-0.2, 6)
+  })
+})
+
+describe('cypher and three drives', () => {
+  const make = (type: string, count: number): Drawing => ({ id: 'p', type, anchors: Array.from({ length: count }, (_, i) => ({ timestamp: i, price: 10 + (i % 2) * 5 })) }) as unknown as Drawing
+  const project = (timestamp: number): { x: number, y: number } => ({ x: timestamp * 40, y: 100 + (timestamp % 2) * 20 })
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  it('take five and seven points', () => {
+    expect(drawingAnchorCount('cypher')).toBe(5)
+    expect(drawingAnchorCount('three-drives')).toBe(7)
+  })
+  it('name the drives and corrections', () => {
+    const labels = (type: string, count: number): string[] => (projectDrawing(make(type, count), project, bounds)?.primitives ?? []).flatMap(item => item.kind === 'text' ? [item.text] : [])
+    expect(labels('three-drives', 7)).toEqual(['(0)', '(1)', '(A)', '(2)', '(B)', '(3)', '(C)'])
+    expect(labels('cypher', 5)).toEqual(['(X)', '(A)', '(B)', '(C)', '(D)'])
+  })
+})
+
+describe('sine line', () => {
+  const drawing = { id: 's', type: 'sine-line', anchors: [{ timestamp: 0, price: 1 }, { timestamp: 1, price: 2 }] } as unknown as Drawing
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  it('is a two-point drawing', () => { expect(drawingAnchorCount('sine-line')).toBe(2) })
+  it('passes through both points, one at each extreme, and repeats across the plot', () => {
+    const geometry = projectDrawing(drawing, timestamp => ({ x: 100 + timestamp * 100, y: timestamp === 0 ? 150 : 50 }), bounds)
+    const lines = (geometry?.primitives ?? []).filter(item => item.kind === 'line')
+    const yAt = (x: number): number | undefined => { const hit = lines.find(item => item.from.x <= x && item.to.x >= x); return hit === undefined ? undefined : hit.from.y + (hit.to.y - hit.from.y) * (x - hit.from.x) / (hit.to.x - hit.from.x) }
+    expect(yAt(100)).toBeCloseTo(150, 0)
+    expect(yAt(200)).toBeCloseTo(50, 0)
+    expect(yAt(300)).toBeCloseTo(150, 0)
+    expect(yAt(0)).toBeCloseTo(50, 0)
+  })
+  it('draws nothing when the points are too close in time to make a wave', () => {
+    const geometry = projectDrawing(drawing, timestamp => ({ x: 100 + timestamp * 2, y: 50 }), bounds)
+    expect((geometry?.primitives ?? []).filter(item => item.kind === 'line')).toEqual([])
+  })
+})

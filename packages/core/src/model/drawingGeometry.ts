@@ -9,6 +9,8 @@ type Point = DrawingPoint
 
 /** Retracement levels, from the first anchor (0) to the second (1). */
 const RETRACEMENTS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]
+/** Fibonacci channel levels: 0 is the trend line, 1 passes through the third anchor. */
+const CHANNEL_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]
 /** Fan ratios, from the full span down to nothing. */
 const FAN_RATIOS = [1, 0.75, 0.618, 0.5, 0.382, 0.25, 0]
 const ARC_RATIOS = [0.382, 0.5, 0.618, 1]
@@ -208,6 +210,17 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
       sink.text({ x: a.x, y: a.y + radius * level }, `${level * 100}%`)
     }
   },
+  // Lines parallel to the first two anchors, spaced by the third anchor's distance from that line (measured up or down).
+  'fibonacci-channel': ({ points: [a, b, c], sink }) => {
+    const run = b.x - a.x
+    if (!(Math.abs(run) > 1e-9)) return
+    const offset = c.y - (a.y + (c.x - a.x) * (b.y - a.y) / run)
+    for (const level of CHANNEL_LEVELS) {
+      const shift = offset * level
+      sink.line({ x: a.x, y: a.y + shift }, { x: b.x, y: b.y + shift }, true)
+      sink.text({ x: b.x, y: b.y + shift }, String(level))
+    }
+  },
   'fibonacci-spiral': goldenSpiral,
   'fibonacci-fan': ({ points: [a, b], sink }) => {
     for (const ratio of FAN_RATIOS) {
@@ -238,6 +251,12 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
   'gann-box': gannGrid(false),
   xabcd: waves(['X', 'A', 'B', 'C', 'D'], true),
   abcd: waves(['A', 'B', 'C', 'D'], false),
+  cypher: waves(['X', 'A', 'B', 'C', 'D'], true),
+  // Start, then three drives (1, 2, 3) each followed by a correction (A, B, C).
+  'three-drives': ({ points, sink }) => {
+    polyline(sink, points)
+    ;['0', '1', 'A', '2', 'B', '3', 'C'].forEach((name, index) => { sink.text(points[index], `(${name})`) })
+  },
   'three-waves': waves(null, false),
   'five-waves': waves(null, false),
   'eight-waves': waves(null, false),

@@ -6,15 +6,15 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'sine-line', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
-  'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension',
+  'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension', 'fibonacci-channel',
   'triangle', 'parallelogram', 'text', 'price-label',
   'arrow-up', 'arrow-down', 'price-line', 'curve', 'arc', 'double-curve', 'flag',
   'regression-trend', 'disjoint-channel', 'rotated-rectangle', 'fibonacci-line', 'fibonacci-circle',
   'fibonacci-spiral', 'fibonacci-fan', 'fibonacci-time-zone', 'gann-box', 'gann-fan', 'gann-square', 'fibonacci-arcs',
-  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'head-and-shoulders', 'position-long', 'position-short',
+  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'head-and-shoulders', 'cypher', 'three-drives', 'position-long', 'position-short',
   'price-time-range', 'forecast', 'note', 'callout', 'signpost', 'pin', 'image',
   'anchored-vwap', 'fixed-range-volume-profile', 'anchored-volume-profile', 'brush', 'highlighter'
 ] as const)
@@ -128,14 +128,14 @@ export function drawingAnchorCount (type: DrawingType): number {
     case 'arrow-up': case 'arrow-down': case 'price-line': case 'flag': case 'note': case 'signpost': case 'pin':
     case 'anchored-vwap': case 'anchored-volume-profile': return 1
     case 'parallel-channel': case 'price-channel': case 'pitchfork': case 'schiff-pitchfork':
-    case 'modified-schiff-pitchfork': case 'fibonacci-extension': case 'triangle': case 'parallelogram':
+    case 'modified-schiff-pitchfork': case 'fibonacci-extension': case 'fibonacci-channel': case 'triangle': case 'parallelogram':
     case 'curve': case 'arc': case 'disjoint-channel': case 'rotated-rectangle':
     case 'position-long': case 'position-short': return 3
     case 'double-curve': case 'abcd': case 'three-waves': return 4
-    case 'xabcd': return 5
+    case 'xabcd': case 'cypher': return 5
     case 'five-waves': return 6
     case 'eight-waves': return 9
-    case 'head-and-shoulders': return 7
+    case 'head-and-shoulders': case 'three-drives': return 7
     default: return 2
   }
 }
@@ -392,6 +392,19 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
       if (!(step >= 4)) break
       const first = Math.ceil((bounds.left - a.x) / step), last = Math.floor((bounds.right - a.x) / step)
       for (let k = Math.max(first, -100); k <= Math.min(last, 100); k++) line({ x: a.x + k * step, y: bounds.top }, { x: a.x + k * step, y: bounds.bottom })
+      break
+    }
+    case 'sine-line': {
+      // A wave through both points: A is one extreme, B the opposite one, and it carries on both ways across the plot.
+      const run = b.x - a.x
+      if (!(Math.abs(run) >= 8)) break
+      const mid = (a.y + b.y) / 2, amplitude = (b.y - a.y) / 2
+      let previous: DrawingPoint | null = null
+      for (let x = bounds.left; x <= bounds.right + 3; x += 3) {
+        const point = { x: Math.min(x, bounds.right), y: mid - amplitude * Math.cos(Math.PI * (x - a.x) / run) }
+        if (previous !== null && Number.isFinite(point.y)) line(previous, point)
+        previous = point
+      }
       break
     }
     case 'info-line': {

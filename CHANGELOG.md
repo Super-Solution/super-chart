@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.4
+
+- **Fib channel:** a three-point Fibonacci drawing (`'fibonacci-channel'`): lines parallel to the first two points at the Fibonacci levels (0 to 2.618), level 1 through the third point.
+- **Cypher and Three drives patterns:** two more pattern drawings in the Patterns group: *Cypher* (five points X to D, shaded like the XABCD tool) and *Three drives* (seven points, marked 0, 1, A, 2, B, 3, C).
+- **Sine line:** a two-point drawing (`'sine-line'`, in the Lines group): a wave with one point at its top and the other at its bottom, repeating both ways across the plot.
+
 ## 0.15.3
 
 - **Lock price to bar ratio:** new `priceScale.lockBarRatio` (a Scale-group button, right-click menu on the price axis, palette command, `workspace.setLockBarRatio(locked)`). While on, zooming the time axis scales the price range by the same factor around its centre, so candles keep their shape; the range stops fitting itself to the data until you press Auto. Saved with the document.
