@@ -271,6 +271,7 @@ export class ChartWorkspace {
   private marksToggle: HTMLButtonElement | null = null
   private watermarkToggle: HTMLButtonElement | null = null
   private legendToggle: HTMLButtonElement | null = null
+  private lastPriceToggle: HTMLButtonElement | null = null
   /** The watermark the host passed in `chart.render`, if any; the viewer can hide it and bring it back. */
   private readonly hostWatermark: { readonly title: string, readonly subtitle?: string } | undefined
   private syncAppearance: () => void = () => {}
@@ -573,15 +574,17 @@ export class ChartWorkspace {
     this.listen(grid, 'change', () => { this.run(() => { this.chart.setRenderOptions({ gridLines: grid.value as GridMode }) }) })
     this.watermarkToggle = this.control('watermark.toggle', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { title: 'watermark.toggle.title' })
     this.legendToggle = this.control('legend.toggle', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { title: 'legend.toggle.title' })
-    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle)
+    this.lastPriceToggle = this.control('lastPrice.toggle', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { title: 'lastPrice.toggle.title' })
+    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.lastPriceToggle)
     this.syncAppearance = () => {
       const render = this.chart.getRenderOptions()
       grid.value = render.gridLines ?? 'horizontal'
       this.watermarkToggle?.setAttribute('aria-pressed', String(render.watermark !== null))
       this.legendToggle?.setAttribute('aria-pressed', String(render.legend !== false))
+      this.lastPriceToggle?.setAttribute('aria-pressed', String(render.lastPrice !== 'none'))
     }
     // The chart does not exist yet while the toolbar is built; syncPresentation runs this once it does.
-    this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false))
+    this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false)); this.lastPriceToggle.setAttribute('aria-pressed', String(options.chart?.render?.lastPrice !== 'none'))
     // Only a feed that can supply marks gets the switch; without getMarks there is nothing to show or hide.
     if (typeof options.datafeed.getMarks === 'function') {
       this.marksToggle = this.control('marks.toggle', () => { this.setMarksVisible(!this.marks.visible) }, { title: 'marks.toggle.title' })
@@ -1422,6 +1425,13 @@ export class ChartWorkspace {
     if (typeof visible !== 'boolean') throw new TypeError('setWatermarkVisible needs true or false')
     this.chart.setRenderOptions({ watermark: visible ? this.hostWatermark ?? watermarkOf(this.symbol, this.period) : null })
     this.syncAppearance()
+  }
+
+  /** Shows or hides the last price: its tag on the price axis, the dashed line across the plot and the bar-close countdown under the tag. */
+  setLastPriceVisible (visible: boolean): void {
+    this.assertLive()
+    if (typeof visible !== 'boolean') throw new TypeError('setLastPriceVisible needs true or false')
+    this.chart.setRenderOptions({ lastPrice: visible ? 'label-line' : 'none' }); this.syncAppearance()
   }
 
   /** Shows or hides the OHLC legend and the indicator titles. */
@@ -2520,6 +2530,7 @@ export class ChartWorkspace {
     add('view.zoomBox', t('draw.zoomBox'), 'palette.group.view', () => { this.chart.armZoomBox(); this.setToolValue(null) }, { shortcut: 'Alt+Z', keywords: ['zoom', 'box', 'rectangle', 'magnify', 'region'] })
     for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })
+    add('view.lastPrice', t('palette.lastPrice'), 'palette.group.view', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { keywords: ['last', 'price', 'line', 'label', 'countdown', 'tag'] })
     add('view.watermark', t('palette.watermark'), 'palette.group.view', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { keywords: ['watermark', 'symbol', 'background'] })
     add('view.legendVisible', t('palette.legendVisible'), 'palette.group.view', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { keywords: ['legend', 'ohlc', 'title', 'hide', 'show'] })
     add('view.legend', t(this.legendCollapsed ? 'legend.unfold' : 'legend.fold'), 'palette.group.view', () => { this.setLegendCollapsed(!this.legendCollapsed) }, { keywords: ['legend', 'indicators', 'fold', 'collapse', 'hide'] })

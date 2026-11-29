@@ -442,6 +442,7 @@ own picker.
   appends host entries after a divider; `contextMenu: false` leaves the browser's
   own menu alone. The `target` passed to `items` carries the drawing id and the
   price/time under the pointer.
+- **Last price:** the Chart menu's *Last price* switch (palette, `workspace.setLastPriceVisible(false)`, or `render.lastPrice`: `'label-line'`, `'label'`, `'none'`) hides the newest bar's tag on the axis, its dashed line and the countdown under it. Saved with the document.
 - **Export data:** the menu's *Export loaded bars as CSV* (also in the palette, and `workspace.exportCsv()`) saves the bars the chart holds
   (`time` in UTC ISO 8601, `timestamp` in ms, open, high, low, close, volume; oldest first). Scroll back or use a longer range
   first for more history; indicator values are not part of it.

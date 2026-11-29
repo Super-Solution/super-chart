@@ -318,7 +318,8 @@ export function paintEngineFrame (
   const rawY = last === undefined ? NaN : m.y(last.close)
   const lastInRange = Number.isFinite(rawY) && rawY >= g.top && rawY <= g.bottom
   const lastY = Number.isFinite(rawY) ? Math.max(g.top + 9, Math.min(g.bottom - 9, rawY)) : NaN
-  const showLast = last !== undefined && Number.isFinite(lastY)
+  const lastMode = options.lastPrice ?? 'label-line'
+  const showLast = lastMode !== 'none' && last !== undefined && Number.isFinite(lastY)
   const lastColor = last === undefined ? p.flat : [p.down, p.flat, p.up][direction(last.open, last.close) + 1]
   ctx.save()
   try {
@@ -440,7 +441,7 @@ export function paintEngineFrame (
       paintSeries(m.plottedSeries.filter(series => series.zeroY === undefined))
       ctx.setLineDash([])
 
-      if (showLast && lastInRange) {
+      if (showLast && lastInRange && lastMode === 'label-line') {
         const y = Math.round(lastY) + 0.5
         ctx.strokeStyle = lastColor; ctx.lineWidth = 1; ctx.setLineDash([2, 3])
         ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke(); ctx.setLineDash([])
@@ -495,7 +496,7 @@ export function engineLegendRowBoxes (ctx: CanvasRenderingContext2D, frame: Engi
 /** A small second tag under the last-price tag (the bar-close countdown), on the cursor layer so it can change every second at no cost to the plot. */
 export function paintEngineLastCaption (ctx: CanvasRenderingContext2D, frame: EngineRenderFrame, text: string, options: EngineRenderOptions = {}): void {
   const m = frame.model, g = m.geometry
-  if (!ready(m) || frame.indicatorPane === true || text === '') return
+  if (!ready(m) || frame.indicatorPane === true || text === '' || options.lastPrice === 'none') return
   const last = frame.snapshot.latestBar ?? frame.snapshot.bars[frame.snapshot.bars.length - 1]
   if (last === undefined) return
   const raw = m.y(last.close)
