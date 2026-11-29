@@ -123,6 +123,15 @@ function lineCrossing (a: Point, b: Point, c: Point, d: Point): Point | null {
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
 }
 
+/** The path through every point with a lettered label at each; the first point is the wave's origin, labelled 0. */
+function lettered (names: readonly string[], trendLines: ReadonlyArray<readonly [number, number]> = []): Builder {
+  return ({ points, sink }) => {
+    polyline(sink, points)
+    points.forEach((point, index) => sink.text(point, `(${names[index]})`))
+    for (const [from, to] of trendLines) sink.line(points[from], points[to])
+  }
+}
+
 function waves (labels: readonly string[] | null, harmonic: boolean): Builder {
   return ({ points, sink }) => {
     polyline(sink, points)
@@ -295,6 +304,11 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     sink.line(a, c); sink.line(b, d)
   },
   polyline: ({ points, sink }) => { polyline(sink, points) },
+  'elliott-correction': lettered(['0', 'A', 'B', 'C']),
+  'elliott-double-combo': lettered(['0', 'W', 'X', 'Y']),
+  'elliott-triple-combo': lettered(['0', 'W', 'X', 'Y', 'X', 'Z']),
+  // A-C-E and B-D bound the contracting triangle.
+  'elliott-triangle': lettered(['0', 'A', 'B', 'C', 'D', 'E'], [[1, 3], [3, 5], [2, 4]]),
   // Seven points: start, left shoulder, left trough, head, right trough, right shoulder, end; the neckline joins the troughs and runs on.
   'head-and-shoulders': ({ points, sink }) => {
     polyline(sink, points)

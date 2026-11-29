@@ -169,3 +169,20 @@ describe('triangle pattern', () => {
     expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(0)
   })
 })
+
+describe('Elliott wave tools', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 200 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 200 - price })
+  const make = (type: string, count: number): Drawing => ({ id: 'e', type, anchors: Array.from({ length: count }, (_, i) => ({ timestamp: (i + 1) * 10000, price: 100 + (i % 2) * 10 + i })) }) as unknown as Drawing
+  it.each([['elliott-correction', 4, ['0', 'A', 'B', 'C']], ['elliott-double-combo', 4, ['0', 'W', 'X', 'Y']], ['elliott-triple-combo', 6, ['0', 'W', 'X', 'Y', 'X', 'Z']], ['elliott-triangle', 6, ['0', 'A', 'B', 'C', 'D', 'E']]] as const)('%s has %i points and lettered corners', (type, count, names) => {
+    expect(DRAWING_TYPES).toContain(type)
+    expect(drawingAnchorCount(type)).toBe(count)
+    const primitives = projectDrawing(make(type, count), project, bounds)?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(names.map(name => `(${name})`))
+    expect(primitives.filter(item => item.kind === 'line').length).toBeGreaterThanOrEqual(count - 1)
+  })
+  it('the triangle wave adds the trend lines A-C-E and B-D to the path', () => {
+    const primitives = projectDrawing(make('elliott-triangle', 6), project, bounds)?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'line')).toHaveLength(5 + 3)
+  })
+})
