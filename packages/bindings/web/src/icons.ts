@@ -37,6 +37,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:schiff-pitchfork': 'M3 21 12 12M7 7l13 13M12 3l9 9M3 12l9 9',
   'tool:modified-schiff-pitchfork': 'M3 21 12 12M7 7l13 13M12 3l9 9M3 12l9 9',
   'tool:fibonacci': `M3 5h18M3 10h18M3 15h18M3 20h18M6 20 18 5`,
+  'tool:fibonacci-channel': 'M3 18 21 11M3 14 21 7M3 10 21 3M3 6 14 2',
   'tool:fibonacci-extension': 'M3 5h18M3 11h18M3 17h18M5 20l5-10 4 6',
   'tool:fibonacci-line': 'M3 5h18M3 10h18M3 15h18M3 20h18',
   'tool:fibonacci-circle': 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',

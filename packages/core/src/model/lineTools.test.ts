@@ -70,3 +70,18 @@ describe('head and shoulders', () => {
     expect(neckline).toBeDefined()
   })
 })
+
+describe('fib channel', () => {
+  const drawing = { id: 'f', type: 'fibonacci-channel', anchors: [{ timestamp: 0, price: 1 }, { timestamp: 1, price: 2 }, { timestamp: 2, price: 3 }] } as unknown as Drawing
+  it('takes three points', () => { expect(drawingAnchorCount('fibonacci-channel')).toBe(3) })
+  it('draws lines parallel to the first two points, level 1 through the third', () => {
+    // Trend line from (0,100) to (100,80): slope -0.2. The third anchor at x=200 is at y=40 where the line is at 60, so one level is 20 up.
+    const points = [{ x: 0, y: 100 }, { x: 100, y: 80 }, { x: 200, y: 40 }]
+    const geometry = projectDrawing(drawing, (timestamp) => points[timestamp], { left: 0, top: 0, right: 400, bottom: 200 })
+    const lines = (geometry?.primitives ?? []).filter(item => item.kind === 'line')
+    const through = lines.find(item => Math.abs((item.from.y + (200 - item.from.x) * (item.to.y - item.from.y) / (item.to.x - item.from.x)) - 40) < 1e-6)
+    expect(through).toBeDefined()
+    // Every level keeps the slope of the trend line.
+    for (const item of lines) expect((item.to.y - item.from.y) / (item.to.x - item.from.x)).toBeCloseTo(-0.2, 6)
+  })
+})

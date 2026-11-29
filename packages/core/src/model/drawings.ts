@@ -9,7 +9,7 @@ export const DRAWING_TYPES = Object.freeze([
   'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
-  'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension',
+  'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension', 'fibonacci-channel',
   'triangle', 'parallelogram', 'text', 'price-label',
   'arrow-up', 'arrow-down', 'price-line', 'curve', 'arc', 'double-curve', 'flag',
   'regression-trend', 'disjoint-channel', 'rotated-rectangle', 'fibonacci-line', 'fibonacci-circle',
@@ -128,7 +128,7 @@ export function drawingAnchorCount (type: DrawingType): number {
     case 'arrow-up': case 'arrow-down': case 'price-line': case 'flag': case 'note': case 'signpost': case 'pin':
     case 'anchored-vwap': case 'anchored-volume-profile': return 1
     case 'parallel-channel': case 'price-channel': case 'pitchfork': case 'schiff-pitchfork':
-    case 'modified-schiff-pitchfork': case 'fibonacci-extension': case 'triangle': case 'parallelogram':
+    case 'modified-schiff-pitchfork': case 'fibonacci-extension': case 'fibonacci-channel': case 'triangle': case 'parallelogram':
     case 'curve': case 'arc': case 'disjoint-channel': case 'rotated-rectangle':
     case 'position-long': case 'position-short': return 3
     case 'double-curve': case 'abcd': case 'three-waves': return 4

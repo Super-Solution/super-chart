@@ -144,3 +144,4 @@ These have no counterpart in the previous rail; they follow TradingView's tools 
 | trend-angle | 2 | Segment labelled with its on-screen angle in degrees |
 | cyclic-lines | 2 | Vertical lines every time distance between the two points, both ways across the plot |
 | head-and-shoulders | 7 | Start, left shoulder, left trough, head, right trough, right shoulder, end; `(LS)` `(H)` `(RS)` marks; neckline through the troughs running on |
+| fibonacci-channel | 3 | Lines parallel to the first two points at Fibonacci levels 0 to 2.618; level 1 passes through the third point (added in 0.15.4) |
