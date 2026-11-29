@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.3 (unreleased)
+## 0.15.3
 
 - **Lock price to bar ratio:** new `priceScale.lockBarRatio` (a Scale-group button, right-click menu on the price axis, palette command, `workspace.setLockBarRatio(locked)`). While on, zooming the time axis scales the price range by the same factor around its centre, so candles keep their shape; the range stops fitting itself to the data until you press Auto. Saved with the document.
 - **Cross line:** a new one-point drawing (`'cross-line'`, in the Lines group, `Alt+C` puts it where the mouse points) draws a horizontal and a vertical line through one price and time, as TradingView's tool of the same name.
