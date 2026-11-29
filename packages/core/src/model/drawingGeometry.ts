@@ -211,6 +211,16 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     }
   },
   // Lines parallel to the first two anchors, spaced by the third anchor's distance from that line (measured up or down).
+  // Mid-line: the bars spanned (the time when the bars are not known) and the angle on screen.
+  'info-line': frame => {
+    const [a, b] = frame.points, bars = barSpan(frame)
+    const span = Math.abs(frame.drawing.anchors[1].timestamp - frame.drawing.anchors[0].timestamp)
+    const [unit, divisor]: [string, number] = span >= 86400000 ? ['d', 86400000] : span >= 3600000 ? ['h', 3600000]
+      : span >= 60000 ? ['m', 60000] : span >= 1000 ? ['s', 1000] : ['ms', 1]
+    const degrees = Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI
+    const when = bars === null ? `${Number((span / divisor).toFixed(2))} ${unit}` : `${bars} bars`
+    frame.sink.text(between(a, b), Number.isFinite(degrees) ? `${when} · ${degrees.toFixed(0)}°` : when)
+  },
   'fibonacci-channel': ({ points: [a, b, c], sink }) => {
     const run = b.x - a.x
     if (!(Math.abs(run) > 1e-9)) return

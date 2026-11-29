@@ -321,6 +321,23 @@ export function paintEngineFrame (
   const lastMode = options.lastPrice ?? 'label-line'
   const showLast = lastMode !== 'none' && last !== undefined && Number.isFinite(lastY)
   const lastColor = last === undefined ? p.flat : [p.down, p.flat, p.up][direction(last.open, last.close) + 1]
+  // The highest high and lowest low of the bars on screen, only on the price pane and only when they are not the same level.
+  const extremes: Array<{ price: number, y: number }> = []
+  if (options.highLowLines === true && frame.indicatorPane !== true && bars.length > 0) {
+    let hi = -Infinity, lo = Infinity
+    for (const bar of bars) { if (bar.high > hi) hi = bar.high; if (bar.low < lo) lo = bar.low }
+    for (const price of hi > lo ? [hi, lo] : Number.isFinite(hi) ? [hi] : []) {
+      const y = m.y(price)
+      if (Number.isFinite(y) && y >= g.top && y <= g.bottom) extremes.push({ price, y })
+    }
+  }
+  // The average close of the bars on screen, drawn like the extremes (a dashed line, an outline tag).
+  if (options.averageLine === true && frame.indicatorPane !== true && bars.length > 0) {
+    let sum = 0, count = 0
+    for (const bar of bars) if (Number.isFinite(bar.close)) { sum += bar.close; count++ }
+    const price = count > 0 ? sum / count : NaN, y = m.y(price)
+    if (Number.isFinite(y) && y >= g.top && y <= g.bottom) extremes.push({ price, y })
+  }
   ctx.save()
   try {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
@@ -446,6 +463,11 @@ export function paintEngineFrame (
         ctx.strokeStyle = lastColor; ctx.lineWidth = 1; ctx.setLineDash([2, 3])
         ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke(); ctx.setLineDash([])
       }
+      for (const extreme of extremes) {
+        const y = Math.round(extreme.y) + 0.5
+        ctx.strokeStyle = p.inkMuted; ctx.lineWidth = 1; ctx.setLineDash([4, 4])
+        ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke(); ctx.setLineDash([])
+      }
     } finally { ctx.restore() }
 
     if (frame.indicatorPane === true && frame.title !== undefined && options.legend === false) {
@@ -472,6 +494,14 @@ export function paintEngineFrame (
       ctx.fillRect(strip.from + 2, Math.round(lastY) - 9, Math.max(1, strip.width - 4), 18)
       ctx.fillStyle = p.onMarket; ctx.textAlign = strip.align
       ctx.fillText(options.formatPrice?.(last.close, digits) ?? last.close.toFixed(digits), strip.textX, Math.round(lastY), Math.max(1, strip.width - 10))
+    }
+    // High and low tags: a muted outline tag on the axis, skipped where it would sit on the last-price tag.
+    for (const extreme of extremes) {
+      if (showLast && Math.abs(extreme.y - lastY) < 18) continue
+      ctx.strokeStyle = p.inkMuted; ctx.lineWidth = 1
+      ctx.strokeRect(strip.from + 2.5, Math.round(extreme.y) - 8.5, Math.max(1, strip.width - 5), 17)
+      ctx.fillStyle = p.text; ctx.textAlign = strip.align
+      ctx.fillText(options.formatPrice?.(extreme.price, digits) ?? extreme.price.toFixed(digits), strip.textX, Math.round(extreme.y), Math.max(1, strip.width - 10))
     }
     if (options.showTimeAxis !== false) paintTimeAxis(ctx, m, frame.snapshot, p, options)
   } finally { ctx.restore() }

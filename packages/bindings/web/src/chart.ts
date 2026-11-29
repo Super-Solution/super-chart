@@ -361,6 +361,8 @@ export class EngineChart {
   }
 
   listIndicators (): ReturnType<EngineIndicators['list']> { return this.indicators.list() }
+  /** The visible indicators' values for the loaded bars, one row per bar (what the chart draws; used by the CSV export). */
+  getIndicatorResults (): ReturnType<EngineIndicators['compute']> { this.assertLive(); return this.indicators.compute(this.series.getDataList()) }
   getRegisteredIndicatorNames (): readonly string[] { return this.indicators.registeredNames() }
   validateIndicatorReplacement (specs: readonly EngineIndicatorSpec[]): void { this.indicators.validateReplacement(specs) }
   replaceIndicators (specs: readonly EngineIndicatorSpec[]): void {

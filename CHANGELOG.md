@@ -3,6 +3,13 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.5
+
+- **High and low price lines.** New `highLowLines` render option and a Chart-menu button, palette command and `setHighLowLinesVisible()`: dashed lines and axis tags at the highest high and lowest low of the visible bars, as in TradingView. Off by default, saved in the document.
+- **Average close price line.** New `averageLine` render option with a Chart-menu button, palette command and `setAverageLineVisible()`: a dashed line and axis tag at the mean close of the visible bars. Off by default, saved in the document.
+- **CSV export includes indicators:** `workspace.exportCsv()` (and the palette and right-click entries) now add a column for every figure of each visible indicator, named like its legend row (`MA 20`, `MACD 12 26 9 DIF`), after the volume; values are empty while an indicator warms up. Headers that hold a comma or quote are quoted. New `chart.getIndicatorResults()` returns the same values.
+- **Info line shows bars and angle:** the line is labelled mid-way with the bars it spans and its angle on screen (the time when the bars are not loaded); the end label keeps the price change and its percentage.
+
 ## 0.15.4
 
 - **Fib channel:** a three-point Fibonacci drawing (`'fibonacci-channel'`): lines parallel to the first two points at the Fibonacci levels (0 to 2.618), level 1 through the third point.

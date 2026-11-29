@@ -273,6 +273,8 @@ export class ChartWorkspace {
   private watermarkToggle: HTMLButtonElement | null = null
   private legendToggle: HTMLButtonElement | null = null
   private lastPriceToggle: HTMLButtonElement | null = null
+  private highLowToggle: HTMLButtonElement | null = null
+  private averageToggle: HTMLButtonElement | null = null
   private upColorInput: HTMLInputElement | null = null
   private downColorInput: HTMLInputElement | null = null
   /** The watermark the host passed in `chart.render`, if any; the viewer can hide it and bring it back. */
@@ -581,6 +583,8 @@ export class ChartWorkspace {
     this.watermarkToggle = this.control('watermark.toggle', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { title: 'watermark.toggle.title' })
     this.legendToggle = this.control('legend.toggle', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { title: 'legend.toggle.title' })
     this.lastPriceToggle = this.control('lastPrice.toggle', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { title: 'lastPrice.toggle.title' })
+    this.highLowToggle = this.control('highLow.toggle', () => { this.setHighLowLinesVisible(this.chart.getRenderOptions().highLowLines !== true) }, { title: 'highLow.toggle.title' })
+    this.averageToggle = this.control('average.toggle', () => { this.setAverageLineVisible(this.chart.getRenderOptions().averageLine !== true) }, { title: 'average.toggle.title' })
     const colorInput = (key: 'up' | 'down'): HTMLInputElement => {
       const input = this.node('input'); input.type = 'color'; input.className = 'sc-color'
       this.bind(() => { input.title = this.t(key === 'up' ? 'candleColor.up.title' : 'candleColor.down.title') })
@@ -588,13 +592,15 @@ export class ChartWorkspace {
       return input
     }
     this.upColorInput = colorInput('up'); this.downColorInput = colorInput('down')
-    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.field('candleColor.up', this.upColorInput), this.field('candleColor.down', this.downColorInput), this.lastPriceToggle)
+    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.field('candleColor.up', this.upColorInput), this.field('candleColor.down', this.downColorInput), this.lastPriceToggle, this.highLowToggle, this.averageToggle)
     this.syncAppearance = () => {
       const render = this.chart.getRenderOptions()
       grid.value = render.gridLines ?? 'horizontal'
       this.watermarkToggle?.setAttribute('aria-pressed', String(render.watermark !== null))
       this.legendToggle?.setAttribute('aria-pressed', String(render.legend !== false))
       this.lastPriceToggle?.setAttribute('aria-pressed', String(render.lastPrice !== 'none'))
+      this.highLowToggle?.setAttribute('aria-pressed', String(render.highLowLines === true))
+      this.averageToggle?.setAttribute('aria-pressed', String(render.averageLine === true))
       // With no colour set the theme's own is in use; show that one, not the input's black.
       const base = themeColors(render.theme)
       const up = render.up ?? base.up, down = render.down ?? base.down
@@ -602,7 +608,7 @@ export class ChartWorkspace {
       if (this.downColorInput !== null && HEX_COLOR.test(down)) this.downColorInput.value = down
     }
     // The chart does not exist yet while the toolbar is built; syncPresentation runs this once it does.
-    this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false)); this.lastPriceToggle.setAttribute('aria-pressed', String(options.chart?.render?.lastPrice !== 'none'))
+    this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false)); this.lastPriceToggle.setAttribute('aria-pressed', String(options.chart?.render?.lastPrice !== 'none')); this.highLowToggle.setAttribute('aria-pressed', String(options.chart?.render?.highLowLines === true)); this.averageToggle.setAttribute('aria-pressed', String(options.chart?.render?.averageLine === true))
     // Only a feed that can supply marks gets the switch; without getMarks there is nothing to show or hide.
     if (typeof options.datafeed.getMarks === 'function') {
       this.marksToggle = this.control('marks.toggle', () => { this.setMarksVisible(!this.marks.visible) }, { title: 'marks.toggle.title' })
@@ -1478,6 +1484,20 @@ export class ChartWorkspace {
     this.chart.setRenderOptions({ lastPrice: visible ? 'label-line' : 'none' }); this.syncAppearance()
   }
 
+  /** Shows or hides dashed lines and axis tags at the highest high and lowest low of the visible bars. */
+  setHighLowLinesVisible (visible: boolean): void {
+    this.assertLive()
+    if (typeof visible !== 'boolean') throw new TypeError('setHighLowLinesVisible needs true or false')
+    this.chart.setRenderOptions({ highLowLines: visible }); this.syncAppearance()
+  }
+
+  /** Shows or hides a dashed line and axis tag at the average close of the visible bars. */
+  setAverageLineVisible (visible: boolean): void {
+    this.assertLive()
+    if (typeof visible !== 'boolean') throw new TypeError('setAverageLineVisible needs true or false')
+    this.chart.setRenderOptions({ averageLine: visible }); this.syncAppearance()
+  }
+
   /** Shows or hides the OHLC legend and the indicator titles. */
   setLegendVisible (visible: boolean): void {
     this.assertLive()
@@ -1947,8 +1967,15 @@ export class ChartWorkspace {
     try {
       if (this.getStatus().state !== 'ready') throw new Error(this.t('csv.needData'))
       const bars = this.chart.dataPort.getDataList()
+      // Visible indicators follow the volume as columns, named like their legend rows (volume itself is already a column).
+      const instances = new Map(this.chart.listIndicators().map(instance => [instance.id, instance]))
+      const columns = this.chart.getIndicatorResults().filter(result => result.name !== 'VOL').flatMap(result => {
+        const instance = instances.get(result.id)
+        const label = instance === undefined || instance.params.length === 0 ? result.name : `${result.name} ${instance.params.join(' ')}`
+        return result.figures.map(figure => ({ header: result.figures.length === 1 ? label : `${label} ${figure.title}`, rows: result.rows, key: figure.key }))
+      })
       const filename = `${this.symbol.ticker.replace(/[^a-z0-9._-]/gi, '_')}-${this.period.text.replace(/[^a-z0-9._-]/gi, '_')}.csv`
-      const url = this.win.URL.createObjectURL(new this.win.Blob([barsToCsv(bars)], { type: 'text/csv;charset=utf-8' })), link = this.node('a')
+      const url = this.win.URL.createObjectURL(new this.win.Blob([barsToCsv(bars, columns)], { type: 'text/csv;charset=utf-8' })), link = this.node('a')
       link.href = url; link.download = filename
       this.root.append(link); link.click(); link.remove()
       const timer = this.win.setTimeout(() => { this.win.URL.revokeObjectURL(url); this.downloads.delete(timer) }, 1000)
@@ -2576,6 +2603,8 @@ export class ChartWorkspace {
     for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })
     add('chart.lockRatio', t('priceScale.lockRatio'), 'palette.group.chart', () => { this.setLockBarRatio(this.chart.getLayoutOptions().priceScale?.lockBarRatio !== true) }, { keywords: ['lock', 'ratio', 'aspect', 'bar', 'price', 'scale'] })
+    add('view.highLowLines', t('palette.highLowLines'), 'palette.group.view', () => { this.setHighLowLinesVisible(this.chart.getRenderOptions().highLowLines !== true) }, { keywords: ['high', 'low', 'extreme', 'range', 'top', 'bottom', 'lines'] })
+    add('view.averageLine', t('palette.averageLine'), 'palette.group.view', () => { this.setAverageLineVisible(this.chart.getRenderOptions().averageLine !== true) }, { keywords: ['average', 'mean', 'close', 'line'] })
     add('view.lastPrice', t('palette.lastPrice'), 'palette.group.view', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { keywords: ['last', 'price', 'line', 'label', 'countdown', 'tag'] })
     add('view.watermark', t('palette.watermark'), 'palette.group.view', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { keywords: ['watermark', 'symbol', 'background'] })
     add('view.legendVisible', t('palette.legendVisible'), 'palette.group.view', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { keywords: ['legend', 'ohlc', 'title', 'hide', 'show'] })

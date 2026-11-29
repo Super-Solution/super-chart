@@ -29,6 +29,42 @@ test('last price off is saved in the document and comes back on restore; on is t
   expect(result.restored).toBe('none')
 })
 
+test('high and low lines: the button toggles them, the choice is saved, and they are off by default', async ({ page }) => {
+  await mount(page)
+  const initial = await page.evaluate(() => (window as any).pro.chart.getRenderOptions().highLowLines)
+  expect(initial).toBeUndefined()
+  const pressed = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'High and low')
+    button?.click()
+    return { found: button !== undefined, pressed: button?.getAttribute('aria-pressed'), on: (window as any).pro.chart.getRenderOptions().highLowLines }
+  })
+  expect(pressed).toEqual({ found: true, pressed: 'true', on: true })
+  const restored = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const saved = pro.exportDocument()
+    pro.setHighLowLinesVisible(false)
+    await pro.restoreDocument(saved)
+    return pro.chart.getRenderOptions().highLowLines
+  })
+  expect(restored).toBe(true)
+})
+
+test('average close line: the button toggles it and the choice is saved', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'Average close')
+    const before = pro.chart.getRenderOptions().averageLine
+    button?.click()
+    const on = pro.chart.getRenderOptions().averageLine, pressed = button?.getAttribute('aria-pressed')
+    const saved = pro.exportDocument()
+    pro.setAverageLineVisible(false)
+    await pro.restoreDocument(saved)
+    return { found: button !== undefined, before, on, pressed, restored: pro.chart.getRenderOptions().averageLine }
+  })
+  expect(result).toEqual({ found: true, before: undefined, on: true, pressed: 'true', restored: true })
+})
+
 test('candle colours accept #rrggbb only, apply to the chart and survive a save and restore', async ({ page }) => {
   await mount(page)
   const result = await page.evaluate(async () => {
@@ -116,4 +152,20 @@ test('lock price to bar ratio: a resize keeps the candle width and so leaves the
   await page.waitForTimeout(500)
   expect(await plot()).toBeLessThan(wide - 50)
   expect(await range()).toBeCloseTo(before, 1)
+})
+
+test('exportCsv adds a column per indicator figure, empty during its warm-up', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'MA', params: [5] }) })
+  await page.waitForTimeout(200)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => { (window as any).pro.exportCsv() })])
+  const stream = await download.createReadStream()
+  let text = ''
+  for await (const chunk of stream) text += chunk
+  const lines = text.trimEnd().split('\n')
+  expect(lines[0]).toBe('time,timestamp,open,high,low,close,volume,MA 5')
+  expect(lines[1].split(',').length).toBe(8)
+  expect(lines[1].endsWith(',')).toBe(true)
+  const last = lines[lines.length - 1].split(',')
+  expect(Number.isFinite(Number(last[7])) && last[7] !== '').toBe(true)
 })

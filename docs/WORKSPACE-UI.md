@@ -447,7 +447,8 @@ own picker.
 - **Last price:** the Chart menu's *Last price* switch (palette, `workspace.setLastPriceVisible(false)`, or `render.lastPrice`: `'label-line'`, `'label'`, `'none'`) hides the newest bar's tag on the axis, its dashed line and the countdown under it. Saved with the document.
 - **Export data:** the menu's *Export loaded bars as CSV* (also in the palette, and `workspace.exportCsv()`) saves the bars the chart holds
   (`time` in UTC ISO 8601, `timestamp` in ms, open, high, low, close, volume; oldest first). Scroll back or use a longer range
-  first for more history; indicator values are not part of it.
+  first for more history. Each visible indicator adds a column per figure after the volume (named like its legend row, empty while it
+  warms up), so what you see on the chart is in the file.
 - **Price alerts are the host's.** The chart has no alert backend, but the menu and the drawing layer give a host what it
   needs: add an entry that creates the alert in the host's own service, and draw its level as a locked horizontal line.
 
@@ -751,3 +752,8 @@ A chart with no options looks and behaves like the charting tools people already
 - **Drawing colour.** New drawings are blue (the `drawing` token), not white, so they stand apart from price and from text. Change it for one drawing with the style bar, for all of them with the `color` render option, or per theme through a registered colour set. Violet stays the assistant's colour.
 - **Quick measure.** Shift and drag on the plot (cursor tool, mouse) shows the price change, its percentage, the bars spanned and the elapsed time between the two bars, in a box tinted by direction. It is not a drawing: it is not saved or undone, stays put when you pan or zoom, and goes on the next plain press or Escape. For a measure that is kept, use the Price range tool.
 - **Legend actions.** Point at an indicator's row in the legend and two buttons appear beside it: settings (opens the Indicators menu, where the parameters are edited) and remove. They show for a mouse only; on touch use the Indicators menu.
+
+
+## High and low price lines
+
+The Chart menu's **High and low** button (also the command palette entry) draws a dashed line and an axis tag at the highest high and the lowest low of the bars on screen. Off by default; saved in the workspace document as `render.highLowLines`. A tag that would sit on the last-price tag is skipped. The **Average close** button does the same for the mean close of the visible bars (`render.averageLine`, `setAverageLineVisible()`). `workspace.setHighLowLinesVisible(boolean)` does the same from code.

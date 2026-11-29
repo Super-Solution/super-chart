@@ -25,6 +25,10 @@ describe('workspace document render options', () => {
     expect(parseWorkspaceDocument(document({ lastPrice: 'none' })).render.lastPrice).toBe('none')
     expect(parseWorkspaceDocument(document({ lastPrice: 'label' })).render.lastPrice).toBe('label')
     expect(() => parseWorkspaceDocument(document({ lastPrice: 'hidden' }))).toThrow(/Unknown last price mode/)
+    expect(parseWorkspaceDocument(document({ highLowLines: true })).render.highLowLines).toBe(true)
+    expect(() => parseWorkspaceDocument(document({ highLowLines: 'yes' }))).toThrow(/high and low lines/)
+    expect(parseWorkspaceDocument(document({ averageLine: true })).render.averageLine).toBe(true)
+    expect(() => parseWorkspaceDocument(document({ averageLine: 1 }))).toThrow(/average line/)
   })
 })
 

@@ -25,13 +25,13 @@ describe('info line', () => {
     expect(DRAWING_TYPES).toContain('info-line')
     expect(drawingAnchorCount('info-line')).toBe(2)
   })
-  it('draws the segment and reads out the change, its percentage and the time spanned', () => {
+  it('draws the segment, reads out the change and its percentage at the end, and the time and angle mid-line', () => {
     const geometry = projectDrawing(drawing, (timestamp, price) => ({ x: timestamp / 60000 * 4, y: 200 - price }), bounds)
     const primitives = geometry?.primitives ?? []
     expect(primitives.find(item => item.kind === 'line')).toEqual({ kind: 'line', from: { x: 0, y: 100 }, to: { x: 180, y: 88 } })
-    const text = primitives.find(item => item.kind === 'text')
-    expect(text).toMatchObject({ kind: 'text', price: 12 })
-    expect((text as { text: string }).text).toBe('+12.00% · 45 m · Δ')
+    const texts = primitives.flatMap(item => item.kind === 'text' ? [item] : [])
+    expect(texts.find(item => item.price === 12)?.text).toBe('+12.00% · Δ')
+    expect(texts.find(item => item.price === undefined)?.text).toBe('45 m · 4°')
   })
 })
 
