@@ -7,6 +7,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 
 - **Lock price to bar ratio:** new `priceScale.lockBarRatio` (a Scale-group button, right-click menu on the price axis, palette command, `workspace.setLockBarRatio(locked)`). While on, zooming the time axis scales the price range by the same factor around its centre, so candles keep their shape; the range stops fitting itself to the data until you press Auto. Saved with the document.
 - **Cross line:** a new one-point drawing (`'cross-line'`, in the Lines group, `Alt+C` puts it where the mouse points) draws a horizontal and a vertical line through one price and time, as TradingView's tool of the same name.
+- **Info line:** a new two-point drawing (`'info-line'`, in the Lines group) is a segment that reads out the price change, its percentage and the time it spans, as TradingView's Info line (bars and angle are not shown).
 
 ## 0.15.2
 

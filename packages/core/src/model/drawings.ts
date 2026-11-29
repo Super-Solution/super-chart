@@ -6,7 +6,7 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
   'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension',
@@ -377,6 +377,17 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
       if (!Number.isFinite(delta)) break
       const percent = delta / Math.abs(value.anchors[0].price) * 100
       measurement(Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · Δ` : 'Δ', delta)
+      break
+    }
+    case 'info-line': {
+      // A segment that reads itself out: the price change with its percentage, and the time it spans.
+      line(a, b)
+      const delta = value.anchors[1].price - value.anchors[0].price, span = Math.abs(value.anchors[1].timestamp - value.anchors[0].timestamp)
+      if (!Number.isFinite(delta)) break
+      const percent = delta / Math.abs(value.anchors[0].price) * 100
+      const [unit, divisor]: [string, number] = span >= 86400000 ? ['d', 86400000] : span >= 3600000 ? ['h', 3600000]
+        : span >= 60000 ? ['m', 60000] : span >= 1000 ? ['s', 1000] : ['ms', 1]
+      measurement(`${Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · ` : ''}${Number((span / divisor).toFixed(2))} ${unit} · Δ`, delta)
       break
     }
     case 'time-range': {
