@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.5 (unreleased)
+## 0.15.5
 
 - **High and low price lines.** New `highLowLines` render option and a Chart-menu button, palette command and `setHighLowLinesVisible()`: dashed lines and axis tags at the highest high and lowest low of the visible bars, as in TradingView. Off by default, saved in the document.
 - **Average close price line.** New `averageLine` render option with a Chart-menu button, palette command and `setAverageLineVisible()`: a dashed line and axis tag at the mean close of the visible bars. Off by default, saved in the document.
