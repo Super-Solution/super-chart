@@ -49,6 +49,22 @@ test('high and low lines: the button toggles them, the choice is saved, and they
   expect(restored).toBe(true)
 })
 
+test('average close line: the button toggles it and the choice is saved', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'Average close')
+    const before = pro.chart.getRenderOptions().averageLine
+    button?.click()
+    const on = pro.chart.getRenderOptions().averageLine, pressed = button?.getAttribute('aria-pressed')
+    const saved = pro.exportDocument()
+    pro.setAverageLineVisible(false)
+    await pro.restoreDocument(saved)
+    return { found: button !== undefined, before, on, pressed, restored: pro.chart.getRenderOptions().averageLine }
+  })
+  expect(result).toEqual({ found: true, before: undefined, on: true, pressed: 'true', restored: true })
+})
+
 test('candle colours accept #rrggbb only, apply to the chart and survive a save and restore', async ({ page }) => {
   await mount(page)
   const result = await page.evaluate(async () => {

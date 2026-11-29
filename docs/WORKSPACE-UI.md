@@ -756,4 +756,4 @@ A chart with no options looks and behaves like the charting tools people already
 
 ## High and low price lines
 
-The Chart menu's **High and low** button (also the command palette entry) draws a dashed line and an axis tag at the highest high and the lowest low of the bars on screen. Off by default; saved in the workspace document as `render.highLowLines`. A tag that would sit on the last-price tag is skipped. `workspace.setHighLowLinesVisible(boolean)` does the same from code.
+The Chart menu's **High and low** button (also the command palette entry) draws a dashed line and an axis tag at the highest high and the lowest low of the bars on screen. Off by default; saved in the workspace document as `render.highLowLines`. A tag that would sit on the last-price tag is skipped. The **Average close** button does the same for the mean close of the visible bars (`render.averageLine`, `setAverageLineVisible()`). `workspace.setHighLowLinesVisible(boolean)` does the same from code.

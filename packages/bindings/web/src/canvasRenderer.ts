@@ -331,6 +331,13 @@ export function paintEngineFrame (
       if (Number.isFinite(y) && y >= g.top && y <= g.bottom) extremes.push({ price, y })
     }
   }
+  // The average close of the bars on screen, drawn like the extremes (a dashed line, an outline tag).
+  if (options.averageLine === true && frame.indicatorPane !== true && bars.length > 0) {
+    let sum = 0, count = 0
+    for (const bar of bars) if (Number.isFinite(bar.close)) { sum += bar.close; count++ }
+    const price = count > 0 ? sum / count : NaN, y = m.y(price)
+    if (Number.isFinite(y) && y >= g.top && y <= g.bottom) extremes.push({ price, y })
+  }
   ctx.save()
   try {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'

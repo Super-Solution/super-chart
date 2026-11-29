@@ -37,6 +37,8 @@ export interface EngineRenderOptions {
   lastPrice?: 'label-line' | 'label' | 'none'
   /** Dashed lines and axis tags at the highest high and the lowest low of the visible bars (TradingView's high and low price lines). Default off. */
   highLowLines?: boolean
+  /** A dashed line and axis tag at the average close of the visible bars (TradingView's average close price line). Default off. */
+  averageLine?: boolean
   text?: string
   up?: string
   down?: string
