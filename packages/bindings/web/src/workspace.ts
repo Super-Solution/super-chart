@@ -2197,7 +2197,7 @@ export class ChartWorkspace {
     for (const [id, entry] of this.paneBars) if (!live.has(id)) { entry.bar.remove(); this.paneBars.delete(id) }
     for (const pane of panes) {
       const state2 = state!, isMax = maximized(pane.id), right = state2.axisSide === 'left' ? 10 : state2.axisWidth + 10
-      const key = `${isMax}|${Math.round(pane.top)}|${right}`
+      const small = pane.height < 44, key = `${isMax}|${Math.round(pane.top)}|${right}|${small}`
       let entry = this.paneBars.get(pane.id)
       if (entry === undefined) {
         const bar = this.node('div'); bar.className = 'sc-panebar'; bar.setAttribute('role', 'group')
@@ -2230,6 +2230,8 @@ export class ChartWorkspace {
       this.setLabel(toggle, this.t(isMax ? 'pane.restore' : 'pane.maximize'))
       const icon = toggle.querySelector('.sc-icon'); if (icon !== null) icon.replaceWith(createIcon(this.doc, isMax ? 'restore' : 'maximize'))
       entry.bar.style.right = `${right}px`; entry.bar.style.top = `${pane.top + 8}px`
+      // A pane squeezed under the bar's own height (another one maximized) has no room for it; the pane can be restored from the one that fills the chart.
+      entry.bar.hidden = small
     }
   }
 
