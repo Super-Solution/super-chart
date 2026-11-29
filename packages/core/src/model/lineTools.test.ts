@@ -34,3 +34,22 @@ describe('info line', () => {
     expect((text as { text: string }).text).toBe('+12.00% · 45 m · Δ')
   })
 })
+
+describe('trend angle and cyclic lines', () => {
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  const at = (type: string): Drawing => ({ id: 'x', type, anchors: [{ timestamp: 0, price: 1 }, { timestamp: 1, price: 2 }] }) as unknown as Drawing
+  it('names the angle of the line on screen, up from the horizontal', () => {
+    const geometry = projectDrawing(at('trend-angle'), (timestamp, price) => ({ x: 100 + timestamp * 100, y: 100 - (price - 1) * 100 }), bounds)
+    const text = geometry?.primitives.find(item => item.kind === 'text') as { text: string } | undefined
+    expect(text?.text).toBe('45°')
+  })
+  it('repeats vertical lines at the distance between the two points, both ways, across the plot', () => {
+    const geometry = projectDrawing(at('cyclic-lines'), timestamp => ({ x: 100 + timestamp * 100, y: 50 }), bounds)
+    const xs = (geometry?.primitives ?? []).flatMap(item => item.kind === 'line' ? [item.from.x] : [])
+    expect(xs).toEqual([0, 100, 200, 300, 400])
+  })
+  it('draws nothing for points too close together to separate', () => {
+    const geometry = projectDrawing(at('cyclic-lines'), timestamp => ({ x: 100 + timestamp, y: 50 }), bounds)
+    expect((geometry?.primitives ?? []).filter(item => item.kind === 'line')).toEqual([])
+  })
+})

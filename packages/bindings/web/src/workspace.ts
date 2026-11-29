@@ -204,7 +204,7 @@ function toolCategory (type: DrawingType): string {
     : /vwap|volume-profile/.test(type) ? 'group.studies' : /brush|highlighter/.test(type) ? 'group.freehand'
       : /channel|pitchfork|regression/.test(type) ? 'group.channels' : /position|range|forecast/.test(type) ? 'group.measurement'
         : /text|note|callout|signpost|pin|image|label|flag|arrow/.test(type) ? 'group.annotations'
-          : /horizontal|vertical|cross-line|segment|ray|trend-line|info-line|price-line/.test(type) ? 'group.lines' : 'group.shapes'
+          : /horizontal|vertical|cross-line|segment|ray|trend-line|info-line|trend-angle|cyclic-lines|price-line/.test(type) ? 'group.lines' : 'group.shapes'
 }
 
 /** DOM controls for the owned engine. This is not the legacy Pro API compatibility surface. */

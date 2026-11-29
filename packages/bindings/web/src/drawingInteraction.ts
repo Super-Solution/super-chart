@@ -19,7 +19,7 @@ interface Drag {
 
 let nextId = 0
 /** The drawings that are one straight line between two points, which Shift keeps horizontal, vertical or diagonal. */
-const STRAIGHT_LINES: ReadonlySet<DrawingType> = new Set<DrawingType>(['segment', 'ray', 'trend-line', 'info-line', 'arrow'])
+const STRAIGHT_LINES: ReadonlySet<DrawingType> = new Set<DrawingType>(['segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'arrow'])
 
 /** Drawing edits are user transactions: previews never enter retained state or undo history. */
 export function attachDrawingInteraction (

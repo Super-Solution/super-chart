@@ -6,7 +6,7 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
   'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension',
@@ -377,6 +377,20 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
       if (!Number.isFinite(delta)) break
       const percent = delta / Math.abs(value.anchors[0].price) * 100
       measurement(Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · Δ` : 'Δ', delta)
+      break
+    }
+    case 'trend-angle': {
+      line(a, b)
+      const degrees = Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI
+      if (Number.isFinite(degrees)) measurement(`${degrees.toFixed(0)}°`)
+      break
+    }
+    case 'cyclic-lines': {
+      // Vertical lines every `b - a` in time, both ways from the first point, as many as fit on screen (at most 200).
+      const step = Math.abs(b.x - a.x)
+      if (!(step >= 4)) break
+      const first = Math.ceil((bounds.left - a.x) / step), last = Math.floor((bounds.right - a.x) / step)
+      for (let k = Math.max(first, -100); k <= Math.min(last, 100); k++) line({ x: a.x + k * step, y: bounds.top }, { x: a.x + k * step, y: bounds.bottom })
       break
     }
     case 'info-line': {
