@@ -11,6 +11,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:horizontal': `M3 12h6.2M14.8 12H21${dot(12, 12)}`,
   'tool:info-line': `M6 18 18 6${dot(5, 19)}${dot(19, 5)}M13 18h8M13 14h8`,
   'tool:trend-angle': `M5 19 18 7M5 19h14M10 19a5 5 0 0 0-1.6-3.7${dot(5, 19)}${dot(18, 7)}`,
+  'tool:sine-line': 'M2 12C5 4 8 4 12 12S19 20 22 12',
   'tool:cyclic-lines': 'M5 4v16M10 4v16M15 4v16M20 4v16',
   'tool:cross-line': `M3 12H21M12 3V21${dot(12, 12)}`,
   'tool:horizontal-ray': `M7.8 12H21${dot(6, 12)}`,

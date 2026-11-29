@@ -6,7 +6,7 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'sine-line', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
   'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension', 'fibonacci-channel',
@@ -392,6 +392,19 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
       if (!(step >= 4)) break
       const first = Math.ceil((bounds.left - a.x) / step), last = Math.floor((bounds.right - a.x) / step)
       for (let k = Math.max(first, -100); k <= Math.min(last, 100); k++) line({ x: a.x + k * step, y: bounds.top }, { x: a.x + k * step, y: bounds.bottom })
+      break
+    }
+    case 'sine-line': {
+      // A wave through both points: A is one extreme, B the opposite one, and it carries on both ways across the plot.
+      const run = b.x - a.x
+      if (!(Math.abs(run) >= 8)) break
+      const mid = (a.y + b.y) / 2, amplitude = (b.y - a.y) / 2
+      let previous: DrawingPoint | null = null
+      for (let x = bounds.left; x <= bounds.right + 3; x += 3) {
+        const point = { x: Math.min(x, bounds.right), y: mid - amplitude * Math.cos(Math.PI * (x - a.x) / run) }
+        if (previous !== null && Number.isFinite(point.y)) line(previous, point)
+        previous = point
+      }
       break
     }
     case 'info-line': {

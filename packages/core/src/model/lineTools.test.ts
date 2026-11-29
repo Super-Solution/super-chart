@@ -100,3 +100,22 @@ describe('cypher and three drives', () => {
     expect(labels('cypher', 5)).toEqual(['(X)', '(A)', '(B)', '(C)', '(D)'])
   })
 })
+
+describe('sine line', () => {
+  const drawing = { id: 's', type: 'sine-line', anchors: [{ timestamp: 0, price: 1 }, { timestamp: 1, price: 2 }] } as unknown as Drawing
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  it('is a two-point drawing', () => { expect(drawingAnchorCount('sine-line')).toBe(2) })
+  it('passes through both points, one at each extreme, and repeats across the plot', () => {
+    const geometry = projectDrawing(drawing, timestamp => ({ x: 100 + timestamp * 100, y: timestamp === 0 ? 150 : 50 }), bounds)
+    const lines = (geometry?.primitives ?? []).filter(item => item.kind === 'line')
+    const yAt = (x: number): number | undefined => { const hit = lines.find(item => item.from.x <= x && item.to.x >= x); return hit === undefined ? undefined : hit.from.y + (hit.to.y - hit.from.y) * (x - hit.from.x) / (hit.to.x - hit.from.x) }
+    expect(yAt(100)).toBeCloseTo(150, 0)
+    expect(yAt(200)).toBeCloseTo(50, 0)
+    expect(yAt(300)).toBeCloseTo(150, 0)
+    expect(yAt(0)).toBeCloseTo(50, 0)
+  })
+  it('draws nothing when the points are too close in time to make a wave', () => {
+    const geometry = projectDrawing(drawing, timestamp => ({ x: 100 + timestamp * 2, y: 50 }), bounds)
+    expect((geometry?.primitives ?? []).filter(item => item.kind === 'line')).toEqual([])
+  })
+})
