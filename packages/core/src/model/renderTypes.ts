@@ -35,6 +35,8 @@ export interface EngineRenderOptions {
   gridLines?: 'horizontal' | 'vertical' | 'both' | 'none'
   /** The newest bar's price on the price axis: its tag and a dashed line across the plot (default), the tag alone, or neither (the countdown under the tag goes with it). */
   lastPrice?: 'label-line' | 'label' | 'none'
+  /** Dashed lines and axis tags at the highest high and the lowest low of the visible bars (TradingView's high and low price lines). Default off. */
+  highLowLines?: boolean
   text?: string
   up?: string
   down?: string

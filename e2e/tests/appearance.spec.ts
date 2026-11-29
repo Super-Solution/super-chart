@@ -29,6 +29,26 @@ test('last price off is saved in the document and comes back on restore; on is t
   expect(result.restored).toBe('none')
 })
 
+test('high and low lines: the button toggles them, the choice is saved, and they are off by default', async ({ page }) => {
+  await mount(page)
+  const initial = await page.evaluate(() => (window as any).pro.chart.getRenderOptions().highLowLines)
+  expect(initial).toBeUndefined()
+  const pressed = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'High and low')
+    button?.click()
+    return { found: button !== undefined, pressed: button?.getAttribute('aria-pressed'), on: (window as any).pro.chart.getRenderOptions().highLowLines }
+  })
+  expect(pressed).toEqual({ found: true, pressed: 'true', on: true })
+  const restored = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const saved = pro.exportDocument()
+    pro.setHighLowLinesVisible(false)
+    await pro.restoreDocument(saved)
+    return pro.chart.getRenderOptions().highLowLines
+  })
+  expect(restored).toBe(true)
+})
+
 test('candle colours accept #rrggbb only, apply to the chart and survive a save and restore', async ({ page }) => {
   await mount(page)
   const result = await page.evaluate(async () => {

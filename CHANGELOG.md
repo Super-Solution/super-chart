@@ -5,6 +5,8 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 
 ## 0.15.5 (unreleased)
 
+- **High and low price lines.** New `highLowLines` render option and a Chart-menu button, palette command and `setHighLowLinesVisible()`: dashed lines and axis tags at the highest high and lowest low of the visible bars, as in TradingView. Off by default, saved in the document.
+
 - **CSV export includes indicators:** `workspace.exportCsv()` (and the palette and right-click entries) now add a column for every figure of each visible indicator, named like its legend row (`MA 20`, `MACD 12 26 9 DIF`), after the volume; values are empty while an indicator warms up. Headers that hold a comma or quote are quoted. New `chart.getIndicatorResults()` returns the same values.
 - **Info line shows bars and angle:** the line is labelled mid-way with the bars it spans and its angle on screen (the time when the bars are not loaded); the end label keeps the price change and its percentage.
 
