@@ -166,6 +166,7 @@ function validTheme (theme: unknown): WorkspaceThemeName {
   return theme
 }
 /** "Name · interval · exchange", the way the legend opens. The ticker stands in for a missing name. */
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
 function legendTitleOf (symbol: SymbolInfo, period: Period): string {
   const name = symbol.name !== undefined && symbol.name !== '' ? symbol.name : symbol.ticker
   return [name, period.text ?? `${period.multiplier}${period.timespan}`, symbol.exchange].filter(part => part !== undefined && part !== '').join(' · ')
@@ -272,6 +273,8 @@ export class ChartWorkspace {
   private watermarkToggle: HTMLButtonElement | null = null
   private legendToggle: HTMLButtonElement | null = null
   private lastPriceToggle: HTMLButtonElement | null = null
+  private upColorInput: HTMLInputElement | null = null
+  private downColorInput: HTMLInputElement | null = null
   /** The watermark the host passed in `chart.render`, if any; the viewer can hide it and bring it back. */
   private readonly hostWatermark: { readonly title: string, readonly subtitle?: string } | undefined
   private syncAppearance: () => void = () => {}
@@ -575,13 +578,22 @@ export class ChartWorkspace {
     this.watermarkToggle = this.control('watermark.toggle', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { title: 'watermark.toggle.title' })
     this.legendToggle = this.control('legend.toggle', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { title: 'legend.toggle.title' })
     this.lastPriceToggle = this.control('lastPrice.toggle', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { title: 'lastPrice.toggle.title' })
-    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.lastPriceToggle)
+    const colorInput = (key: 'up' | 'down'): HTMLInputElement => {
+      const input = this.node('input'); input.type = 'color'; input.className = 'sc-color'
+      this.bind(() => { input.title = this.t(key === 'up' ? 'candleColor.up.title' : 'candleColor.down.title') })
+      this.listen(input, 'input', () => { this.run(() => { this.setCandleColors({ [key]: input.value }) }) })
+      return input
+    }
+    this.upColorInput = colorInput('up'); this.downColorInput = colorInput('down')
+    presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.field('candleColor.up', this.upColorInput), this.field('candleColor.down', this.downColorInput), this.lastPriceToggle)
     this.syncAppearance = () => {
       const render = this.chart.getRenderOptions()
       grid.value = render.gridLines ?? 'horizontal'
       this.watermarkToggle?.setAttribute('aria-pressed', String(render.watermark !== null))
       this.legendToggle?.setAttribute('aria-pressed', String(render.legend !== false))
       this.lastPriceToggle?.setAttribute('aria-pressed', String(render.lastPrice !== 'none'))
+      if (this.upColorInput !== null && typeof render.up === 'string' && HEX_COLOR.test(render.up)) this.upColorInput.value = render.up
+      if (this.downColorInput !== null && typeof render.down === 'string' && HEX_COLOR.test(render.down)) this.downColorInput.value = render.down
     }
     // The chart does not exist yet while the toolbar is built; syncPresentation runs this once it does.
     this.watermarkToggle.setAttribute('aria-pressed', 'true'); this.legendToggle.setAttribute('aria-pressed', String(options.chart?.render?.legend !== false)); this.lastPriceToggle.setAttribute('aria-pressed', String(options.chart?.render?.lastPrice !== 'none'))
@@ -1425,6 +1437,23 @@ export class ChartWorkspace {
     if (typeof visible !== 'boolean') throw new TypeError('setWatermarkVisible needs true or false')
     this.chart.setRenderOptions({ watermark: visible ? this.hostWatermark ?? watermarkOf(this.symbol, this.period) : null })
     this.syncAppearance()
+  }
+
+  /**
+   * The rising and falling colours of candles, volume and the legend, as `#rrggbb`. A preset (`setTheme`) sets them again,
+   * so choose a theme first. Saved with the workspace document.
+   */
+  setCandleColors (colors: { up?: string, down?: string }): void {
+    this.assertLive()
+    if (colors === null || typeof colors !== 'object') throw new TypeError('setCandleColors needs { up?, down? }')
+    const next: { up?: string, down?: string } = {}
+    for (const key of ['up', 'down'] as const) {
+      const value = colors[key]
+      if (value === undefined) continue
+      if (typeof value !== 'string' || !HEX_COLOR.test(value)) throw new TypeError(`The ${key} colour must be #rrggbb`)
+      next[key] = value
+    }
+    this.chart.setRenderOptions(next); this.syncAppearance()
   }
 
   /** Shows or hides the last price: its tag on the price axis, the dashed line across the plot and the bar-close countdown under the tag. */
