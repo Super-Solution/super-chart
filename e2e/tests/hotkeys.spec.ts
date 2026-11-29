@@ -62,3 +62,29 @@ test('hovering an indicator row in the legend offers settings and remove', async
   await expect(actions).toBeHidden()
   expect(await pageErrors(page)).toEqual([])
 })
+
+test('Alt+C puts a cross line (a horizontal and a vertical line) where the mouse points, and it survives save and restore', async ({ page }) => {
+  await openHarness(page)
+  await mount(page, 'cross')
+  const box = (await page.locator('#cross .sc-chart [tabindex="0"]').boundingBox())!
+  await page.mouse.move(box.x + 400, box.y + 250); await page.mouse.click(box.x + 400, box.y + 250)
+  await page.keyboard.press('Alt+KeyC')
+  const drawings = await page.evaluate(() => (window as any).pro.chart.drawings.getSnapshot().drawings.map((d: any) => ({ type: d.type, anchors: d.anchors.length })))
+  expect(drawings).toEqual([{ type: 'cross-line', anchors: 1 }])
+  const projected = await page.evaluate(() => {
+    const pro = (window as any).pro, drawing = pro.chart.drawings.getSnapshot().drawings[0]
+    const frame = pro.chart.frame, g = frame.model.geometry
+    const point = frame.project(drawing.anchors[0].timestamp, drawing.anchors[0].price)
+    return { x: point?.x, y: point?.y, left: g.left, right: g.left + g.plotWidth }
+  })
+  expect(projected.x).toBeGreaterThan(projected.left)
+  const restored = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const saved = pro.exportDocument()
+    pro.chart.drawings.clear()
+    await pro.restoreDocument(saved)
+    return pro.chart.drawings.getSnapshot().drawings.map((d: any) => d.type)
+  })
+  expect(restored).toEqual(['cross-line'])
+  expect(await pageErrors(page)).toEqual([])
+})

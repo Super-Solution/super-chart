@@ -9,6 +9,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:ray': `M6 18 20 4M16.5 4H20v3.5${dot(5, 19)}`,
   'tool:arrow': 'M5 19 18 6M10 6h8v8',
   'tool:horizontal': `M3 12h6.2M14.8 12H21${dot(12, 12)}`,
+  'tool:cross-line': `M3 12H21M12 3V21${dot(12, 12)}`,
   'tool:horizontal-ray': `M7.8 12H21${dot(6, 12)}`,
   'tool:horizontal-segment': `M7.8 12h8.4${dot(6, 12)}${dot(18, 12)}`,
   'tool:vertical': `M12 3v6.2M12 14.8V21${dot(12, 12)}`,

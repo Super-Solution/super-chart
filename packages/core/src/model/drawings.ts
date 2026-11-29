@@ -6,7 +6,7 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'segment', 'ray', 'trend-line', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
   'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension',
@@ -124,7 +124,7 @@ function flag (value: unknown, name: string): boolean {
 export function drawingUsesText (type: DrawingType): boolean { return type === 'text' || type === 'note' || type === 'callout' || type === 'signpost' }
 export function drawingAnchorCount (type: DrawingType): number {
   switch (type) {
-    case 'horizontal': case 'vertical': case 'horizontal-ray': case 'text': case 'price-label':
+    case 'horizontal': case 'vertical': case 'horizontal-ray': case 'cross-line': case 'text': case 'price-label':
     case 'arrow-up': case 'arrow-down': case 'price-line': case 'flag': case 'note': case 'signpost': case 'pin':
     case 'anchored-vwap': case 'anchored-volume-profile': return 1
     case 'parallel-channel': case 'price-channel': case 'pitchfork': case 'schiff-pitchfork':
@@ -319,6 +319,7 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
   switch (value.type) {
     case 'horizontal': line({ x: bounds.left, y: a.y }, { x: bounds.right, y: a.y }); break
     case 'vertical': line({ x: a.x, y: bounds.top }, { x: a.x, y: bounds.bottom }); break
+    case 'cross-line': line({ x: bounds.left, y: a.y }, { x: bounds.right, y: a.y }); line({ x: a.x, y: bounds.top }, { x: a.x, y: bounds.bottom }); break
     case 'horizontal-ray': if (a.x <= bounds.right) line(a, { x: bounds.right, y: a.y }); break
     case 'segment': case 'horizontal-segment': case 'vertical-segment': line(a, b); break
     case 'vertical-ray': line(a, b, true); break
