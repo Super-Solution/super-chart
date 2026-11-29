@@ -251,6 +251,12 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
   'gann-box': gannGrid(false),
   xabcd: waves(['X', 'A', 'B', 'C', 'D'], true),
   abcd: waves(['A', 'B', 'C', 'D'], false),
+  cypher: waves(['X', 'A', 'B', 'C', 'D'], true),
+  // Start, then three drives (1, 2, 3) each followed by a correction (A, B, C).
+  'three-drives': ({ points, sink }) => {
+    polyline(sink, points)
+    ;['0', '1', 'A', '2', 'B', '3', 'C'].forEach((name, index) => { sink.text(points[index], `(${name})`) })
+  },
   'three-waves': waves(null, false),
   'five-waves': waves(null, false),
   'eight-waves': waves(null, false),

@@ -85,3 +85,18 @@ describe('fib channel', () => {
     for (const item of lines) expect((item.to.y - item.from.y) / (item.to.x - item.from.x)).toBeCloseTo(-0.2, 6)
   })
 })
+
+describe('cypher and three drives', () => {
+  const make = (type: string, count: number): Drawing => ({ id: 'p', type, anchors: Array.from({ length: count }, (_, i) => ({ timestamp: i, price: 10 + (i % 2) * 5 })) }) as unknown as Drawing
+  const project = (timestamp: number): { x: number, y: number } => ({ x: timestamp * 40, y: 100 + (timestamp % 2) * 20 })
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  it('take five and seven points', () => {
+    expect(drawingAnchorCount('cypher')).toBe(5)
+    expect(drawingAnchorCount('three-drives')).toBe(7)
+  })
+  it('name the drives and corrections', () => {
+    const labels = (type: string, count: number): string[] => (projectDrawing(make(type, count), project, bounds)?.primitives ?? []).flatMap(item => item.kind === 'text' ? [item.text] : [])
+    expect(labels('three-drives', 7)).toEqual(['(0)', '(1)', '(A)', '(2)', '(B)', '(3)', '(C)'])
+    expect(labels('cypher', 5)).toEqual(['(X)', '(A)', '(B)', '(C)', '(D)'])
+  })
+})

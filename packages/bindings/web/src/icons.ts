@@ -52,6 +52,8 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:abcd': zigzag(4, 18, 9, 6, 15, 16, 20, 5),
   'tool:three-waves': zigzag(3, 17, 8, 8, 13, 14, 19, 5),
   'tool:five-waves': zigzag(2, 19, 6, 11, 9, 15, 14, 5, 17, 10, 22, 4),
+  'tool:cypher': zigzag(2, 17, 7, 6, 11, 13, 16, 7, 21, 15),
+  'tool:three-drives': zigzag(2, 19, 5, 12, 7, 15, 11, 8, 13, 12, 17, 5, 19, 9),
   'tool:head-and-shoulders': zigzag(2, 18, 5, 11, 7, 15, 12, 5, 17, 15, 19, 11, 22, 18),
   'tool:eight-waves': zigzag(2, 19, 5, 12, 8, 16, 11, 8, 14, 13, 17, 6, 20, 10, 22, 4),
   'tool:any-waves': zigzag(3, 18, 7, 9, 11, 15, 16, 6, 21, 12),

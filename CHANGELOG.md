@@ -6,6 +6,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 ## 0.15.4 (unreleased)
 
 - **Fib channel:** a three-point Fibonacci drawing (`'fibonacci-channel'`): lines parallel to the first two points at the Fibonacci levels (0 to 2.618), level 1 through the third point.
+- **Cypher and Three drives patterns:** two more pattern drawings in the Patterns group: *Cypher* (five points X to D, shaded like the XABCD tool) and *Three drives* (seven points, marked 0, 1, A, 2, B, 3, C).
 
 ## 0.15.3
 
