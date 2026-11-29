@@ -132,3 +132,15 @@ editing, cancellation, locked editing and observer isolation were observed
 separately. These are bounded observations, not newly installed test cases or
 an assertion of full visual parity. Existing browser tests remain separately
 accounted in `e2e/MIGRATION.md`.
+
+## Added after the previous rail (0.15.3)
+
+These have no counterpart in the previous rail; they follow TradingView's tools of the same name.
+
+| Owned tool | Anchors | Behavior |
+| --- | ---: | --- |
+| cross-line | 1 | Horizontal and vertical line through one point; `Alt+C` places it at the mouse |
+| info-line | 2 | Segment labelled with the price change, its percentage and the time spanned |
+| trend-angle | 2 | Segment labelled with its on-screen angle in degrees |
+| cyclic-lines | 2 | Vertical lines every time distance between the two points, both ways across the plot |
+| head-and-shoulders | 7 | Start, left shoulder, left trough, head, right trough, right shoulder, end; `(LS)` `(H)` `(RS)` marks; neckline through the troughs running on |

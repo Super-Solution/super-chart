@@ -6,7 +6,7 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'segment', 'ray', 'trend-line', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'arrow',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
   'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension',
@@ -14,7 +14,7 @@ export const DRAWING_TYPES = Object.freeze([
   'arrow-up', 'arrow-down', 'price-line', 'curve', 'arc', 'double-curve', 'flag',
   'regression-trend', 'disjoint-channel', 'rotated-rectangle', 'fibonacci-line', 'fibonacci-circle',
   'fibonacci-spiral', 'fibonacci-fan', 'fibonacci-time-zone', 'gann-box', 'gann-fan', 'gann-square', 'fibonacci-arcs',
-  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'position-long', 'position-short',
+  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'head-and-shoulders', 'position-long', 'position-short',
   'price-time-range', 'forecast', 'note', 'callout', 'signpost', 'pin', 'image',
   'anchored-vwap', 'fixed-range-volume-profile', 'anchored-volume-profile', 'brush', 'highlighter'
 ] as const)
@@ -124,7 +124,7 @@ function flag (value: unknown, name: string): boolean {
 export function drawingUsesText (type: DrawingType): boolean { return type === 'text' || type === 'note' || type === 'callout' || type === 'signpost' }
 export function drawingAnchorCount (type: DrawingType): number {
   switch (type) {
-    case 'horizontal': case 'vertical': case 'horizontal-ray': case 'text': case 'price-label':
+    case 'horizontal': case 'vertical': case 'horizontal-ray': case 'cross-line': case 'text': case 'price-label':
     case 'arrow-up': case 'arrow-down': case 'price-line': case 'flag': case 'note': case 'signpost': case 'pin':
     case 'anchored-vwap': case 'anchored-volume-profile': return 1
     case 'parallel-channel': case 'price-channel': case 'pitchfork': case 'schiff-pitchfork':
@@ -135,6 +135,7 @@ export function drawingAnchorCount (type: DrawingType): number {
     case 'xabcd': return 5
     case 'five-waves': return 6
     case 'eight-waves': return 9
+    case 'head-and-shoulders': return 7
     default: return 2
   }
 }
@@ -319,6 +320,7 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
   switch (value.type) {
     case 'horizontal': line({ x: bounds.left, y: a.y }, { x: bounds.right, y: a.y }); break
     case 'vertical': line({ x: a.x, y: bounds.top }, { x: a.x, y: bounds.bottom }); break
+    case 'cross-line': line({ x: bounds.left, y: a.y }, { x: bounds.right, y: a.y }); line({ x: a.x, y: bounds.top }, { x: a.x, y: bounds.bottom }); break
     case 'horizontal-ray': if (a.x <= bounds.right) line(a, { x: bounds.right, y: a.y }); break
     case 'segment': case 'horizontal-segment': case 'vertical-segment': line(a, b); break
     case 'vertical-ray': line(a, b, true); break
@@ -376,6 +378,31 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
       if (!Number.isFinite(delta)) break
       const percent = delta / Math.abs(value.anchors[0].price) * 100
       measurement(Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · Δ` : 'Δ', delta)
+      break
+    }
+    case 'trend-angle': {
+      line(a, b)
+      const degrees = Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI
+      if (Number.isFinite(degrees)) measurement(`${degrees.toFixed(0)}°`)
+      break
+    }
+    case 'cyclic-lines': {
+      // Vertical lines every `b - a` in time, both ways from the first point, as many as fit on screen (at most 200).
+      const step = Math.abs(b.x - a.x)
+      if (!(step >= 4)) break
+      const first = Math.ceil((bounds.left - a.x) / step), last = Math.floor((bounds.right - a.x) / step)
+      for (let k = Math.max(first, -100); k <= Math.min(last, 100); k++) line({ x: a.x + k * step, y: bounds.top }, { x: a.x + k * step, y: bounds.bottom })
+      break
+    }
+    case 'info-line': {
+      // A segment that reads itself out: the price change with its percentage, and the time it spans.
+      line(a, b)
+      const delta = value.anchors[1].price - value.anchors[0].price, span = Math.abs(value.anchors[1].timestamp - value.anchors[0].timestamp)
+      if (!Number.isFinite(delta)) break
+      const percent = delta / Math.abs(value.anchors[0].price) * 100
+      const [unit, divisor]: [string, number] = span >= 86400000 ? ['d', 86400000] : span >= 3600000 ? ['h', 3600000]
+        : span >= 60000 ? ['m', 60000] : span >= 1000 ? ['s', 1000] : ['ms', 1]
+      measurement(`${Number.isFinite(percent) ? `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}% · ` : ''}${Number((span / divisor).toFixed(2))} ${unit} · Δ`, delta)
       break
     }
     case 'time-range': {

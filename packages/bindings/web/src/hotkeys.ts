@@ -13,6 +13,7 @@ export const HOTKEYS: readonly Hotkey[] = Object.freeze([
   hotkey('KeyH', { tool: 'horizontal' }),
   hotkey('KeyJ', { tool: 'horizontal-ray' }),
   hotkey('KeyV', { tool: 'vertical' }),
+  hotkey('KeyC', { tool: 'cross-line' }),
   hotkey('KeyF', { tool: 'fibonacci' }),
   hotkey('KeyI', { tool: 'pitchfork' }),
   hotkey('KeyR', { tool: 'rectangle' }, true),

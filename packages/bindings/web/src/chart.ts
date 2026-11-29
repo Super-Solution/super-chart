@@ -157,6 +157,8 @@ export class EngineChart {
   private drawingDirty = true
   private cursorDirty = true
   private lastCaption = ''
+  private lockedSpan: number | null = null
+  private resizing = false
   private pricePan: { scale: { value: (y: number) => number }, top: number, bottom: number } | null = null
   private disposed = false
   private readonly invalidateDrawings = (): void => { if (!this.disposed) { this.drawingDirty = true; this.schedule() } }
@@ -224,6 +226,7 @@ export class EngineChart {
     }))
     this.unsubscribers.push(this.view.subscribe(() => {
       const snapshot = this.view.getSnapshot(), previous = this.frame?.snapshot
+      this.keepBarRatio(snapshot.viewport.i1 - snapshot.viewport.i0)
       // Offscreen appends can change total length without changing visible pixels.
       if (previous === undefined || snapshot.viewport !== previous.viewport || snapshot.bars !== previous.bars || snapshot.ma20 !== previous.ma20 || snapshot.ema21 !== previous.ema21) {
         this.geometryDirty = true
@@ -524,6 +527,30 @@ export class EngineChart {
     const digits = this.renderOptions.pricePrecision ?? pane.frame.pricePrecision ?? derivePrecision(pane.frame.snapshot.bars)
     const lines = measureLines(info, value => (this.renderOptions.formatPrice?.(value, digits) ?? value.toFixed(digits)), { bars })
     paintMeasure(ctx, a, b, lines, info.change === 0 ? null : info.change > 0, { left: g.left, right: g.right, top: g.top, bottom: g.bottom }, this.renderOptions.theme)
+  }
+
+  /** `priceScale.lockBarRatio`: a change of the visible bar count scales the price range by the same factor around its centre. */
+  private keepBarRatio (span: number): void {
+    const before = this.lockedSpan
+    this.lockedSpan = span
+    const scale = this.layout.priceScale
+    if (this.resizing || scale?.lockBarRatio !== true || before === null || !(before > 0) || !(span > 0) || Math.abs(span - before) < 1e-9 || this.frame === null) return
+    const model = this.frame.model
+    const [lo, hi] = scale.range ?? [model.min, model.max]
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return
+    const factor = span / before
+    let next: [number, number]
+    if (scale.mode === 'log') {
+      if (lo <= 0) return
+      const centre = (Math.log(lo) + Math.log(hi)) / 2, half = (Math.log(hi) - Math.log(lo)) / 2 * factor
+      next = [Math.exp(centre - half), Math.exp(centre + half)]
+    } else {
+      const centre = (lo + hi) / 2, half = (hi - lo) / 2 * factor
+      next = [centre - half, centre + half]
+    }
+    if (!Number.isFinite(next[0]) || !Number.isFinite(next[1]) || next[0] >= next[1]) return
+    this.layout = copyLayout({ ...this.layout, priceScale: { ...scale, range: next } })
+    this.geometryDirty = true; this.notifyLayout()
   }
 
   private movePricePan (dy: number): void {
@@ -998,7 +1025,8 @@ export class EngineChart {
       const previousWidth = this.densityWidth
       this.densityWidth = plotWidth; this.view.setLimits(viewportLimitsForWidth(plotWidth, this.viewportOptions))
       // A wider or narrower plot shows more or fewer bars at the same candle width.
-      if (previousWidth > 0) this.view.resize(plotWidth / previousWidth)
+      // The candle width stays, so the price-to-bar ratio does too: a resize is not a zoom for `lockBarRatio`.
+      if (previousWidth > 0) { this.resizing = true; try { this.view.resize(plotWidth / previousWidth) } finally { this.resizing = false } }
     }
     const sizeChanged = rect.width !== this.width || rect.height !== this.height
     if (sizeChanged || ratio !== this.ratio) {

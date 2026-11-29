@@ -200,11 +200,11 @@ function validParts (parts: Readonly<Partial<Record<WorkspacePart, boolean>>> | 
   return result
 }
 function toolCategory (type: DrawingType): string {
-  return /fibonacci|gann/.test(type) ? 'group.fibonacci' : /waves|abcd/.test(type) ? 'group.patterns'
+  return /fibonacci|gann/.test(type) ? 'group.fibonacci' : /waves|abcd|head-and-shoulders/.test(type) ? 'group.patterns'
     : /vwap|volume-profile/.test(type) ? 'group.studies' : /brush|highlighter/.test(type) ? 'group.freehand'
       : /channel|pitchfork|regression/.test(type) ? 'group.channels' : /position|range|forecast/.test(type) ? 'group.measurement'
         : /text|note|callout|signpost|pin|image|label|flag|arrow/.test(type) ? 'group.annotations'
-          : /horizontal|vertical|segment|ray|trend-line|price-line/.test(type) ? 'group.lines' : 'group.shapes'
+          : /horizontal|vertical|cross-line|segment|ray|trend-line|info-line|trend-angle|cyclic-lines|price-line/.test(type) ? 'group.lines' : 'group.shapes'
 }
 
 /** DOM controls for the owned engine. This is not the legacy Pro API compatibility surface. */
@@ -523,6 +523,8 @@ export class ChartWorkspace {
       if (this.run(() => { this.chart.setLayout({ priceScale: next }); })) { this.scale = next; reverse.setAttribute('aria-pressed', String(next.reversed)) }
     })
     reverse.setAttribute('aria-pressed', String(this.scale.reversed === true))
+    const lockRatio = this.control('priceScale.lockRatio', () => { this.setLockBarRatio(this.scale.lockBarRatio !== true) }, { title: 'priceScale.lockRatio.title' })
+    lockRatio.setAttribute('aria-pressed', String(this.scale.lockBarRatio === true))
     this.autoButton = this.control('scale.auto', () => { this.fitPriceScale(); }, { title: 'scale.auto.title' })
     this.zoneId = options.chart?.render?.timeZone ?? 'UTC'
     this.zoneSelect = this.node('select'); this.zoneSelect.className = 'sc-select sc-zone-select'
@@ -561,6 +563,7 @@ export class ChartWorkspace {
       mode.value = this.getPriceMode()
       scale.value = this.scale.mode ?? 'linear'
       reverse.setAttribute('aria-pressed', String(this.scale.reversed === true))
+      lockRatio.setAttribute('aria-pressed', String(this.scale.lockBarRatio === true))
       this.percentButton.setAttribute('aria-pressed', String(this.scale.mode === 'percentage')); this.logButton.setAttribute('aria-pressed', String(this.scale.mode === 'log'))
       const auto = this.scale.range === undefined
       this.autoButton.setAttribute('aria-pressed', String(auto))
@@ -570,7 +573,7 @@ export class ChartWorkspace {
       ;(this.annotations as EngineAnnotations | undefined)?.setTheme(this.annotationTheme())
     }
     presentation.panel.classList.add('sc-settings-grid')
-    presentation.panel.append(this.field('chartType', chartType), this.field('priceMode', mode), this.field('priceScale', scale), reverse)
+    presentation.panel.append(this.field('chartType', chartType), this.field('priceMode', mode), this.field('priceScale', scale), reverse, lockRatio)
     presentation.panel.append(this.control('compare.button', () => { this.openSearch('', 'button', 'compare') }, { title: 'palette.compare' }))
     // Appearance, as in TradingView's chart settings: which grid lines, whether the symbol watermark and the legend show.
     const grid = this.select('gridLines', GRID_MODES.map(name => [name, () => this.t(`gridLines.${name}`)] as const), options.chart?.render?.gridLines ?? 'horizontal')
@@ -1458,6 +1461,14 @@ export class ChartWorkspace {
       next[key] = value
     }
     this.chart.setRenderOptions(next); this.syncAppearance()
+  }
+
+  /** TradingView's "Lock price to bar ratio": zooming the time axis rescales the price range with it, so candles keep their shape. Turns automatic fitting off while on. */
+  setLockBarRatio (locked: boolean): void {
+    this.assertLive()
+    if (typeof locked !== 'boolean') throw new TypeError('setLockBarRatio needs true or false')
+    const next = { ...this.chart.getLayoutOptions().priceScale, lockBarRatio: locked }
+    if (this.run(() => { this.chart.setLayout({ priceScale: next }) })) { this.scale = next; this.syncPresentation() }
   }
 
   /** Shows or hides the last price: its tag on the price axis, the dashed line across the plot and the bar-close countdown under the tag. */
@@ -2464,6 +2475,7 @@ export class ChartWorkspace {
         { id: 'scale.linear', label: this.t('priceScale.linear'), separator: true, run: () => { setScale({ mode: 'linear' }) }, disabled: mode === 'linear' },
         { id: 'scale.log', label: this.t('priceScale.log'), run: () => { setScale({ mode: 'log' }) }, disabled: mode === 'log' },
         { id: 'scale.percentage', label: this.t('priceScale.percentage'), run: () => { setScale({ mode: 'percentage' }) }, disabled: mode === 'percentage' },
+        { id: 'scale.lockRatio', label: this.t('priceScale.lockRatio'), run: () => { this.setLockBarRatio(this.scale.lockBarRatio !== true) } },
         { id: 'scale.reverse', label: this.t('palette.reverse'), separator: true, run: () => { setScale({ reversed: this.chart.getLayoutOptions().priceScale?.reversed !== true }) } }
       )
       this.contextMenu.open(items, event.clientX, event.clientY, this.t('context.label'))
@@ -2563,6 +2575,7 @@ export class ChartWorkspace {
     add('view.zoomBox', t('draw.zoomBox'), 'palette.group.view', () => { this.chart.armZoomBox(); this.setToolValue(null) }, { shortcut: 'Alt+Z', keywords: ['zoom', 'box', 'rectangle', 'magnify', 'region'] })
     for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })
+    add('chart.lockRatio', t('priceScale.lockRatio'), 'palette.group.chart', () => { this.setLockBarRatio(this.chart.getLayoutOptions().priceScale?.lockBarRatio !== true) }, { keywords: ['lock', 'ratio', 'aspect', 'bar', 'price', 'scale'] })
     add('view.lastPrice', t('palette.lastPrice'), 'palette.group.view', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { keywords: ['last', 'price', 'line', 'label', 'countdown', 'tag'] })
     add('view.watermark', t('palette.watermark'), 'palette.group.view', () => { this.setWatermarkVisible(this.chart.getRenderOptions().watermark === null) }, { keywords: ['watermark', 'symbol', 'background'] })
     add('view.legendVisible', t('palette.legendVisible'), 'palette.group.view', () => { this.setLegendVisible(this.chart.getRenderOptions().legend === false) }, { keywords: ['legend', 'ohlc', 'title', 'hide', 'show'] })

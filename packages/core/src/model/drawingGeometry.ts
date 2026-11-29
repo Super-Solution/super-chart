@@ -242,6 +242,12 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
   'five-waves': waves(null, false),
   'eight-waves': waves(null, false),
   'any-waves': waves(null, false),
+  // Seven points: start, left shoulder, left trough, head, right trough, right shoulder, end; the neckline joins the troughs and runs on.
+  'head-and-shoulders': ({ points, sink }) => {
+    polyline(sink, points)
+    sink.text(points[1], '(LS)'); sink.text(points[3], '(H)'); sink.text(points[5], '(RS)')
+    sink.line(points[2], points[4], true)
+  },
   'time-range': frame => {
     const bars = barSpan(frame)
     if (bars !== null) frame.sink.text(between(frame.points[0], frame.points[1]), `${bars} bars`)

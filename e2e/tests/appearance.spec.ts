@@ -64,3 +64,56 @@ test('exportCsv saves the loaded bars: a header, one row per bar, oldest first',
   const stamps = lines.slice(1).map(line => Number(line.split(',')[1]))
   expect(stamps).toEqual([...stamps].sort((a, b) => a - b))
 })
+
+test('lock price to bar ratio: zooming in time rescales the price range, and the lock is saved', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const frame = (): { span: number, height: number } => {
+      const v = pro.chart.view.getSnapshot().viewport, m = pro.chart.frame.model
+      return { span: v.i1 - v.i0, height: m.max - m.min }
+    }
+    pro.chart.view.zoom(0.7)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'Lock price to bar ratio')
+    button?.click()
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const pressed = button?.getAttribute('aria-pressed')
+    const a = frame()
+    pro.chart.view.zoom(0.5)
+    await new Promise(resolve => setTimeout(resolve, 150))
+    const b = frame()
+    const saved = pro.exportDocument()
+    pro.setLockBarRatio(false)
+    await pro.restoreDocument(saved)
+    return { a, b, pressed, restored: pro.chart.getLayoutOptions().priceScale?.lockBarRatio }
+  })
+  expect(Math.abs(result.b.span - result.a.span)).toBeGreaterThan(1)
+  expect(result.b.height / result.b.span).toBeCloseTo(result.a.height / result.a.span, 1)
+  expect(result.pressed).toBe('true')
+  expect(result.restored).toBe(true)
+})
+
+test('lock price to bar ratio: a resize keeps the candle width and so leaves the price range alone', async ({ page }) => {
+  await mount(page)
+  const range = (): Promise<number> => page.evaluate(() => { const m = (window as any).pro.chart.frame.model; return m.max - m.min })
+  await page.evaluate(async () => {
+    const pro = (window as any).pro
+    pro.chart.view.zoom(0.7)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    pro.setLockBarRatio(true)
+    pro.chart.view.zoom(1.3)
+    await new Promise(resolve => setTimeout(resolve, 150))
+  })
+  const before = await range()
+  const plot = (): Promise<number> => page.evaluate(() => (window as any).pro.chart.frame.model.geometry.plotWidth)
+  const wide = await plot()
+  await page.evaluate(() => {
+    const root = (window as any).pro.chart.root as HTMLElement
+    const host = root.parentElement as HTMLElement
+    host.style.width = `${Math.round(host.getBoundingClientRect().width * 0.7)}px`
+  })
+  await page.waitForTimeout(500)
+  expect(await plot()).toBeLessThan(wide - 50)
+  expect(await range()).toBeCloseTo(before, 1)
+})
