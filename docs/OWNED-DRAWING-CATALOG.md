@@ -54,6 +54,7 @@ upstream renderer, overlay registry, figure type or runtime import is required.
 | fiveWaves | five-waves | 6 | Five connected legs, numbered vertices |
 | eightWaves | eight-waves | 9 | Eight connected legs, numbered vertices |
 | anyWaves | any-waves | 2–256 | Variable numbered path; Enter/double-click completes |
+| polyline | polyline | 2–256 | Open path through every clicked point with no numbers; Enter/double-click completes (added in 0.15.6) |
 | positionLong | position-long | 3 | Entry, higher target, lower stop and actual reward/risk |
 | positionShort | position-short | 3 | Entry, lower target, higher stop and actual reward/risk |
 | priceRange | price-range | 2 | Price delta and percentage |

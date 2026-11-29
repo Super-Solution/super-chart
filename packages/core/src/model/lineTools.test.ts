@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectDrawing, drawingAnchorCount, DRAWING_TYPES, type Drawing } from './drawings'
+import { projectDrawing, drawingAnchorCount, isPathDrawing, DRAWING_TYPES, type Drawing } from './drawings'
 
 describe('cross line', () => {
   const drawing = { id: 'c', type: 'cross-line', anchors: [{ timestamp: 1000, price: 50 }] } as unknown as Drawing
@@ -117,5 +117,23 @@ describe('sine line', () => {
   it('draws nothing when the points are too close in time to make a wave', () => {
     const geometry = projectDrawing(drawing, timestamp => ({ x: 100 + timestamp * 2, y: 50 }), bounds)
     expect((geometry?.primitives ?? []).filter(item => item.kind === 'line')).toEqual([])
+  })
+})
+
+describe('polyline', () => {
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  const anchors = [10, 20, 30, 40].map((x, i) => ({ timestamp: x * 1000, price: 100 + (i % 2) * 10 }))
+  const drawing = { id: 'p', type: 'polyline', anchors } as unknown as Drawing
+  it('is a path tool of 2 to 256 points', () => {
+    expect(DRAWING_TYPES).toContain('polyline')
+    expect(isPathDrawing('polyline')).toBe(true)
+    expect(isPathDrawing('any-waves')).toBe(true)
+    expect(isPathDrawing('trend-line')).toBe(false)
+  })
+  it('draws one segment between each pair of neighbouring points and no labels', () => {
+    const geometry = projectDrawing(drawing, (timestamp, price) => ({ x: timestamp / 100, y: 200 - price }), bounds)
+    const primitives = geometry?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'line')).toHaveLength(3)
+    expect(primitives.filter(item => item.kind === 'text')).toHaveLength(0)
   })
 })

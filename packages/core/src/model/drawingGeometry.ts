@@ -271,6 +271,7 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
   'five-waves': waves(null, false),
   'eight-waves': waves(null, false),
   'any-waves': waves(null, false),
+  polyline: ({ points, sink }) => { polyline(sink, points) },
   // Seven points: start, left shoulder, left trough, head, right trough, right shoulder, end; the neckline joins the troughs and runs on.
   'head-and-shoulders': ({ points, sink }) => {
     polyline(sink, points)

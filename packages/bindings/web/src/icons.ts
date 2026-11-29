@@ -57,6 +57,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:three-drives': zigzag(2, 19, 5, 12, 7, 15, 11, 8, 13, 12, 17, 5, 19, 9),
   'tool:head-and-shoulders': zigzag(2, 18, 5, 11, 7, 15, 12, 5, 17, 15, 19, 11, 22, 18),
   'tool:eight-waves': zigzag(2, 19, 5, 12, 8, 16, 11, 8, 14, 13, 17, 6, 20, 10, 22, 4),
+  'tool:polyline': zigzag(3, 18, 8, 7, 12, 14, 17, 6, 21, 11),
   'tool:any-waves': zigzag(3, 18, 7, 9, 11, 15, 16, 6, 21, 12),
   'tool:price-range': 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4',
   'tool:time-range': 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4',

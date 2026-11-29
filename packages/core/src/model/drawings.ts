@@ -14,7 +14,7 @@ export const DRAWING_TYPES = Object.freeze([
   'arrow-up', 'arrow-down', 'price-line', 'curve', 'arc', 'double-curve', 'flag',
   'regression-trend', 'disjoint-channel', 'rotated-rectangle', 'fibonacci-line', 'fibonacci-circle',
   'fibonacci-spiral', 'fibonacci-fan', 'fibonacci-time-zone', 'gann-box', 'gann-fan', 'gann-square', 'fibonacci-arcs',
-  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'head-and-shoulders', 'cypher', 'three-drives', 'position-long', 'position-short',
+  'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'polyline', 'head-and-shoulders', 'cypher', 'three-drives', 'position-long', 'position-short',
   'price-time-range', 'forecast', 'note', 'callout', 'signpost', 'pin', 'image',
   'anchored-vwap', 'fixed-range-volume-profile', 'anchored-volume-profile', 'brush', 'highlighter'
 ] as const)
@@ -122,6 +122,9 @@ function flag (value: unknown, name: string): boolean {
   return value
 }
 export function drawingUsesText (type: DrawingType): boolean { return type === 'text' || type === 'note' || type === 'callout' || type === 'signpost' }
+/** Drawings placed click by click with no fixed number of points; Enter or a double click completes them (2 to 256 anchors). */
+export function isPathDrawing (type: DrawingType | undefined): boolean { return type === 'any-waves' || type === 'polyline' }
+
 export function drawingAnchorCount (type: DrawingType): number {
   switch (type) {
     case 'horizontal': case 'vertical': case 'horizontal-ray': case 'cross-line': case 'text': case 'price-label':
@@ -141,8 +144,8 @@ export function drawingAnchorCount (type: DrawingType): number {
 }
 function anchors (value: unknown, type: DrawingType): readonly DrawingAnchor[] {
   const count = drawingAnchorCount(type)
-  const variable = type === 'brush' || type === 'highlighter' || type === 'any-waves'
-  if (!Array.isArray(value) || (variable ? value.length < 2 || value.length > (type === 'any-waves' ? 256 : 2048) : value.length !== count)) throw new TypeError(`${type} requires ${variable ? 'a bounded path of at least 2' : count} anchors`)
+  const variable = type === 'brush' || type === 'highlighter' || isPathDrawing(type)
+  if (!Array.isArray(value) || (variable ? value.length < 2 || value.length > (isPathDrawing(type) ? 256 : 2048) : value.length !== count)) throw new TypeError(`${type} requires ${variable ? 'a bounded path of at least 2' : count} anchors`)
   const result = value.map(item => {
     const point = record(item, ['timestamp', 'price'], 'drawing anchor')
     if (typeof point.timestamp !== 'number' || !Number.isFinite(point.timestamp) || Math.abs(point.timestamp) > DATE_LIMIT ||

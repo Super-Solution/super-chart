@@ -75,6 +75,20 @@ test('keep drawing re-arms the tool after each drawing and Escape ends it; remov
   expect((await drawings(page)).length).toBe(2)
 })
 
+test('polyline: it is in the rail, each click adds a point and Enter completes one drawing', async ({ page }) => {
+  await openHarness(page)
+  await mount(page, 'rail-poly')
+  const chart = page.locator('#rail-poly .sc-chart [tabindex="0"]'), box = (await chart.boundingBox())!
+  await pickTool(page, '#rail-poly', 'polyline')
+  for (const [x, y] of [[160, 220], [240, 140], [320, 240], [400, 160]]) {
+    await page.mouse.move(box.x + x, box.y + y, { steps: 3 }); await page.mouse.click(box.x + x, box.y + y)
+  }
+  expect(await drawings(page)).toEqual([])
+  await page.keyboard.press('Enter')
+  const made = await drawings(page)
+  expect(made.map(item => [item.type, item.anchors.length])).toEqual([['polyline', 4]])
+})
+
 test('the magnet snaps a placed point to a real open, high, low or close', async ({ page }) => {
   await openHarness(page)
   await mount(page, 'rail-magnet')

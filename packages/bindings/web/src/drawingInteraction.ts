@@ -1,4 +1,4 @@
-import { type DrawingStore, drawingAnchorCount, moveDrawingHandle, drawingUsesText, type EngineFrame, type Drawing, type DrawingAnchor, type DrawingPoint, type DrawingType } from '@supersolutions/super-chart-core'
+import { type DrawingStore, drawingAnchorCount, isPathDrawing, moveDrawingHandle, drawingUsesText, type EngineFrame, type Drawing, type DrawingAnchor, type DrawingPoint, type DrawingType } from '@supersolutions/super-chart-core'
 import { attachFreehandDrawingInput } from './freehandDrawing'
 import { createDrawingImage, DrawingImageRenderer } from './drawingMedia'
 import { snapToBar } from './magnet'
@@ -184,7 +184,7 @@ export function attachDrawingInteraction (
     input.click()
   }
   const completeWave = (): void => {
-    if (placement?.preview.type !== 'any-waves') return
+    if (placement === null || !isPathDrawing(placement.preview.type)) return
     const value = placement.preview, committed = value.anchors.slice(0, placement.nextAnchor).filter((point, i, all) => i === 0 || point.timestamp !== all[i - 1].timestamp || point.price !== all[i - 1].price)
     if (committed.length < 2) return
     placement = null
@@ -318,7 +318,7 @@ export function attachDrawingInteraction (
     const value = drag
     if (value === null) return
     drag = null; release(value.pointerId)
-    if (value.original === null && value.preview.type === 'any-waves') {
+    if (value.original === null && isPathDrawing(value.preview.type)) {
       const nextAnchor = value.anchorIndex === null ? value.moved ? 2 : 1 : value.anchorIndex + 1
       if (nextAnchor >= 256) {
         store.add(value.preview); store.select(value.preview.id); onPreview(null); finishTool('completed'); return
@@ -346,7 +346,7 @@ export function attachDrawingInteraction (
     } finally { onPreview(null) }
   })
   on('dblclick', event => {
-    if (placement?.preview.type === 'any-waves') { consume(event); completeWave(); return }
+    if (isPathDrawing(placement?.preview.type)) { consume(event); completeWave(); return }
     if (tool !== null || drag !== null || placement !== null || editable(event.target)) return
     const currentFrame = frame()
     if (currentFrame === null) return
@@ -371,7 +371,7 @@ export function attachDrawingInteraction (
   on('keydown', event => {
     const e = event as KeyboardEvent, active = doc.activeElement
     if (editable(e.target) || e.isComposing || active === null || !element.contains(active)) return
-    if (e.key === 'Enter' && placement?.preview.type === 'any-waves') { consume(e); completeWave(); return }
+    if (e.key === 'Enter' && isPathDrawing(placement?.preview.type)) { consume(e); completeWave(); return }
     if (e.key === 'Escape' && (drag !== null || placement !== null || tool !== null)) { consume(e); cancel(); finishTool(); return }
     const snapshot = store.getSnapshot(), modified = e.ctrlKey || e.metaKey
     if (modified && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v')) {
