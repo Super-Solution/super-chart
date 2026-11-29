@@ -1,0 +1,66 @@
+import { test, expect, openHarness } from './fixtures'
+
+// The viewer's appearance choices (last price, candle colours) and the data export. They read options and files, not pixels.
+
+async function mount (page: import('@playwright/test').Page): Promise<void> {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro } = H.mount({ id: 'appearance' })
+    ;(window as any).pro = pro
+    await H.ready(pro)
+  })
+}
+
+test('last price off is saved in the document and comes back on restore; on is the default', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const initial = pro.chart.getRenderOptions().lastPrice
+    pro.setLastPriceVisible(false)
+    const off = pro.chart.getRenderOptions().lastPrice
+    const saved = pro.exportDocument()
+    pro.setLastPriceVisible(true)
+    await pro.restoreDocument(saved)
+    return { initial, off, restored: pro.chart.getRenderOptions().lastPrice }
+  })
+  expect(result.initial).toBeUndefined()
+  expect(result.off).toBe('none')
+  expect(result.restored).toBe('none')
+})
+
+test('candle colours accept #rrggbb only, apply to the chart and survive a save and restore', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    let bad = ''
+    try { pro.setCandleColors({ up: 'red' }) } catch (error) { bad = String(error) }
+    pro.setCandleColors({ up: '#2962ff', down: '#f7a600' })
+    const now = pro.chart.getRenderOptions()
+    const saved = pro.exportDocument()
+    pro.setCandleColors({ up: '#000000', down: '#000000' })
+    await pro.restoreDocument(saved)
+    const after = pro.chart.getRenderOptions()
+    const inputs = [...document.querySelectorAll('input.sc-color')].map(input => (input as HTMLInputElement).value)
+    return { bad, now: [now.up, now.down], after: [after.up, after.down], inputs }
+  })
+  expect(result.bad).toContain('#rrggbb')
+  expect(result.now).toEqual(['#2962ff', '#f7a600'])
+  expect(result.after).toEqual(['#2962ff', '#f7a600'])
+  expect(result.inputs).toEqual(['#2962ff', '#f7a600'])
+})
+
+test('exportCsv saves the loaded bars: a header, one row per bar, oldest first', async ({ page }) => {
+  await mount(page)
+  const bars = await page.evaluate(() => (window as any).pro.chart.dataPort.getDataList().length)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => { (window as any).pro.exportCsv() })])
+  expect(download.suggestedFilename()).toMatch(/\.csv$/)
+  const stream = await download.createReadStream()
+  let text = ''
+  for await (const chunk of stream) text += chunk
+  const lines = text.trimEnd().split('\n')
+  expect(lines[0]).toBe('time,timestamp,open,high,low,close,volume')
+  expect(lines.length).toBe(bars + 1)
+  const stamps = lines.slice(1).map(line => Number(line.split(',')[1]))
+  expect(stamps).toEqual([...stamps].sort((a, b) => a - b))
+})

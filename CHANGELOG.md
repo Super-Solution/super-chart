@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.2 (unreleased)
+## 0.15.2
 
 - **Candle colours:** the Chart menu has *Rising colour* and *Falling colour* pickers, and `workspace.setCandleColors({ up, down })` takes `#rrggbb`. They drive candles, volume and the legend and are saved with the document; choosing a theme sets them again.
 - **Last price on/off:** new render option `lastPrice` (`'label-line'` default, `'label'`, `'none'`), a Chart-menu switch, palette command and `workspace.setLastPriceVisible(visible)`. Off hides the price tag on the axis, the dashed line and the bar-close countdown under the tag. It is saved with the workspace document.

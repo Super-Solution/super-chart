@@ -21,4 +21,9 @@ describe('workspace document render options', () => {
     expect(() => parseWorkspaceDocument(document({ gridLines: 'diagonal' }))).toThrow(/Unknown grid lines mode/)
     expect(() => parseWorkspaceDocument(document({ watermark: { title: 'X' } }))).toThrow(/can only be null/)
   })
+  it('saves the last price mode and rejects an unknown one', () => {
+    expect(parseWorkspaceDocument(document({ lastPrice: 'none' })).render.lastPrice).toBe('none')
+    expect(parseWorkspaceDocument(document({ lastPrice: 'label' })).render.lastPrice).toBe('label')
+    expect(() => parseWorkspaceDocument(document({ lastPrice: 'hidden' }))).toThrow(/Unknown last price mode/)
+  })
 })

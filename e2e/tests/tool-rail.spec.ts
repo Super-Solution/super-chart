@@ -82,10 +82,25 @@ test('the magnet snaps a placed point to a real open, high, low or close', async
   expect(await page.evaluate(() => (window as any).pro.chart.getDrawingMagnet())).toBe(true)
   // Aim a few pixels away from the last bar's high.
   const near = await page.evaluate(() => {
-    const pro = (window as any).pro, chart = pro.chart, bar = chart.getBars().at(-2)
-    const frame = (chart as any).frame, p = frame.project(bar.timestamp, bar.high)
+    const pro = (window as any).pro, chart = pro.chart, bars = chart.getBars()
+    const frame = (chart as any).frame
     const host = document.querySelector('#rail-magnet .sc-chart [tabindex="0"]')!.getBoundingClientRect()
-    return { x: host.x + p.x + 1, y: host.y + p.y - 6, bar }
+    // The harness prices follow the wall clock, so on some hours a neighbouring bar's open, high, low or close sits nearer
+    // the aim point than this bar's high. Take the last bar whose high is clearly the nearest of all of them.
+    const dist = (a: { x: number, y: number }, b: { x: number, y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
+    for (let i = bars.length - 2; i >= bars.length - 30; i--) {
+      const bar = bars[i], p = frame.project(bar.timestamp, bar.high), aim = { x: p.x + 1, y: p.y - 6 }
+      const own = dist(aim, p)
+      let clear = true
+      for (let j = Math.max(0, i - 3); j <= Math.min(bars.length - 1, i + 3); j++) {
+        for (const price of [bars[j].open, bars[j].high, bars[j].low, bars[j].close]) {
+          const q = frame.project(bars[j].timestamp, price)
+          if ((j !== i || price !== bar.high) && dist(aim, q) < own + 4) clear = false
+        }
+      }
+      if (clear) return { x: host.x + aim.x, y: host.y + aim.y, bar }
+    }
+    throw new Error('no bar with an isolated high in the last 30')
   })
   await pickTool(page, '#rail-magnet', 'horizontal')
   await page.mouse.click(near.x, near.y)

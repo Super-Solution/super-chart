@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { timeAxisTicks, zoneOffset } from './timeAxis'
+import { futureBarTime, timeAxisTicks, zoneOffset } from './timeAxis'
 
 const HOUR = 3600000, MINUTE = 60000, DAY = 24 * HOUR
 /** `count` bars every `step` ms from `start`, drawn `px` apart starting at x = 50. */
@@ -90,5 +90,28 @@ describe('timeAxisTicks', () => {
     const t = [Date.UTC(2025, 11, 31, 23), Date.UTC(2026, 0, 1, 0), Date.UTC(2026, 0, 1, 1)], x = [50, 60, 70]
     const ticks = timeAxisTicks(t, x, { minSpacing: 40, left: 0, right: 100 })
     expect(label(ticks, t)[0]).toBe('2026@2026-01-01T00:00')
+  })
+})
+
+describe('futureBarTime', () => {
+  const at = (ms: number): string => new Date(ms).toISOString()
+  it('steps intraday bars by the recent interval', () => {
+    const t = [Date.UTC(2026, 10, 29, 10, 0), Date.UTC(2026, 10, 29, 10, 5), Date.UTC(2026, 10, 29, 10, 10)]
+    expect(at(futureBarTime(t, 1, 'minute'))).toBe('2026-11-29T10:15:00.000Z')
+    expect(at(futureBarTime(t, 12, 'minute'))).toBe('2026-11-29T11:10:00.000Z')
+  })
+  it('does not take a weekend gap on daily bars for the step', () => {
+    const d = (day: number): number => Date.UTC(2026, 10, day)
+    expect(at(futureBarTime([d(19), d(20), d(23), d(24), d(25), d(26), d(27)], 1, 'day'))).toBe('2026-11-28T00:00:00.000Z')
+  })
+  it('steps month and year bars by the calendar, keeping the end of a short month', () => {
+    const m = [Date.UTC(2026, 0, 31), Date.UTC(2026, 1, 28), Date.UTC(2026, 2, 31)]
+    expect(at(futureBarTime(m, 1, 'month'))).toBe('2026-04-30T00:00:00.000Z')
+    expect(at(futureBarTime([Date.UTC(2024, 0, 1), Date.UTC(2025, 0, 1)], 2, 'year'))).toBe('2027-01-01T00:00:00.000Z')
+  })
+  it('has no answer without an interval to read or for a slot that is not ahead', () => {
+    expect(futureBarTime([1000], 1, 'minute')).toBeNaN()
+    expect(futureBarTime([1000, 2000], 0, 'minute')).toBeNaN()
+    expect(futureBarTime([2000, 2000], 1, 'minute')).toBeNaN()
   })
 })
