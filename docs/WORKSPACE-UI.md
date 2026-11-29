@@ -447,7 +447,8 @@ own picker.
 - **Last price:** the Chart menu's *Last price* switch (palette, `workspace.setLastPriceVisible(false)`, or `render.lastPrice`: `'label-line'`, `'label'`, `'none'`) hides the newest bar's tag on the axis, its dashed line and the countdown under it. Saved with the document.
 - **Export data:** the menu's *Export loaded bars as CSV* (also in the palette, and `workspace.exportCsv()`) saves the bars the chart holds
   (`time` in UTC ISO 8601, `timestamp` in ms, open, high, low, close, volume; oldest first). Scroll back or use a longer range
-  first for more history; indicator values are not part of it.
+  first for more history. Each visible indicator adds a column per figure after the volume (named like its legend row, empty while it
+  warms up), so what you see on the chart is in the file.
 - **Price alerts are the host's.** The chart has no alert backend, but the menu and the drawing layer give a host what it
   needs: add an entry that creates the alert in the host's own service, and draw its level as a locked horizontal line.
 

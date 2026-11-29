@@ -1947,8 +1947,15 @@ export class ChartWorkspace {
     try {
       if (this.getStatus().state !== 'ready') throw new Error(this.t('csv.needData'))
       const bars = this.chart.dataPort.getDataList()
+      // Visible indicators follow the volume as columns, named like their legend rows (volume itself is already a column).
+      const instances = new Map(this.chart.listIndicators().map(instance => [instance.id, instance]))
+      const columns = this.chart.getIndicatorResults().filter(result => result.name !== 'VOL').flatMap(result => {
+        const instance = instances.get(result.id)
+        const label = instance === undefined || instance.params.length === 0 ? result.name : `${result.name} ${instance.params.join(' ')}`
+        return result.figures.map(figure => ({ header: result.figures.length === 1 ? label : `${label} ${figure.title}`, rows: result.rows, key: figure.key }))
+      })
       const filename = `${this.symbol.ticker.replace(/[^a-z0-9._-]/gi, '_')}-${this.period.text.replace(/[^a-z0-9._-]/gi, '_')}.csv`
-      const url = this.win.URL.createObjectURL(new this.win.Blob([barsToCsv(bars)], { type: 'text/csv;charset=utf-8' })), link = this.node('a')
+      const url = this.win.URL.createObjectURL(new this.win.Blob([barsToCsv(bars, columns)], { type: 'text/csv;charset=utf-8' })), link = this.node('a')
       link.href = url; link.download = filename
       this.root.append(link); link.click(); link.remove()
       const timer = this.win.setTimeout(() => { this.win.URL.revokeObjectURL(url); this.downloads.delete(timer) }, 1000)

@@ -117,3 +117,19 @@ test('lock price to bar ratio: a resize keeps the candle width and so leaves the
   expect(await plot()).toBeLessThan(wide - 50)
   expect(await range()).toBeCloseTo(before, 1)
 })
+
+test('exportCsv adds a column per indicator figure, empty during its warm-up', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'MA', params: [5] }) })
+  await page.waitForTimeout(200)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => { (window as any).pro.exportCsv() })])
+  const stream = await download.createReadStream()
+  let text = ''
+  for await (const chunk of stream) text += chunk
+  const lines = text.trimEnd().split('\n')
+  expect(lines[0]).toBe('time,timestamp,open,high,low,close,volume,MA 5')
+  expect(lines[1].split(',').length).toBe(8)
+  expect(lines[1].endsWith(',')).toBe(true)
+  const last = lines[lines.length - 1].split(',')
+  expect(Number.isFinite(Number(last[7])) && last[7] !== '').toBe(true)
+})
