@@ -158,6 +158,7 @@ export class EngineChart {
   private cursorDirty = true
   private lastCaption = ''
   private lockedSpan: number | null = null
+  private resizing = false
   private pricePan: { scale: { value: (y: number) => number }, top: number, bottom: number } | null = null
   private disposed = false
   private readonly invalidateDrawings = (): void => { if (!this.disposed) { this.drawingDirty = true; this.schedule() } }
@@ -533,7 +534,7 @@ export class EngineChart {
     const before = this.lockedSpan
     this.lockedSpan = span
     const scale = this.layout.priceScale
-    if (scale?.lockBarRatio !== true || before === null || !(before > 0) || !(span > 0) || Math.abs(span - before) < 1e-9 || this.frame === null) return
+    if (this.resizing || scale?.lockBarRatio !== true || before === null || !(before > 0) || !(span > 0) || Math.abs(span - before) < 1e-9 || this.frame === null) return
     const model = this.frame.model
     const [lo, hi] = scale.range ?? [model.min, model.max]
     if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return
@@ -1024,7 +1025,8 @@ export class EngineChart {
       const previousWidth = this.densityWidth
       this.densityWidth = plotWidth; this.view.setLimits(viewportLimitsForWidth(plotWidth, this.viewportOptions))
       // A wider or narrower plot shows more or fewer bars at the same candle width.
-      if (previousWidth > 0) this.view.resize(plotWidth / previousWidth)
+      // The candle width stays, so the price-to-bar ratio does too: a resize is not a zoom for `lockBarRatio`.
+      if (previousWidth > 0) { this.resizing = true; try { this.view.resize(plotWidth / previousWidth) } finally { this.resizing = false } }
     }
     const sizeChanged = rect.width !== this.width || rect.height !== this.height
     if (sizeChanged || ratio !== this.ratio) {

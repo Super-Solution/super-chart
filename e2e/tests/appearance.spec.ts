@@ -93,3 +93,27 @@ test('lock price to bar ratio: zooming in time rescales the price range, and the
   expect(result.pressed).toBe('true')
   expect(result.restored).toBe(true)
 })
+
+test('lock price to bar ratio: a resize keeps the candle width and so leaves the price range alone', async ({ page }) => {
+  await mount(page)
+  const range = (): Promise<number> => page.evaluate(() => { const m = (window as any).pro.chart.frame.model; return m.max - m.min })
+  await page.evaluate(async () => {
+    const pro = (window as any).pro
+    pro.chart.view.zoom(0.7)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    pro.setLockBarRatio(true)
+    pro.chart.view.zoom(1.3)
+    await new Promise(resolve => setTimeout(resolve, 150))
+  })
+  const before = await range()
+  const plot = (): Promise<number> => page.evaluate(() => (window as any).pro.chart.frame.model.geometry.plotWidth)
+  const wide = await plot()
+  await page.evaluate(() => {
+    const root = (window as any).pro.chart.root as HTMLElement
+    const host = root.parentElement as HTMLElement
+    host.style.width = `${Math.round(host.getBoundingClientRect().width * 0.7)}px`
+  })
+  await page.waitForTimeout(500)
+  expect(await plot()).toBeLessThan(wide - 50)
+  expect(await range()).toBeCloseTo(before, 1)
+})
