@@ -306,3 +306,24 @@ describe('trend-based fib time', () => {
     expect(primitives.filter(item => item.kind === 'line')).toHaveLength(2)
   })
 })
+
+describe('arrow marker', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 300 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 300 - price })
+  const build = (anchors: Array<[number, number]>): Drawing => ({ id: 'm', type: 'arrow-marker', anchors: anchors.map(([timestamp, price]) => ({ timestamp, price })) }) as unknown as Drawing
+  it('has two points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('arrow-marker')
+    expect(drawingAnchorCount('arrow-marker')).toBe(2)
+  })
+  it('is one outline whose tip is the second point and whose width follows its length', () => {
+    // A (100, 200) to B (300, 200): length 200, head 70 long and 36 each side, shaft 14 each side
+    const primitives = projectDrawing(build([[10000, 100], [30000, 100]]), project, bounds)?.primitives ?? []
+    const outline = primitives.find(item => item.kind === 'polygon') as any
+    const points = outline.points.map((p: any) => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100])
+    expect(points).toEqual([[100, 214], [230, 214], [230, 236], [300, 200], [230, 164], [230, 186], [100, 186]])
+  })
+  it('draws nothing when both points coincide', () => {
+    const primitives = projectDrawing(build([[10000, 100], [10000, 100]]), project, bounds)?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(0)
+  })
+})

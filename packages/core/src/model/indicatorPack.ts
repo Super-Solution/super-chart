@@ -5,7 +5,7 @@ import {
   stochRsi, mfi, bbPercent, supertrend, ichimoku, wma, hma, vwma, dema, tema, kama,
   aroon, adl, cmf, forceIndex, vortex, tsi, ultimate, zigzag, pivotPoints, chandelier, periodBucket, stdev, type Series
 } from '../ta'
-import { ppo, chaikinOscillator, dpo, linearRegression, fisher } from '../taExtra'
+import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator } from '../taExtra'
 import { previousRangeHighLow } from '../analysis/previousRangeHighLow'
 import { supportResistance } from '../analysis/supportResistance'
 import type { EngineIndicators, IndicatorDefinition, IndicatorFigure, IndicatorRow } from './indicators'
@@ -18,7 +18,9 @@ export const TECHNICAL_INDICATOR_NAMES = Object.freeze([
   'SC_WMA', 'SC_HMA', 'SC_DEMA', 'SC_TEMA', 'SC_VWMA', 'SC_KAMA',
   'SC_CVD', 'SC_CVD_EST',
   'SC_AROON', 'SC_CMF', 'SC_ADL', 'SC_FORCE', 'SC_VORTEX', 'SC_TSI', 'SC_ULTIMATE', 'SC_ZIGZAG', 'SC_PIVOTS', 'SC_CHANDELIER', 'SC_SR',
-  'SC_PPO', 'SC_CHAIKIN_OSC', 'SC_DPO', 'SC_LINREG', 'SC_FISHER', 'SC_STDEV'
+  'SC_PPO', 'SC_CHAIKIN_OSC', 'SC_DPO', 'SC_LINREG', 'SC_FISHER', 'SC_STDEV',
+  'SC_CHOP', 'SC_COPPOCK', 'SC_BOP', 'SC_MASS', 'SC_CMO',
+  'SC_VOLOSC', 'SC_ELDER', 'SC_AC'
 ] as const)
 
 export type TechnicalIndicatorName = typeof TECHNICAL_INDICATOR_NAMES[number]
@@ -384,6 +386,41 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
   }),
   define('SC_STDEV', [20], ['period'], 'separate', lines(['stdev', 'Std Dev']), (bars, p) => {
     return rows(['stdev'], [stdev(priceSeries(bars, 'close'), p[0])])
+  }),
+  define('SC_CHOP', [14], ['period'], 'separate', lines(['chop', 'CHOP']), (bars, p) => {
+    const { high, low, close } = prices(bars)
+    return rows(['chop'], [choppiness(high, low, close, p[0])])
+  }),
+  define('SC_COPPOCK', [14, 11, 10], ['period', 'period', 'period'], 'separate', lines(['coppock', 'Coppock']), (bars, p) => {
+    return rows(['coppock'], [coppock(priceSeries(bars, 'close'), p[0], p[1], p[2])])
+  }),
+  define('SC_BOP', [14], ['period'], 'separate', lines(['bop', 'BOP']), (bars, p) => {
+    const { high, low, close } = prices(bars)
+    return rows(['bop'], [balanceOfPower(priceSeries(bars, 'open'), high, low, close, p[0])])
+  }),
+  define('SC_MASS', [9, 25], ['period', 'period'], 'separate', lines(['mass', 'Mass Index']), (bars, p) => {
+    const { high, low } = prices(bars)
+    return rows(['mass'], [massIndex(high, low, p[0], p[1])])
+  }),
+  define('SC_CMO', [9], ['period'], 'separate', lines(['cmo', 'CMO']), (bars, p) => {
+    return rows(['cmo'], [chandeMomentum(priceSeries(bars, 'close'), p[0])])
+  }),
+  define('SC_VOLOSC', [5, 10], ['period', 'period'], 'separate', lines(['volosc', 'Volume Osc']), (bars, p) => {
+    return rows(['volosc'], [volumeOscillator(priceSeries(bars, 'volume'), p[0], p[1])])
+  }),
+  define('SC_ELDER', [13], ['period'], 'separate', Object.freeze([
+    Object.freeze({ key: 'bull', title: 'Bull power', type: 'bar' as const }),
+    Object.freeze({ key: 'bear', title: 'Bear power', type: 'bar' as const })
+  ]), (bars, p) => {
+    const { high, low, close } = prices(bars)
+    const result = elderRay(high, low, close, p[0])
+    return rows(['bull', 'bear'], [result.bull, result.bear])
+  }),
+  define('SC_AC', [5, 34, 5], ['period', 'period', 'period'], 'separate', Object.freeze([
+    Object.freeze({ key: 'ac', title: 'AC', type: 'bar' as const })
+  ]), (bars, p) => {
+    const { high, low } = prices(bars)
+    return rows(['ac'], [accelerator(high, low, p[0], p[1], p[2])])
   }),
   define('SC_SR', [5, 500], ['period', 'period'], 'price', tinted(
     ['r1', 'Resistance 1', DOWN, [6, 4]], ['r2', 'Resistance 2', DOWN, [2, 4]], ['r3', 'Resistance 3', DOWN, [1, 4]],

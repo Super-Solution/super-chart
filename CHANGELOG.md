@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.9
+
+- **Arrow marker drawing tool.** Two points: a shaded block arrow from the first to the second, shaft and head scaled to its length, tip on the second point. Under Annotations in the rail.
+- **Eight more technical-pack indicators.** `SC_CHOP` (choppiness index), `SC_COPPOCK` (Coppock curve), `SC_BOP` (balance of power), `SC_MASS` (mass index), `SC_CMO` (Chande momentum oscillator), `SC_VOLOSC` (volume oscillator), `SC_ELDER` (Elder ray, bull and bear power) and `SC_AC` (accelerator oscillator), each in its own pane, searchable in the indicator list.
+- **Docs.** README, API layers and the web README now count 85 drawing tools; the engine doc lists the new indicators.
+
 ## 0.15.8
 
 - **Trend-based fib time drawing tool.** Three points: the time from the first to the second is the unit, and vertical lines stand at 0, 0.382, 0.618, 1, 1.382, 1.618, 2 and 2.618 of it counted from the third. Under Fibonacci in the rail.

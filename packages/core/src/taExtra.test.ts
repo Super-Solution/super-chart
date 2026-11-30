@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chaikinOscillator, dpo, fisher, linearRegression, ppo } from './taExtra'
+import { accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
 import { ema, sma } from './ta'
 
 const ramp = Array.from({ length: 40 }, (_, i) => 100 + i)
@@ -73,5 +73,102 @@ describe('fisher', () => {
   it('stays finite on a flat market', () => {
     const r = fisher(new Array(30).fill(10), new Array(30).fill(10), 9)
     expect(r.fisher.every(v => v === null || Number.isFinite(v))).toBe(true)
+  })
+})
+
+describe('choppiness', () => {
+  it('is near 0 on a straight trend and near 100 when price whips inside a range', () => {
+    const up = Array.from({ length: 40 }, (_, i) => 100 + i)
+    const trend = choppiness(up.map(v => v + 0.5), up.map(v => v - 0.5), up, 14)
+    expect(trend[39]).toBeLessThan(25)
+    const wave = Array.from({ length: 40 }, (_, i) => 100 + (i % 2 === 0 ? 4 : -4))
+    const chop = choppiness(wave.map(v => v + 0.5), wave.map(v => v - 0.5), wave, 14)
+    expect(chop[39]).toBeGreaterThan(75)
+  })
+  it('gives null where the window has no range, and before len bars exist', () => {
+    const flat = new Array(30).fill(10)
+    expect(choppiness(flat, flat, flat, 14).every(v => v === null)).toBe(true)
+    expect(choppiness(ramp, ramp, ramp, 14)[5]).toBeNull()
+  })
+})
+
+describe('coppock', () => {
+  it('is the weighted average of the two rates of change on a steady climb', () => {
+    const out = coppock(ramp, 14, 11, 10)
+    const rate = (i: number, n: number) => 100 * (ramp[i] - ramp[i - n]) / ramp[i - n]
+    const sums = (i: number) => rate(i, 14) + rate(i, 11)
+    let weighted = 0
+    for (let k = 0; k < 10; k++) weighted += (k + 1) * sums(39 - 9 + k)
+    expect(out[39]).toBeCloseTo(weighted / 55, 10)
+    expect(out[10]).toBeNull()
+  })
+})
+
+describe('balanceOfPower', () => {
+  it('is 1 for a bar closing on its high from its low, -1 the other way, and smooths by the average', () => {
+    const o = [10, 12, 10, 12], h = [12, 12, 12, 12], l = [10, 10, 10, 10], c = [12, 10, 12, 10]
+    expect(balanceOfPower(o, h, l, c, 1)).toEqual([1, -1, 1, -1])
+    expect(balanceOfPower(o, h, l, c, 2)).toEqual([null, 0, 0, 0])
+  })
+  it('has no reading for a bar with no range', () => {
+    expect(balanceOfPower([5], [5], [5], [5], 1)).toEqual([null])
+  })
+})
+
+describe('massIndex', () => {
+  it('is the sum length when the range is steady, since both EMAs agree', () => {
+    const h = new Array(60).fill(11), l = new Array(60).fill(9)
+    const out = massIndex(h, l, 9, 25)
+    expect(out[59]).toBeCloseTo(25, 10)
+    expect(out[10]).toBeNull()
+  })
+  it('rises above the sum length when the range widens', () => {
+    const h = Array.from({ length: 60 }, (_, i) => 11 + (i > 45 ? (i - 45) * 0.5 : 0)), l = new Array(60).fill(9)
+    expect(massIndex(h, l, 9, 25)[59] as number).toBeGreaterThan(25)
+  })
+})
+
+describe('chandeMomentum', () => {
+  it('is 100 on a pure climb, -100 on a pure fall and 0 when gains equal losses', () => {
+    expect(chandeMomentum(ramp, 9)[20]).toBe(100)
+    expect(chandeMomentum([...ramp].reverse(), 9)[20]).toBe(-100)
+    const zig = Array.from({ length: 30 }, (_, i) => 100 + (i % 2))
+    expect(chandeMomentum(zig, 10)[20]).toBeCloseTo(0, 10)
+  })
+  it('gives null when nothing moved', () => {
+    expect(chandeMomentum(new Array(20).fill(5), 9)[15]).toBeNull()
+  })
+})
+
+describe('volumeOscillator', () => {
+  it('is zero for steady volume and positive when volume is picking up', () => {
+    expect(volumeOscillator(new Array(30).fill(100), 5, 10)[29]).toBeCloseTo(0, 10)
+    expect(volumeOscillator(Array.from({ length: 30 }, (_, i) => 100 + i * 5), 5, 10)[29] as number).toBeGreaterThan(0)
+  })
+  it('gives null where the slow EMA is zero', () => {
+    expect(volumeOscillator(new Array(30).fill(0), 5, 10).every(v => v === null)).toBe(true)
+  })
+})
+
+describe('elderRay', () => {
+  it('measures the high and the low against the EMA of the close', () => {
+    const close = new Array(30).fill(10), high = new Array(30).fill(12), low = new Array(30).fill(9)
+    const { bull, bear } = elderRay(high, low, close, 13)
+    expect(bull[29]).toBeCloseTo(2, 10)
+    expect(bear[29]).toBeCloseTo(-1, 10)
+    expect(bull[5]).toBeNull()
+  })
+})
+
+describe('accelerator', () => {
+  it('is zero on a straight line, where the awesome oscillator is constant', () => {
+    const line = Array.from({ length: 80 }, (_, i) => 100 + i)
+    const out = accelerator(line.map(v => v + 1), line.map(v => v - 1), 5, 34, 5)
+    expect(out[79]).toBeCloseTo(0, 8)
+    expect(out[20]).toBeNull()
+  })
+  it('turns negative when the climb stalls and prices roll over', () => {
+    const roll = Array.from({ length: 80 }, (_, i) => 100 + (i < 50 ? i : 100 - i))
+    expect(accelerator(roll.map(v => v + 1), roll.map(v => v - 1), 5, 34, 5)[60] as number).toBeLessThan(0)
   })
 })
