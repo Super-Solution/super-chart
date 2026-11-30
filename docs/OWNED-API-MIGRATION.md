@@ -252,7 +252,7 @@ These change what a workspace looks like with no options. Each has an option tha
 | Volume | its own pane | a band over the bottom of the price pane | add `VOL` with `pane: 'separate'` |
 | Candle body | hollow up candles | solid | `chartType: 'hollow-candles'` |
 | Footer | the clock and zone only | quick ranges (1D … all), clock, zone, `%`, log, Auto | `parts: { footer: false }` or the footer slots |
-| Indicator catalog | the 7 built-ins | built-ins, the technical pack and the classic pack (about 60) | `indicators: { catalog: false }` |
+| Indicator catalog | the 7 built-ins | built-ins, the technical pack and the classic pack (about 80) | `indicators: { catalog: false }` |
 | Drawing colour | ink (white on dark) | the `drawing` token (blue) | `color` render option, or a theme with `drawing` set to ink |
 | First Lines tool and `Alt+T` | `trend-line` (ran on past both points) | `segment`, labelled Trend line; `trend-line` is labelled Extended line | `chart.setDrawingTool('trend-line')` |
 | Background watermark | none | symbol and "name, interval", very faint | `render: { watermark: null }` |
