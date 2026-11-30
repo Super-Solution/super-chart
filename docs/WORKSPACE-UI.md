@@ -235,6 +235,8 @@ request at a time), so a pan rarely reaches the end of the data. Tune with
   CCI ±100, CHOP 38.2/61.8, a zero line for MACD, PPO, ROC and the other momentum oscillators). They come from the
   indicator definition's `levels` (at most eight finite numbers), are part of the pane's autoscale, and are not
   editable per chart.
+- Band indicators (Bollinger, Keltner, Donchian, ATR Bands) shade between the upper and lower line, under the lines. A
+  definition asks for it with `fillTo` on a line figure (the key of another line of the same indicator).
 - All drawing types remain available, grouped into lines, shapes, channels,
   Fibonacci/Gann, patterns, measurement/risk, annotations, studies and freehand.
   Lock state is exposed as a pressed button; a locked drawing cannot be deleted.

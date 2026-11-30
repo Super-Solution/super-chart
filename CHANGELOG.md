@@ -3,6 +3,13 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.14
+
+- **Band indicators shade the area between their bands.** Bollinger Bands, Keltner Channel, Donchian Channel and ATR Bands draw a light fill between the upper and lower line, as other charting tools do, instead of three bare lines. A figure declares it with `fillTo` (the key of another line of the same indicator; refused for itself, a missing key or a bar), the shading sits under the lines, and a gap in either line is a gap in the fill.
+- **The MACD, PPO and PVO histograms read in four shades.** A bar is bright when it moved away from zero since the bar before and dim when it moved back (green above zero, red below), the way MACD is usually read, instead of one green and one red. A bar figure asks for it with `momentum: true` (refused on a line); an explicitly coloured histogram is unchanged.
+- **The Ichimoku cloud is drawn.** The area between Span A and Span B is shaded green where A is above B and red where it is below, changing colour at the crossing, instead of two bare lines. A figure with `fillTo` can also give `fillColors` (above, below).
+- **Awesome Oscillator and Accelerator Oscillator colour by change.** A bar is green when it rose from the bar before and red when it fell, wherever it sits against zero (they were coloured by sign, which is not how either is read). A bar figure asks for it with `byChange: true`; refused on a line or together with `momentum`.
+
 ## 0.15.13
 
 - **Oscillators draw their reference lines.** RSI shows 30 and 70, Stochastic, StochRSI and MFI 20 and 80, CCI ±100, Williams %R −80/−20, Choppiness 38.2 and 61.8, and the momentum oscillators (MACD, PPO, ROC, TSI, CMO, AO, Force …) a zero line, dashed and quieter than any series, as other charting tools do. The lines stay inside the pane's scale even when the indicator never reaches them. A custom indicator can declare its own with `levels` (at most eight finite numbers) on its definition; the result and the pane frame carry them.

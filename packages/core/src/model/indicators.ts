@@ -13,6 +13,14 @@ export interface IndicatorFigure {
   readonly dash?: readonly number[]
   /** Histogram origin in indicator units. */
   readonly base?: number
+  /** Histogram only: colour each bar by its sign and by whether it grew or shrank from the bar before (four shades, as MACD is usually read). */
+  readonly momentum?: boolean
+  /** Bar figure only: colour each bar by whether it rose or fell from the bar before (up colour for a rise), not by its sign. */
+  readonly byChange?: boolean
+  /** Shade the area between this line and the line of another figure of the same indicator (a band), under the lines. */
+  readonly fillTo?: string
+  /** With `fillTo`: the shade where this line is above the other, and where it is below (a cloud). The line's own colour when unset. */
+  readonly fillColors?: readonly [string, string]
 }
 
 export type IndicatorRow = Readonly<Record<string, number | null>>
@@ -211,7 +219,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     params: [20, 2],
     pane: 'price',
     figures: [
-      { key: 'basis', title: 'Basis', type: 'line' }, { key: 'upper', title: 'Upper', type: 'line' }, { key: 'lower', title: 'Lower', type: 'line' }
+      { key: 'basis', title: 'Basis', type: 'line' }, { key: 'upper', title: 'Upper', type: 'line', fillTo: 'lower' }, { key: 'lower', title: 'Lower', type: 'line' }
     ],
     calculate: (bars, p) => {
       const result = bollinger(field(bars, 'close'), p[0], p[1])
@@ -230,7 +238,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     params: [12, 26, 9],
     pane: 'separate',
     figures: [
-      { key: 'dif', title: 'DIF', type: 'line' }, { key: 'dea', title: 'DEA', type: 'line' }, { key: 'hist', title: 'MACD', type: 'bar' }
+      { key: 'dif', title: 'DIF', type: 'line' }, { key: 'dea', title: 'DEA', type: 'line' }, { key: 'hist', title: 'MACD', type: 'bar', momentum: true }
     ],
     levels: [0],
     calculate: (bars, p) => {
@@ -325,16 +333,23 @@ export class EngineIndicators {
     if (this.definitions.has(definition.name)) throw new Error(`Indicator already registered: ${definition.name}`)
     if (definition.pane !== 'price' && definition.pane !== 'separate' && definition.pane !== 'overlay') throw new TypeError('Invalid indicator pane')
     if (typeof definition.calculate !== 'function' || definition.figures.length === 0) throw new TypeError('Indicator needs figures and a calculation')
-    const keys = new Set<string>()
+    const seen = new Set<string>()
     const figures = definition.figures.map(figure => {
-      if (typeof figure.key !== 'string' || figure.key === '' || keys.has(figure.key) || !['line', 'bar', 'circle'].includes(figure.type)) {
+      if (typeof figure.key !== 'string' || figure.key === '' || seen.has(figure.key) || !['line', 'bar', 'circle'].includes(figure.type)) {
         throw new TypeError('Indicator figure keys must be unique and types must be line, bar or circle')
       }
       if (figure.lineWidth !== undefined && (!Number.isFinite(figure.lineWidth) || figure.lineWidth <= 0 || figure.lineWidth > 32)) throw new RangeError('Figure width must be greater than zero and at most 32')
       if (figure.base !== undefined && !Number.isFinite(figure.base)) throw new RangeError('Figure base must be finite')
       if (figure.dash !== undefined && (!Array.isArray(figure.dash) || figure.dash.length > 16 || figure.dash.some(value => !Number.isFinite(value) || value < 0))) throw new RangeError('Invalid figure dash pattern')
-      keys.add(figure.key)
-      return Object.freeze({ ...figure, ...(figure.dash === undefined ? {} : { dash: Object.freeze([...figure.dash]) }) })
+      if (figure.momentum !== undefined && (typeof figure.momentum !== 'boolean' || (figure.momentum && figure.type !== 'bar'))) throw new TypeError('Only a bar figure can be coloured by momentum')
+      if (figure.byChange !== undefined && (typeof figure.byChange !== 'boolean' || (figure.byChange && (figure.type !== 'bar' || figure.momentum === true)))) throw new TypeError('Only a bar figure can be coloured by change, and not together with momentum')
+      if (figure.fillTo !== undefined) {
+        const partner = definition.figures.find(other => other.key === figure.fillTo)
+        if (figure.type !== 'line' || figure.fillTo === figure.key || partner === undefined || partner.type !== 'line') throw new TypeError('A figure can only be shaded to another line figure of the same indicator')
+      }
+      if (figure.fillColors !== undefined && (figure.fillTo === undefined || !Array.isArray(figure.fillColors) || figure.fillColors.length !== 2 || figure.fillColors.some(color => typeof color !== 'string' || color === ''))) throw new TypeError('fillColors needs fillTo and two colours')
+      seen.add(figure.key)
+      return Object.freeze({ ...figure, ...(figure.fillColors === undefined ? {} : { fillColors: Object.freeze([...figure.fillColors]) as unknown as readonly [string, string] }), ...(figure.dash === undefined ? {} : { dash: Object.freeze([...figure.dash]) }) })
     })
     if (definition.levels !== undefined && (!Array.isArray(definition.levels) || definition.levels.length > 8 || definition.levels.some(value => typeof value !== 'number' || !Number.isFinite(value)))) throw new RangeError('Indicator levels must be at most eight finite numbers')
     this.definitions.set(definition.name, Object.freeze({

@@ -82,6 +82,63 @@ function ready (m: FinancialChartModel): boolean {
     Number.isFinite(g.left) && Number.isFinite(g.top) && Number.isFinite(g.plotWidth) && Number.isFinite(g.plotHeight) &&
     g.plotWidth > 0 && g.plotHeight > 0
 }
+/**
+ * Shades the area between a line figure and the figure it is `fillTo` (Bollinger, Keltner, Donchian bands, the Ichimoku
+ * cloud). Only the stretches where both lines have a value are filled, so a gap in either line is a gap in the shading.
+ * With `fillColors` the shade changes colour where the two lines cross, at the crossing and not a bar later.
+ */
+function paintBandFills (ctx: CanvasRenderingContext2D, frame: EngineRenderFrame, list: ReadonlyArray<FinancialChartModel['plottedSeries'][number]>, swatches: ReadonlyMap<string, string>): void {
+  interface Pair { x: number, top: number, bottom: number, above: boolean, value: number }
+  for (const series of list) {
+    const style = frame.figureStyles?.get(series.source.id)
+    const target = style?.fillTo
+    if (target === undefined || series.source.type !== 'line') continue
+    let owner: unknown
+    try { owner = (JSON.parse(series.source.id) as unknown[])[0] } catch { continue }
+    const partner = list.find(other => other.source.id === JSON.stringify([owner, target]))
+    const single = swatches.get(series.source.id)
+    const colors = style?.fillColors ?? (single === undefined ? undefined : [single, single] as const)
+    if (partner === undefined || colors === undefined) continue
+    const partnerAt = new Map(partner.points.map(point => [point.index, point]))
+    const paths: [Path2D, Path2D] = [new Path2D(), new Path2D()]
+    let run: Pair[] = []
+    let side = 0
+    const flush = (): void => {
+      if (run.length > 1) {
+        const path = paths[side]
+        path.moveTo(run[0].x, run[0].top)
+        for (const pair of run) path.lineTo(pair.x, pair.top)
+        for (let i = run.length - 1; i >= 0; i--) path.lineTo(run[i].x, run[i].bottom)
+        path.closePath()
+      }
+      run = []
+    }
+    let previous: { index: number, pair: Pair } | null = null
+    for (const point of series.points) {
+      const other = partnerAt.get(point.index)
+      if (other === undefined) { flush(); previous = null; continue }
+      const pair: Pair = { x: point.x, top: point.y, bottom: other.y, above: point.value >= other.value, value: point.value - other.value }
+      if (previous === null || previous.index !== point.index - 1) { flush(); side = pair.above ? 0 : 1; run.push(pair) } else {
+        if (previous.pair.above !== pair.above && previous.pair.value !== 0 && pair.value !== 0) {
+          // The lines cross between the two bars: close this colour at the crossing and open the other from it.
+          const t = previous.pair.value / (previous.pair.value - pair.value)
+          const x = previous.pair.x + (pair.x - previous.pair.x) * t, y = previous.pair.top + (pair.top - previous.pair.top) * t
+          run.push({ x, top: y, bottom: y, above: previous.pair.above, value: 0 })
+          flush(); side = pair.above ? 0 : 1; run.push({ x, top: y, bottom: y, above: pair.above, value: 0 })
+        }
+        run.push(pair)
+      }
+      previous = { index: point.index, pair }
+    }
+    flush()
+    ctx.save()
+    try {
+      ctx.globalAlpha = 0.08; ctx.setLineDash([])
+      for (const [index, path] of paths.entries()) { ctx.fillStyle = colors[index]; ctx.fill(path) }
+    } finally { ctx.restore() }
+  }
+}
+
 function clipPlot (ctx: CanvasRenderingContext2D, m: FinancialChartModel): void {
   const g = m.geometry
   ctx.beginPath(); ctx.rect(g.left, g.top, g.plotWidth, g.plotHeight); ctx.clip()
@@ -398,7 +455,7 @@ export function paintEngineFrame (
       const half = (type !== 'line' && type !== 'area') || m.plottedSeries.some(series => series.source.type === 'bar') ? halfBarWidth(m, frame.snapshot.dataStart !== undefined && span > 0 ? g.plotWidth / span : undefined) : 0
       const colorMemo = new Map<string, string>()
       seriesColors.set(m, colorMemo)
-      const paintSeries = (list: readonly FinancialChartModel['plottedSeries'][number][]): void => {
+      const paintSeries = (list: ReadonlyArray<FinancialChartModel['plottedSeries'][number]>): void => {
         // Lines without their own colour take the pane's slots in order; a fourth
         // and later line is ink-muted and dashed. Bars follow the candle (volume)
         // or their sign around the base (histograms).
@@ -412,15 +469,37 @@ export function paintEngineFrame (
             const zero = series.zeroY !== undefined ? series.zeroY : Math.max(g.top, Math.min(g.bottom, m.y(base)))
             const signed = series.points.some(point => point.value < base), barSpacing = meanSpacing(series.points.map(point => point.x))
             if (own === undefined && !signed && directions === null) directions = new Map(bars.map(bar => [bar.timestamp, direction(bar.open, bar.close)]))
-            for (const rising of [true, false]) {
-              ctx.fillStyle = own ?? (rising ? p.upBar : p.downBar)
-              const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
+            // `momentum`: each sign has a strong shade (the bar moved away from the base) and a dim one (it moved back).
+            const momentum = style?.momentum === true && own === undefined
+            const rose = new Map<number, boolean>()
+            if (style?.byChange === true && own === undefined) {
+              let before: { index: number, value: number } | null = null
               for (const point of series.points) {
-                const up = own !== undefined || (signed ? point.value >= base : directions?.get(point.key) !== -1)
-                if (up !== rising) continue
-                bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
+                rose.set(point.index, before === null || before.index !== point.index - 1 || point.value >= before.value)
+                before = point
               }
-              bars.end()
+            }
+            const strong = new Map<number, boolean>()
+            if (momentum) {
+              let before: { index: number, value: number } | null = null
+              for (const point of series.points) {
+                strong.set(point.index, before === null || before.index !== point.index - 1 || (point.value >= base ? point.value >= before.value : point.value <= before.value))
+                before = point
+              }
+            }
+            for (const rising of [true, false]) {
+              for (const bold of momentum ? [true, false] : [true]) {
+                ctx.fillStyle = own ?? (rising ? p.upBar : p.downBar)
+                ctx.globalAlpha = bold ? 1 : 0.45
+                const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
+                for (const point of series.points) {
+                  const up = own !== undefined || (rose.size > 0 ? rose.get(point.index) === true : signed ? point.value >= base : directions?.get(point.key) !== -1)
+                  if (up !== rising || (momentum && strong.get(point.index) !== bold)) continue
+                  bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
+                }
+                bars.end()
+                ctx.globalAlpha = 1
+              }
               if (own !== undefined) break
             }
             continue
@@ -451,6 +530,7 @@ export function paintEngineFrame (
           }
           ctx.stroke()
         }
+        paintBandFills(ctx, frame, list, colorMemo)
       }
       // Overlay bands (volume) sit behind the price series, on a scale of their own.
       paintSeries(m.plottedSeries.filter(series => series.zeroY !== undefined))
