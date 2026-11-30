@@ -115,9 +115,9 @@ export function indicatorLabel (name: string): string { return indicatorInfo(nam
 /**
  * The registered names that match `query`, best first: an exact name or label, then names or labels that start with it, then
  * names, labels and keywords that contain every word. An empty query returns every name that is not a duplicate of another,
- * in family order.
+ * in family order. `alsoNamed` gives a second name to match, for a picker that shows the indicator in another language.
  */
-export function searchIndicators (names: readonly string[], query: string): string[] {
+export function searchIndicators (names: readonly string[], query: string, alsoNamed?: (name: string) => string | undefined): string[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const order = new Map(names.map((name, index) => [name, index]))
   const shown = names.filter(name => { const twin = INDICATOR_INFO[name]?.duplicateOf; return twin === undefined || !names.includes(twin) })
@@ -126,10 +126,10 @@ export function searchIndicators (names: readonly string[], query: string): stri
   }
   const scored: Array<{ name: string, score: number }> = []
   for (const name of shown) {
-    const i = indicatorInfo(name), id = name.toLowerCase().replace(/^sc_/, ''), label = i.label.toLowerCase(), haystack = `${id} ${label} ${i.keywords.toLowerCase()} ${i.group}`
+    const i = indicatorInfo(name), id = name.toLowerCase().replace(/^sc_/, ''), label = i.label.toLowerCase(), local = alsoNamed?.(name)?.toLowerCase() ?? '', haystack = `${id} ${label} ${local} ${i.keywords.toLowerCase()} ${i.group}`
     if (!words.every(word => haystack.includes(word))) continue
     const joined = words.join(' ')
-    const score = id === joined || label === joined ? 0 : id.startsWith(joined) || label.startsWith(joined) ? 1 : label.split(/[\s/]+/).some(part => part.startsWith(words[0])) ? 2 : 3
+    const score = id === joined || label === joined || local === joined ? 0 : id.startsWith(joined) || label.startsWith(joined) || (local !== '' && local.startsWith(joined)) ? 1 : label.split(/[\s/]+/).some(part => part.startsWith(words[0])) ? 2 : 3
     scored.push({ name, score })
   }
   return scored.sort((a, b) => a.score - b.score || (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0)).map(item => item.name)

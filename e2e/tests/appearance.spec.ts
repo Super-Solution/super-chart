@@ -1,4 +1,4 @@
-import { test, expect, openHarness } from './fixtures'
+import { test, expect, openHarness, pageErrors } from './fixtures'
 
 // The viewer's appearance choices (last price, candle colours) and the data export. They read options and files, not pixels.
 
@@ -226,4 +226,62 @@ test('an indicator editor row is labelled with the legend name, not the registry
   expect(labels.length).toBeGreaterThanOrEqual(4)
   expect(labels.some(label => label.includes('SC_'))).toBe(false)
   expect(labels).toContain('KST parameters')
+})
+
+test('in Traditional Chinese the Indicators search finds an indicator by the Chinese name shown for it', async ({ page }) => {
+  await mount(page)
+  const found = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+    const menu = [...document.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent?.includes('Indicators'))!
+    menu.open = true
+    pro.setLocale('zh-TW')
+    await sleep(80)
+    const input = document.querySelector('.sc-indicator-search') as HTMLInputElement
+    const search = async (text: string): Promise<string[]> => {
+      input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); await sleep(80)
+      return [...document.querySelectorAll('.sc-indicator-result')].map(node => (node as HTMLElement).dataset.name ?? '')
+    }
+    return { hull: await search('赫爾'), kaufman: await search('考夫曼') }
+  })
+  expect(found.hull).toEqual(['SC_HMA'])
+  expect(found.kaufman).toEqual(['SC_KAMA'])
+})
+
+test('a technical-pack indicator with a bad setting is refused when added or changed, and the chart keeps drawing', async ({ page }) => {
+  await mount(page)
+  const state = await page.evaluate(async () => {
+    const chart = (window as any).pro.chart
+    const message = (run: () => void): string => { try { run(); return 'accepted' } catch (error) { return String(error) } }
+    const refusedAdd = message(() => chart.addIndicator({ name: 'SC_KST', params: [0] }))
+    chart.addIndicator({ name: 'SC_KST' })
+    const id = chart.listIndicators().find((item: any) => item.name === 'SC_KST').id
+    const refusedUpdate = message(() => chart.updateIndicator(id, { params: [-1] }))
+    await new Promise(resolve => setTimeout(resolve, 200))
+    return { refusedAdd, refusedUpdate, kst: chart.listIndicators().filter((item: any) => item.name === 'SC_KST').map((item: any) => item.params.join(',')) }
+  })
+  expect(state.refusedAdd).toContain('positive safe integers')
+  expect(state.refusedUpdate).toContain('positive safe integers')
+  expect(state.kst).toEqual(['10,15,20,30,10,10,10,15,9'])
+  expect(await pageErrors(page)).toEqual([])
+})
+
+test('render options that name a choice, a colour or a precision are checked when set, so a typo is not silently ignored', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const chart = (window as any).pro.chart
+    const refused = (options: object): string => { try { chart.setRenderOptions(options); return 'accepted' } catch (error) { return String(error) } }
+    const out = {
+      grid: refused({ gridLines: 'diagonal' }), last: refused({ lastPrice: 5 }), flag: refused({ highLowLines: 'yes' }),
+      colour: refused({ up: 'notacolor' }), precision: refused({ pricePrecision: -1 }), fraction: refused({ pricePrecision: 2.5 }), locale: refused({ locale: '' }),
+      good: refused({ gridLines: 'both', lastPrice: 'label', up: 'rgb(10, 20, 30)', down: '#f7a600', pricePrecision: 3, locale: 'zh-TW' })
+    }
+    await new Promise(resolve => setTimeout(resolve, 150))
+    return { out, kept: chart.getRenderOptions().gridLines }
+  })
+  for (const key of ['grid', 'last', 'flag', 'colour', 'precision', 'fraction', 'locale'] as const) expect(result.out[key], key).not.toBe('accepted')
+  expect(result.out.colour).toContain('CSS colour')
+  expect(result.out.good).toBe('accepted')
+  expect(result.kept).toBe('both')
+  expect(await pageErrors(page)).toEqual([])
 })

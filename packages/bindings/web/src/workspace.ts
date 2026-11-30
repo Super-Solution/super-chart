@@ -625,7 +625,7 @@ export class ChartWorkspace {
     const addIndicator = (name: string): void => { this.addIndicatorOnce(name) }
     const fillResults = (): void => {
       const query = this.indicatorSearch.value.trim()
-      const names = searchIndicators(this.chart.getRegisteredIndicatorNames(), query)
+      const names = searchIndicators(this.chart.getRegisteredIndicatorNames(), query, name => this.indicatorName(name))
       const nodes: HTMLElement[] = []
       let group = ''
       // The list is built again after every add or remove: keep the reader's place in it, and the focused row.
@@ -2619,7 +2619,7 @@ export class ChartWorkspace {
     add('draw.undo', t('draw.undo'), 'palette.group.draw', () => { this.chart.drawings.undo() }, { shortcut: 'Ctrl+Z', when: () => this.chart.drawings.getSnapshot().canUndo })
     add('draw.redo', t('draw.redo'), 'palette.group.draw', () => { this.chart.drawings.redo() }, { shortcut: 'Ctrl+Shift+Z', when: () => this.chart.drawings.getSnapshot().canRedo })
     add('draw.clear', t('palette.clearDrawings'), 'palette.group.draw', () => { this.chart.drawings.clear() }, { when: () => this.chart.drawings.getSnapshot().drawings.length > 0 })
-    for (const name of searchIndicators(this.chart.getRegisteredIndicatorNames(), '')) add(`indicator.add.${name}`, t('palette.indicator.add', { name: this.indicatorName(name) }), 'palette.group.indicators', () => { this.addIndicatorOnce(name) }, { keywords: ['indicator', name, name.replace(/^SC_/, ''), ...indicatorInfo(name).keywords.split(' ')] })
+    for (const name of searchIndicators(this.chart.getRegisteredIndicatorNames(), '')) add(`indicator.add.${name}`, t('palette.indicator.add', { name: this.indicatorName(name) }), 'palette.group.indicators', () => { this.addIndicatorOnce(name) }, { keywords: ['indicator', name, name.replace(/^SC_/, ''), this.indicatorName(name), ...indicatorInfo(name).keywords.split(' ')] })
     for (const indicator of this.chart.listIndicators()) add(`indicator.remove.${indicator.id}`, t('palette.indicator.remove', { name: `${this.indicatorName(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}` }), 'palette.group.indicators', () => { this.chart.removeIndicator(indicator.id) })
     const replaying = this.loader.replayInfo !== null
     add('replay.start', t('replay.start'), 'palette.group.replay', () => { if (!this.startReplay()) throw new Error(t('replay.needBars')) }, { when: () => !replaying && this.getStatus().state === 'ready' })

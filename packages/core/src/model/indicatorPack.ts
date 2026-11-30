@@ -117,6 +117,8 @@ function define (
     params: Object.freeze([...defaults]),
     pane,
     figures,
+    // Refuse a bad setting when it is added or changed, not on every later calculation.
+    validateParams: (supplied: readonly number[]) => { normalized(supplied) },
     calculate: compute
   })
 }

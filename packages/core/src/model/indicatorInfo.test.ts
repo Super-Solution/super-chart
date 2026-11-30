@@ -19,6 +19,13 @@ describe('indicator info', () => {
     expect(searchIndicators(all, 'no such thing')).toEqual([])
   })
 
+  it('also matches a second name from the caller, and ranks an exact one first', () => {
+    const named = (name: string): string | undefined => name === 'SC_HMA' ? 'zorblax moving' : name === 'MA' ? 'zorblax' : undefined
+    expect(searchIndicators(all, 'zorblax')).toEqual([])
+    expect(searchIndicators(all, 'zorblax', named)).toEqual(['MA', 'SC_HMA'])
+    expect(searchIndicators(all, 'zorblax mov', named)).toEqual(['SC_HMA', 'MA'])
+  })
+
   it('leaves out an indicator that only repeats a registered one, and lists the rest by family', () => {
     const listed = searchIndicators(all, '')
     expect(listed).not.toContain('SC_RSI')

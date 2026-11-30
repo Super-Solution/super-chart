@@ -85,3 +85,16 @@ describe('odd bars', () => {
     })
   }
 })
+
+describe('settings are checked when they are given', () => {
+  it('every definition accepts its own defaults and refuses a zero period or extra values up front', () => {
+    for (const item of TECHNICAL_INDICATOR_DEFINITIONS) {
+      expect(item.validateParams, item.name).toBeTypeOf('function')
+      expect(() => item.validateParams?.([...(item.params ?? [])]), item.name).not.toThrow()
+      expect(() => item.validateParams?.([...(item.params ?? []), 5]), item.name).toThrow(RangeError)
+    }
+    expect(() => definition('SC_KST').validateParams?.([0])).toThrow(/positive safe integers/)
+    expect(() => definition('SC_CHOP').validateParams?.([-3])).toThrow(RangeError)
+    expect(() => definition('SC_KST').validateParams?.([5])).not.toThrow()
+  })
+})
