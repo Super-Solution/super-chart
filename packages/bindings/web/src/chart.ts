@@ -979,7 +979,7 @@ export class EngineChart {
       if (options[key] !== undefined && typeof options[key] !== 'boolean') throw new TypeError(`${key} must be true or false`)
     }
     if (options.pricePrecision !== undefined && !(Number.isInteger(options.pricePrecision) && options.pricePrecision >= 0 && options.pricePrecision <= 20)) throw new RangeError('pricePrecision must be a whole number from 0 to 20')
-    if (options.locale !== undefined) new Intl.NumberFormat(options.locale) // throws a RangeError for a tag that is not BCP 47
+    if (options.locale !== undefined && new Intl.NumberFormat(options.locale).resolvedOptions().locale.length === 0) throw new RangeError('locale must be a BCP 47 tag') // the constructor itself throws for a malformed tag
     const css = (this.win as Window & { CSS?: { supports?: (property: string, value: string) => boolean } }).CSS
     if (css?.supports !== undefined) {
       for (const key of ['background', 'grid', 'text', 'up', 'down', 'line'] as const) {
