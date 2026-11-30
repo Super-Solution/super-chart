@@ -3,7 +3,7 @@ import { EngineChart, type EngineChartOptions, type EngineConfiguration } from '
 import { formatDateQuery, parseDateQuery } from './goToDate'
 import { barsToCsv } from './csv'
 import { CompareOverlays, type CompareInfo } from './compareOverlay'
-import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
+import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, indicatorShortName, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
 import { EngineAnnotations, attachAnnotationIntents, type AnnotationIntentEvent, type EngineAnnotationTheme } from './annotations'
 import { themeName, colors as themeColors } from './tokens'
@@ -1960,7 +1960,8 @@ export class ChartWorkspace {
 
   /**
    * Save the loaded bars (open, high, low, close, volume; oldest first, time in UTC) as a CSV file. Only what is loaded is
-   * saved, so scroll back or use the range buttons first for more history; indicator values are not included.
+   * saved, so scroll back or use the range buttons first for more history. Visible indicators add a column per figure,
+   * named like the legend (a registry prefix such as `SC_` is dropped).
    */
   exportCsv (): void {
     this.assertLive()
@@ -1971,7 +1972,8 @@ export class ChartWorkspace {
       const instances = new Map(this.chart.listIndicators().map(instance => [instance.id, instance]))
       const columns = this.chart.getIndicatorResults().filter(result => result.name !== 'VOL').flatMap(result => {
         const instance = instances.get(result.id)
-        const label = instance === undefined || instance.params.length === 0 ? result.name : `${result.name} ${instance.params.join(' ')}`
+        const name = indicatorShortName(result.name)
+        const label = instance === undefined || instance.params.length === 0 ? name : `${name} ${instance.params.join(' ')}`
         return result.figures.map(figure => ({ header: result.figures.length === 1 ? label : `${label} ${figure.title}`, rows: result.rows, key: figure.key }))
       })
       const filename = `${this.symbol.ticker.replace(/[^a-z0-9._-]/gi, '_')}-${this.period.text.replace(/[^a-z0-9._-]/gi, '_')}.csv`

@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.11 (unreleased)
+
+- **CSV export column names match the legend.** A technical-pack indicator's column was headed with its registry name (`SC_CHOP 14`) while the legend says `CHOP 14`; the prefix is dropped (and an underscore becomes a space), so the file reads like the chart. Classic and built-in indicators are unchanged.
+
 ## 0.15.10
 
 - **Six more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing), `SC_ULCER` (ulcer index), `SC_RVI` (relative vigor index), `SC_CRSI` (Connors RSI) and `SC_SQUEEZE` (squeeze momentum: momentum bars with dots on the zero line while the Bollinger bands are inside the Keltner channel), each in its own pane, searchable in the indicator list.

@@ -154,6 +154,18 @@ test('lock price to bar ratio: a resize keeps the candle width and so leaves the
   expect(await range()).toBeCloseTo(before, 1)
 })
 
+test('exportCsv names a technical-pack indicator column like its legend row, without the SC_ prefix', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'SC_CHOP' }); (window as any).pro.chart.addIndicator({ name: 'SC_PVO' }) })
+  await page.waitForTimeout(200)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => { (window as any).pro.exportCsv() })])
+  const stream = await download.createReadStream()
+  let text = ''
+  for await (const chunk of stream) text += chunk
+  const header = text.split('\n')[0]
+  expect(header).toBe('time,timestamp,open,high,low,close,volume,CHOP 14,PVO 12 26 9 Histogram,PVO 12 26 9 PVO,PVO 12 26 9 Signal')
+})
+
 test('exportCsv adds a column per indicator figure, empty during its warm-up', async ({ page }) => {
   await mount(page)
   await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'MA', params: [5] }) })
