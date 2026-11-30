@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Further owned kernels for the technical pack: percentage price oscillator, Chaikin oscillator, detrended price oscillator,
 // linear regression channel, Fisher transform, choppiness index, Coppock curve, balance of power, mass index and Chande
-// momentum oscillator, volume oscillator, Elder ray and accelerator oscillator. Pure functions over `Series` (null where a value does not exist yet), built on
+// momentum oscillator, volume oscillator, Elder ray, accelerator oscillator, know sure thing, ulcer index, relative vigor index and Connors RSI. Pure functions over `Series` (null where a value does not exist yet), built on
 // the kernels in `ta.ts`; a bar with a missing input gives null, never a guess.
-import { adl, ema, highest, isLength, lowest, roc, sma, sum, trueRange, wma, type Series } from './ta'
+import { adl, ema, highest, isLength, lowest, roc, rsi, sma, stdev, sum, trueRange, wma, type Series } from './ta'
 
 const nulls = (n: number): Series => new Array<number | null>(n).fill(null)
 
@@ -153,4 +153,95 @@ export function accelerator (high: Series, low: Series, fast: number, slow: numb
   const awesome = median.map((_, i) => f[i] === null || s[i] === null ? null : (f[i] as number) - (s[i] as number))
   const base = sma(awesome, signal)
   return awesome.map((v, i) => v === null || base[i] === null ? null : v - (base[i] as number))
+}
+
+/** Know sure thing: four smoothed rates of change (percent) weighted 1 to 4, and a simple-average signal line. */
+export function knowSureThing (src: Series, rocs: readonly [number, number, number, number], smooths: readonly [number, number, number, number], signal: number): { kst: Series, signal: Series } {
+  const parts = rocs.map((length, k) => sma(roc(src, length), smooths[k]))
+  const kst = src.map((_, i) => {
+    let total = 0
+    for (let k = 0; k < 4; k++) { const v = parts[k][i]; if (v === null) return null; total += (k + 1) * v }
+    return total
+  })
+  return { kst, signal: sma(kst, signal) }
+}
+
+/** Ulcer index: the root mean square, over `len` bars, of how far the close sits below its highest close of the same window (percent); it measures the depth and length of drawdowns, not the swings up. */
+export function ulcerIndex (src: Series, len: number): Series {
+  const out = nulls(src.length)
+  if (!isLength(len)) return out
+  const top = highest(src, len)
+  const drawdown = src.map((v, i) => {
+    const h = top[i]
+    return v === null || h === null || h === 0 ? null : 100 * (v - h) / h
+  })
+  // the drawdown of each bar is measured against the peak of the window ending at that bar, as TradingView's version does
+  const squares = drawdown.map(v => v === null ? null : v * v)
+  const mean = sma(squares, len)
+  return mean.map(v => v === null ? null : Math.sqrt(v))
+}
+
+/** Relative vigor index: closes tend to end near their highs in an uptrend, so the smoothed (close - open) over the smoothed (high - low) leans positive; the signal is a 1-2-2-1 weighted average of it. */
+export function relativeVigor (open: Series, high: Series, low: Series, close: Series, len: number): { rvi: Series, signal: Series } {
+  const swma = (src: Series): Series => src.map((v, i) => {
+    const a = src[i - 3], b = src[i - 2], c = src[i - 1]
+    return v === null || a === undefined || b === undefined || c === undefined || a === null || b === null || c === null ? null : (a + 2 * b + 2 * c + v) / 6
+  })
+  const body = swma(close.map((c, i) => c === null || open[i] === null ? null : c - (open[i] as number)))
+  const range = swma(high.map((h, i) => h === null || low[i] === null ? null : h - (low[i] as number)))
+  const top = sma(body, len), bottom = sma(range, len)
+  const rvi = top.map((v, i) => v === null || bottom[i] === null || bottom[i] === 0 ? null : v / (bottom[i] as number))
+  return { rvi, signal: swma(rvi) }
+}
+
+/**
+ * Connors RSI: the average of three readings, each 0 to 100: a short RSI of the close, an RSI of the up/down streak (consecutive
+ * higher closes count +1, +2, ..., lower closes -1, -2, ..., an unchanged close resets to 0) and the percent rank of the latest
+ * one-bar rate of change among the `rankLen` before it.
+ */
+export function connorsRsi (src: Series, rsiLen: number, streakLen: number, rankLen: number): Series {
+  const n = src.length, out = nulls(n)
+  if (!isLength(rankLen)) return out
+  const streak = nulls(n)
+  let run = 0
+  for (let i = 1; i < n; i++) {
+    const v = src[i], p = src[i - 1]
+    if (v === null || p === null) { run = 0; continue }
+    run = v > p ? (run > 0 ? run + 1 : 1) : v < p ? (run < 0 ? run - 1 : -1) : 0
+    streak[i] = run
+  }
+  const price = rsi(src, rsiLen), streakRsi = rsi(streak, streakLen), change = roc(src, 1)
+  for (let i = rankLen; i < n; i++) {
+    const now = change[i], a = price[i], b = streakRsi[i]
+    if (now === null || a === null || b === null) continue
+    let below = 0, seen = 0
+    for (let k = i - rankLen; k < i; k++) { const before = change[k]; if (before === null) continue; seen++; if (before <= now) below++ }
+    if (seen === 0) continue
+    out[i] = (a + b + 100 * below / seen) / 3
+  }
+  return out
+}
+
+/**
+ * Squeeze momentum: `on` is 1 while the Bollinger bands sit inside the Keltner channel (volatility squeezed, a move is being
+ * stored up) and null otherwise; `momentum` is the regression line, read at each bar, of how far the close sits from the middle of
+ * the range between the `kcLen`-bar high/low midpoint and the close's simple average. The Keltner width is a simple average of the
+ * true range.
+ */
+export function squeezeMomentum (high: Series, low: Series, close: Series, bbLen: number, bbMult: number, kcLen: number, kcMult: number): { momentum: Series, on: Series } {
+  const n = close.length, on = nulls(n)
+  if (!isLength(bbLen) || !isLength(kcLen)) return { momentum: nulls(n), on }
+  const bbMid = sma(close, bbLen), bbDev = stdev(close, bbLen)
+  const kcMid = sma(close, kcLen), kcRange = sma(trueRange(high, low, close), kcLen)
+  for (let i = 0; i < n; i++) {
+    const m = bbMid[i], d = bbDev[i], k = kcMid[i], r = kcRange[i]
+    if (m === null || d === null || k === null || r === null) continue
+    if (m - bbMult * d > k - kcMult * r && m + bbMult * d < k + kcMult * r) on[i] = 1
+  }
+  const top = highest(high, kcLen), bottom = lowest(low, kcLen)
+  const offset = close.map((c, i) => {
+    const hi = top[i], lo = bottom[i], k = kcMid[i]
+    return c === null || hi === null || lo === null || k === null ? null : c - ((hi + lo) / 2 + k) / 2
+  })
+  return { momentum: linearRegression(offset, kcLen, 0).mid, on }
 }

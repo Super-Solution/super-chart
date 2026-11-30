@@ -92,6 +92,12 @@ export const INDICATOR_INFO: Readonly<Record<string, IndicatorInfo>> = Object.fr
   SC_VOLOSC: info('Volume Oscillator', 'volume', 'volosc volume oscillator 成交量震盪'),
   SC_ELDER: info('Elder Ray', 'momentum', 'elder ray bull bear power 艾達透視 多空力量'),
   SC_AC: info('Accelerator Oscillator', 'momentum', 'ac accelerator oscillator bill williams 加速震盪'),
+  SC_PVO: info('Percentage Volume Oscillator', 'volume', 'pvo percentage volume oscillator 成交量百分比震盪'),
+  SC_KST: info('Know Sure Thing', 'momentum', 'kst know sure thing pring 確然指標'),
+  SC_ULCER: info('Ulcer Index', 'volatility', 'ulcer index drawdown 潰瘍指數 回落'),
+  SC_RVI: info('Relative Vigor Index', 'momentum', 'rvi relative vigor index 相對活力指標'),
+  SC_CRSI: info('Connors RSI', 'momentum', 'crsi connors rsi 康納斯 相對強弱'),
+  SC_SQUEEZE: info('Squeeze Momentum', 'volatility', 'squeeze momentum bollinger keltner lazybear ttm 擠壓 動能 布林 肯特納'),
   SC_CHANDELIER: info('Chandelier Exit', 'volatility', 'chandelier exit 吊燈停損')
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
+import { squeezeMomentum, connorsRsi, relativeVigor, knowSureThing, ulcerIndex, accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
 import { ema, sma } from './ta'
 
 const ramp = Array.from({ length: 40 }, (_, i) => 100 + i)
@@ -170,5 +170,82 @@ describe('accelerator', () => {
   it('turns negative when the climb stalls and prices roll over', () => {
     const roll = Array.from({ length: 80 }, (_, i) => 100 + (i < 50 ? i : 100 - i))
     expect(accelerator(roll.map(v => v + 1), roll.map(v => v - 1), 5, 34, 5)[60] as number).toBeLessThan(0)
+  })
+})
+
+describe('knowSureThing', () => {
+  it('is the weighted sum of the four averaged rates of change, and null until all four exist', () => {
+    const climb = Array.from({ length: 80 }, (_, i) => 100 * 1.01 ** i)
+    const { kst, signal } = knowSureThing(climb, [10, 15, 20, 30], [10, 10, 10, 15], 9)
+    expect(kst[30]).toBeNull()
+    const roc = (n: number, i: number) => 100 * (climb[i] - climb[i - n]) / climb[i - n]
+    const avg = (n: number, m: number, i: number) => { let t = 0; for (let k = 0; k < m; k++) t += roc(n, i - k); return t / m }
+    const i = 79
+    expect(kst[i]).toBeCloseTo(avg(10, 10, i) + 2 * avg(15, 10, i) + 3 * avg(20, 10, i) + 4 * avg(30, 15, i), 8)
+    expect(signal[i]).not.toBeNull()
+  })
+})
+
+describe('ulcerIndex', () => {
+  it('is zero while price only rises, and grows with the depth of a drawdown', () => {
+    const up = Array.from({ length: 40 }, (_, i) => 100 + i)
+    expect(ulcerIndex(up, 14)[39]).toBe(0)
+    const dip = [...up.slice(0, 30), ...Array.from({ length: 10 }, (_, i) => 129 - i * 2)]
+    const shallow = [...up.slice(0, 30), ...Array.from({ length: 10 }, (_, i) => 129 - i)]
+    expect(ulcerIndex(dip, 14)[39] as number).toBeGreaterThan(ulcerIndex(shallow, 14)[39] as number)
+  })
+  it('is null before a full window exists', () => {
+    expect(ulcerIndex(ramp, 14)[5]).toBeNull()
+  })
+})
+
+describe('relativeVigor', () => {
+  it('is 1 when every bar closes on its high from its open at the low, and reads from the fourth bar on', () => {
+    const open = new Array(30).fill(10), low = new Array(30).fill(10), high = new Array(30).fill(12), close = new Array(30).fill(12)
+    const { rvi, signal } = relativeVigor(open, high, low, close, 10)
+    expect(rvi[11]).toBeNull()
+    expect(rvi[12]).toBeCloseTo(1, 10)
+    expect(signal[15]).toBeCloseTo(1, 10)
+  })
+  it('gives null where every bar has no range', () => {
+    const flat = new Array(30).fill(5)
+    expect(relativeVigor(flat, flat, flat, flat, 10).rvi.every(v => v === null)).toBe(true)
+  })
+})
+
+describe('connorsRsi', () => {
+  it('stays within 0 to 100 and is high after a long climb, low after a long fall', () => {
+    const up = Array.from({ length: 150 }, (_, i) => 100 + i * 0.5 + Math.sin(i) * 0.3)
+    const down = Array.from({ length: 150 }, (_, i) => 200 - i * 0.5 + Math.sin(i) * 0.3)
+    const hi = connorsRsi(up, 3, 2, 100)[149] as number, lo = connorsRsi(down, 3, 2, 100)[149] as number
+    expect(hi).toBeGreaterThan(50); expect(lo).toBeLessThan(50)
+    for (const v of connorsRsi(up, 3, 2, 100)) if (v !== null) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(100) }
+  })
+  it('is null until the rank window and the RSIs exist', () => {
+    expect(connorsRsi(ramp, 3, 2, 100).every(v => v === null)).toBe(true)
+    expect(connorsRsi(ramp, 3, 2, 20)[10]).toBeNull()
+  })
+})
+
+describe('squeezeMomentum', () => {
+  it('flags a squeeze when price goes quiet inside a wide Keltner channel, and not while it swings', () => {
+    // wide bars (true range 4) around a nearly flat close: bands are narrow, channel is wide
+    const n = 60
+    const calm = Array.from({ length: n }, (_, i) => 100 + (i % 2) * 0.1)
+    const quiet = squeezeMomentum(calm.map(v => v + 2), calm.map(v => v - 2), calm, 20, 2, 20, 1.5)
+    expect(quiet.on[59]).toBe(1)
+    // a steep ramp of narrow bars: the closes spread wide (stdev about 29) while each true range is only about 5
+    const wild = Array.from({ length: n }, (_, i) => 100 + i * 5)
+    const loud = squeezeMomentum(wild.map(v => v + 0.1), wild.map(v => v - 0.1), wild, 20, 2, 20, 1.5)
+    expect(loud.on[59]).toBeNull()
+    expect(quiet.on[10]).toBeNull()
+  })
+  it('has positive momentum on a steady climb that closes above the range middle, negative on a fall', () => {
+    const up = Array.from({ length: 80 }, (_, i) => 100 + i)
+    const rise = squeezeMomentum(up.map(v => v + 1), up.map(v => v - 1), up, 20, 2, 20, 1.5)
+    expect(rise.momentum[79] as number).toBeGreaterThan(0)
+    const down = [...up].reverse()
+    const fall = squeezeMomentum(down.map(v => v + 1), down.map(v => v - 1), down, 20, 2, 20, 1.5)
+    expect(fall.momentum[79] as number).toBeLessThan(0)
   })
 })

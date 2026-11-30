@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.10
+
+- **Six more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing), `SC_ULCER` (ulcer index), `SC_RVI` (relative vigor index), `SC_CRSI` (Connors RSI) and `SC_SQUEEZE` (squeeze momentum: momentum bars with dots on the zero line while the Bollinger bands are inside the Keltner channel), each in its own pane, searchable in the indicator list.
+- **Docs.** The migration guide counts the indicator catalogue as about 80 (was about 60); the engine doc lists every new indicator.
+- **Tests.** Every technical-pack indicator is run on six kinds of odd bars (none, one, a flat market, missing volume, NaN closes, huge and tiny prices) and must keep one row per bar with only null or finite numbers; the roughly 5-second hostile-input fuzz test of the derived price styles carries a 30 s limit, so a parallel full run no longer times out on it.
+
 ## 0.15.9
 
 - **Arrow marker drawing tool.** Two points: a shaded block arrow from the first to the second, shaft and head scaled to its length, tip on the second point. Under Annotations in the rail.
