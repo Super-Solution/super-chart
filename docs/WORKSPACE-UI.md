@@ -231,6 +231,10 @@ request at a time), so a pan rarely reaches the end of the data. Tune with
   applies parameter edits. Pane grouping is enabled only for separate panes.
   Editor expansion and focus survive apply/show/hide; removing an indicator
   returns focus to the Indicators control. No indicators has an explicit state.
+- A separate-pane oscillator draws its reference levels as dashed lines (RSI 30/70, Stochastic and MFI 20/80,
+  CCI ±100, CHOP 38.2/61.8, a zero line for MACD, PPO, ROC and the other momentum oscillators). They come from the
+  indicator definition's `levels` (at most eight finite numbers), are part of the pane's autoscale, and are not
+  editable per chart.
 - All drawing types remain available, grouped into lines, shapes, channels,
   Fibonacci/Gann, patterns, measurement/risk, annotations, studies and freehand.
   Lock state is exposed as a pressed button; a locked drawing cannot be deleted.

@@ -17,6 +17,8 @@ export interface FrameIndicator {
   /** The legend's name for it, such as "MA 20"; the indicator's name when unset. */
   label?: string
   figures: readonly IndicatorFigure[]
+  /** Reference values drawn as dashed lines across its pane (see `IndicatorDefinition.levels`). */
+  levels?: readonly number[]
   rows: ReadonlyArray<Readonly<Record<string, number | null>>>
 }
 export interface EngineLayout {
@@ -76,6 +78,8 @@ export interface EngineRenderFrame {
   indicatorPane?: boolean
   title?: string
   figureStyles?: ReadonlyMap<string, IndicatorFigure>
+  /** Indicator panes: the reference values of the indicators in it, drawn as dashed lines (and kept inside the scale). */
+  levels?: readonly number[]
   /** Price-pane indicators, for the legend: each one's label and the ids of the series it draws. */
   legend?: ReadonlyArray<{ readonly id: string, readonly label: string, readonly seriesIds: readonly string[], readonly overlay: boolean }>
   /** Derived once from this immutable snapshot, shared by panes and cursor paints. */
@@ -295,6 +299,9 @@ export function buildEngineFrame (
     }
     const values: number[] = []
     if (primary) for (const bar of snapshot.bars) values.push(bar.high, bar.low)
+    // An indicator pane keeps its reference lines inside the scale, as an RSI keeps 30 and 70 in view.
+    const levels = primary ? [] : [...new Set(indicators.filter(item => item.pane === id && item.overlay !== true).flatMap(item => item.levels ?? []).filter(Number.isFinite))]
+    for (const level of levels) values.push(level)
     const overlays = new Map<string, OverlayMap>()
     const overlayRatio = layout.overlayRatio ?? 0.2
     for (const item of series) {
@@ -324,6 +331,7 @@ export function buildEngineFrame (
         snapshot,
         model,
         figureStyles,
+        ...(levels.length > 0 ? { levels } : {}),
         ...(primary && legend.length > 0 ? { legend } : {}),
         pricePrecision,
         previousClose: primary ? previousClose : undefined,

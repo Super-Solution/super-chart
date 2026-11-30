@@ -87,6 +87,14 @@ function parameters (name: string, supplied: readonly number[], defaults: readon
   })
 }
 
+/** Reference lines an oscillator is read against (overbought and oversold, zero), drawn dashed in its pane. */
+const LEVELS: Partial<Record<TechnicalIndicatorName, readonly number[]>> = {
+  SC_RSI: [30, 70], SC_STOCH: [20, 80], SC_STOCHRSI: [20, 80], SC_MFI: [20, 80], SC_ULTIMATE: [30, 70], SC_CRSI: [30, 70],
+  SC_CHOP: [38.2, 61.8],
+  SC_MACD: [0], SC_PPO: [0], SC_PVO: [0], SC_TSI: [0], SC_CMO: [0], SC_AC: [0], SC_ELDER: [0], SC_COPPOCK: [0], SC_BOP: [0], SC_KST: [0],
+  SC_FORCE: [0], SC_DPO: [0], SC_CHAIKIN_OSC: [0], SC_CMF: [0], SC_VOLOSC: [0], SC_SQUEEZE: [0]
+}
+
 function define (
   name: TechnicalIndicatorName,
   defaults: readonly number[],
@@ -95,6 +103,7 @@ function define (
   figures: readonly IndicatorFigure[],
   calculate: IndicatorDefinition['calculate']
 ): IndicatorDefinition {
+  const levels = LEVELS[name]
   const normalized = (supplied: readonly number[]): readonly number[] => parameters(name, supplied, defaults, kinds)
   const compute = (bars: readonly MarketBar[], supplied: readonly number[]): readonly IndicatorRow[] => calculate(bars, normalized(supplied))
   if (name === 'SC_SMA' || name === 'SC_RSI' || name === 'SC_MACD') { ownedKernel(compute, {
@@ -117,6 +126,7 @@ function define (
     params: Object.freeze([...defaults]),
     pane,
     figures,
+    ...(levels === undefined ? {} : { levels: Object.freeze([...levels]) }),
     // Refuse a bad setting when it is added or changed, not on every later calculation.
     validateParams: (supplied: readonly number[]) => { normalized(supplied) },
     calculate: compute
@@ -173,8 +183,9 @@ const DAY_MS = 86400000
  * can differ in final floating-point bits. These optional names now share the
  * incremental MA/RSI/MACD kernels by calculation identity, with their original
  * defaults and row keys. History corrections/prepends still rebuild.
- * Oscillator reference levels and MACD's four-color histogram require renderer
- * metadata, and are not represented by these line/bar figures.
+ * Oscillator reference levels (RSI 30/70, a zero line, ...) are definition
+ * metadata (`levels`) the renderer draws dashed; MACD's four-color histogram
+ * still needs renderer metadata and is not represented by these line/bar figures.
  *
  * SC_PDHL retains the existing full-dataset, latest-loaded-period UTC lookup,
  * including the most recent available earlier day/week when history has gaps.
