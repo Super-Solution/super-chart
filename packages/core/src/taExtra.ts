@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Further owned kernels for the technical pack: percentage price oscillator, Chaikin oscillator, detrended price oscillator,
-// linear regression channel and Fisher transform. Pure functions over `Series` (null where a value does not exist yet), built on
+// linear regression channel, Fisher transform, choppiness index, Coppock curve, balance of power, mass index and Chande
+// momentum oscillator. Pure functions over `Series` (null where a value does not exist yet), built on
 // the kernels in `ta.ts`; a bar with a missing input gives null, never a guess.
-import { adl, ema, highest, isLength, lowest, sma, type Series } from './ta'
+import { adl, ema, highest, isLength, lowest, roc, sma, sum, trueRange, wma, type Series } from './ta'
 
 const nulls = (n: number): Series => new Array<number | null>(n).fill(null)
 
@@ -82,4 +83,50 @@ export function fisher (high: Series, low: Series, len: number): { fisher: Serie
     previous = next
   }
   return { fisher: out, trigger }
+}
+
+/** Choppiness index: 100 * log10(sum of true range over `len` / the range of the same bars) / log10(len); near 100 is sideways, near 0 a clean trend. */
+export function choppiness (high: Series, low: Series, close: Series, len: number): Series {
+  const out = nulls(high.length)
+  if (!isLength(len) || len < 2) return out
+  const travelled = sum(trueRange(high, low, close), len), top = highest(high, len), bottom = lowest(low, len)
+  for (let i = 0; i < out.length; i++) {
+    const total = travelled[i], hi = top[i], lo = bottom[i]
+    if (total === null || hi === null || lo === null || hi <= lo || total <= 0) continue
+    out[i] = 100 * Math.log10(total / (hi - lo)) / Math.log10(len)
+  }
+  return out
+}
+
+/** Coppock curve: a weighted moving average of the sum of a long and a short rate of change (percent). */
+export function coppock (src: Series, longRoc: number, shortRoc: number, smooth: number): Series {
+  const a = roc(src, longRoc), b = roc(src, shortRoc)
+  return wma(a.map((v, i) => v === null || b[i] === null ? null : v + (b[i] as number)), smooth)
+}
+
+/** Balance of power: where the close sits against the open as a share of the bar's range, -1 to 1, smoothed by a simple average of `len` bars. A bar with no range has no reading. */
+export function balanceOfPower (open: Series, high: Series, low: Series, close: Series, len: number): Series {
+  const raw = open.map((o, i) => {
+    const h = high[i], l = low[i], c = close[i]
+    return o === null || h === null || l === null || c === null || h === l ? null : (c - o) / (h - l)
+  })
+  return len <= 1 ? raw : sma(raw, len)
+}
+
+/** Mass index: the sum over `sumLen` bars of the EMA of the high-low range divided by the EMA of that EMA; a reading above 27 then back under 26.5 is the classic reversal bulge. */
+export function massIndex (high: Series, low: Series, emaLen: number, sumLen: number): Series {
+  const range = high.map((h, i) => h === null || low[i] === null ? null : h - (low[i] as number))
+  const single = ema(range, emaLen), double = ema(single, emaLen)
+  return sum(single.map((v, i) => v === null || double[i] === null || double[i] === 0 ? null : v / (double[i] as number)), sumLen)
+}
+
+/** Chande momentum oscillator: 100 * (sum of gains - sum of losses) / (sum of both) over `len` bars, -100 to 100. */
+export function chandeMomentum (src: Series, len: number): Series {
+  const up = src.map((v, i) => { const p = i > 0 ? src[i - 1] : null; return v === null || p === null ? null : Math.max(v - p, 0) })
+  const down = src.map((v, i) => { const p = i > 0 ? src[i - 1] : null; return v === null || p === null ? null : Math.max(p - v, 0) })
+  const gains = sum(up, len), losses = sum(down, len)
+  return gains.map((g, i) => {
+    const l = losses[i]
+    return g === null || l === null || g + l === 0 ? null : 100 * (g - l) / (g + l)
+  })
 }

@@ -84,6 +84,11 @@ export const INDICATOR_INFO: Readonly<Record<string, IndicatorInfo>> = Object.fr
   SC_LINREG: info('Linear Regression Channel', 'trend', 'linreg linear regression channel 線性回歸通道'),
   SC_FISHER: info('Fisher Transform', 'momentum', 'fisher transform 費雪轉換'),
   SC_STDEV: info('Standard Deviation', 'volatility', 'stdev standard deviation 標準差'),
+  SC_CHOP: info('Choppiness Index', 'volatility', 'chop choppiness sideways trend 波動 盤整 震盪指數'),
+  SC_COPPOCK: info('Coppock Curve', 'momentum', 'coppock curve 科波克曲線'),
+  SC_BOP: info('Balance of Power', 'momentum', 'bop balance of power 力量平衡'),
+  SC_MASS: info('Mass Index', 'volatility', 'mass index reversal bulge 質量指標'),
+  SC_CMO: info('Chande Momentum Oscillator', 'momentum', 'cmo chande momentum 錢德動量'),
   SC_CHANDELIER: info('Chandelier Exit', 'volatility', 'chandelier exit 吊燈停損')
 })
 
