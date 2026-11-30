@@ -200,11 +200,11 @@ function validParts (parts: Readonly<Partial<Record<WorkspacePart, boolean>>> | 
   return result
 }
 function toolCategory (type: DrawingType): string {
-  return /fibonacci|gann/.test(type) ? 'group.fibonacci' : /waves|abcd|head-and-shoulders|cypher|drives/.test(type) ? 'group.patterns'
+  return /fibonacci|gann/.test(type) ? 'group.fibonacci' : /waves|abcd|head-and-shoulders|cypher|drives|triangle-pattern|elliott/.test(type) ? 'group.patterns'
     : /vwap|volume-profile/.test(type) ? 'group.studies' : /brush|highlighter/.test(type) ? 'group.freehand'
       : /channel|pitchfork|regression/.test(type) ? 'group.channels' : /position|range|forecast/.test(type) ? 'group.measurement'
         : /text|note|callout|signpost|pin|image|label|flag|arrow/.test(type) ? 'group.annotations'
-          : /horizontal|vertical|cross-line|segment|ray|trend-line|info-line|trend-angle|cyclic-lines|sine-line|price-line/.test(type) ? 'group.lines' : 'group.shapes'
+          : /horizontal|vertical|cross-line|segment|ray|trend-line|polyline|info-line|trend-angle|cyclic-lines|sine-line|price-line/.test(type) ? 'group.lines' : 'group.shapes'
 }
 
 /** DOM controls for the owned engine. This is not the legacy Pro API compatibility surface. */

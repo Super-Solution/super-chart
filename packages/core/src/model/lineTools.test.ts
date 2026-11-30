@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectDrawing, drawingAnchorCount, DRAWING_TYPES, type Drawing } from './drawings'
+import { projectDrawing, drawingAnchorCount, isPathDrawing, DRAWING_TYPES, type Drawing } from './drawings'
 
 describe('cross line', () => {
   const drawing = { id: 'c', type: 'cross-line', anchors: [{ timestamp: 1000, price: 50 }] } as unknown as Drawing
@@ -117,5 +117,72 @@ describe('sine line', () => {
   it('draws nothing when the points are too close in time to make a wave', () => {
     const geometry = projectDrawing(drawing, timestamp => ({ x: 100 + timestamp * 2, y: 50 }), bounds)
     expect((geometry?.primitives ?? []).filter(item => item.kind === 'line')).toEqual([])
+  })
+})
+
+describe('polyline', () => {
+  const bounds = { left: 0, top: 0, right: 400, bottom: 200 }
+  const anchors = [10, 20, 30, 40].map((x, i) => ({ timestamp: x * 1000, price: 100 + (i % 2) * 10 }))
+  const drawing = { id: 'p', type: 'polyline', anchors } as unknown as Drawing
+  it('is a path tool of 2 to 256 points', () => {
+    expect(DRAWING_TYPES).toContain('polyline')
+    expect(isPathDrawing('polyline')).toBe(true)
+    expect(isPathDrawing('any-waves')).toBe(true)
+    expect(isPathDrawing('trend-line')).toBe(false)
+  })
+  it('draws one segment between each pair of neighbouring points and no labels', () => {
+    const geometry = projectDrawing(drawing, (timestamp, price) => ({ x: timestamp / 100, y: 200 - price }), bounds)
+    const primitives = geometry?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'line')).toHaveLength(3)
+    expect(primitives.filter(item => item.kind === 'text')).toHaveLength(0)
+  })
+})
+
+describe('triangle pattern', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 200 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 200 - price })
+  const build = (prices: number[]): Drawing => ({ id: 't', type: 'triangle-pattern', anchors: prices.map((price, i) => ({ timestamp: (i + 1) * 10000, price })) }) as unknown as Drawing
+  it('has four points', () => {
+    expect(DRAWING_TYPES).toContain('triangle-pattern')
+    expect(drawingAnchorCount('triangle-pattern')).toBe(4)
+  })
+  it('converging trend lines run on to their apex, which is shaded with the first two corners', () => {
+    // The line through A and C and the line through B and D meet at x = 625, y = 95.75 (screen pixels), ahead of D.
+    const primitives = projectDrawing(build([120, 100, 114, 102]), project, bounds)?.primitives ?? []
+    const lines = primitives.filter(item => item.kind === 'line')
+    expect(lines).toHaveLength(6)
+    const [side, fromB, toA] = lines.slice(3) as any[] // the polygon's boundary in vertex order A, B, apex
+    expect(side.from).toEqual({ x: 100, y: 80 }); expect(side.to).toEqual({ x: 200, y: 100 })
+    expect(fromB.from).toEqual({ x: 200, y: 100 }); expect(toA.to).toEqual({ x: 100, y: 80 })
+    expect(fromB.to.x).toBeCloseTo(625, 6); expect(fromB.to.y).toBeCloseTo(95.75, 6)
+    expect(toA.from.x).toBeCloseTo(625, 6); expect(toA.from.y).toBeCloseTo(95.75, 6)
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(1)
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(['(A)', '(B)', '(C)', '(D)'])
+  })
+  it('lines that do not converge ahead are drawn only between their own points and nothing is shaded', () => {
+    const primitives = projectDrawing(build([120, 100, 125, 95]), project, bounds)?.primitives ?? []
+    const lines = primitives.filter(item => item.kind === 'line')
+    expect(lines.slice(3)).toEqual([
+      { kind: 'line', from: { x: 100, y: 80 }, to: { x: 300, y: 75 } },
+      { kind: 'line', from: { x: 200, y: 100 }, to: { x: 400, y: 105 } }
+    ])
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(0)
+  })
+})
+
+describe('Elliott wave tools', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 200 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 200 - price })
+  const make = (type: string, count: number): Drawing => ({ id: 'e', type, anchors: Array.from({ length: count }, (_, i) => ({ timestamp: (i + 1) * 10000, price: 100 + (i % 2) * 10 + i })) }) as unknown as Drawing
+  it.each([['elliott-correction', 4, ['0', 'A', 'B', 'C']], ['elliott-double-combo', 4, ['0', 'W', 'X', 'Y']], ['elliott-triple-combo', 6, ['0', 'W', 'X', 'Y', 'X', 'Z']], ['elliott-triangle', 6, ['0', 'A', 'B', 'C', 'D', 'E']]] as const)('%s has %i points and lettered corners', (type, count, names) => {
+    expect(DRAWING_TYPES).toContain(type)
+    expect(drawingAnchorCount(type)).toBe(count)
+    const primitives = projectDrawing(make(type, count), project, bounds)?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(names.map(name => `(${name})`))
+    expect(primitives.filter(item => item.kind === 'line').length).toBeGreaterThanOrEqual(count - 1)
+  })
+  it('the triangle wave adds the trend lines A-C-E and B-D to the path', () => {
+    const primitives = projectDrawing(make('elliott-triangle', 6), project, bounds)?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'line')).toHaveLength(5 + 3)
   })
 })

@@ -114,6 +114,24 @@ function signalArrow (direction: 1 | -1): Builder {
   }
 }
 
+/** Where the line through a and b meets the line through c and d, or null when they are parallel. */
+function lineCrossing (a: Point, b: Point, c: Point, d: Point): Point | null {
+  const denominator = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x)
+  if (Math.abs(denominator) < 1e-9) return null
+  const first = a.x * b.y - a.y * b.x, second = c.x * d.y - c.y * d.x
+  const x = (first * (c.x - d.x) - (a.x - b.x) * second) / denominator, y = (first * (c.y - d.y) - (a.y - b.y) * second) / denominator
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+}
+
+/** The path through every point with a lettered label at each; the first point is the wave's origin, labelled 0. */
+function lettered (names: readonly string[], trendLines: ReadonlyArray<readonly [number, number]> = []): Builder {
+  return ({ points, sink }) => {
+    polyline(sink, points)
+    points.forEach((point, index) => sink.text(point, `(${names[index]})`))
+    for (const [from, to] of trendLines) sink.line(points[from], points[to])
+  }
+}
+
 function waves (labels: readonly string[] | null, harmonic: boolean): Builder {
   return ({ points, sink }) => {
     polyline(sink, points)
@@ -271,6 +289,26 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
   'five-waves': waves(null, false),
   'eight-waves': waves(null, false),
   'any-waves': waves(null, false),
+  // Four corners with trend lines through A-C and B-D; where they converge ahead of the pattern they run on to the apex
+  // and the converging area is shaded, otherwise they are drawn only between their own points.
+  'triangle-pattern': ({ points, sink }) => {
+    polyline(sink, points)
+    points.forEach((point, index) => sink.text(point, `(${'ABCD'[index]})`))
+    const [a, b, c, d] = points
+    const apex = lineCrossing(a, c, b, d)
+    const span = Math.max(a.x, b.x, c.x, d.x) - Math.min(a.x, b.x, c.x, d.x)
+    if (apex !== null && apex.x > Math.max(c.x, d.x) && apex.x - Math.max(c.x, d.x) <= span * 10) {
+      sink.polygon([a, b, apex]) // its boundary is the two trend lines on to the apex and the A-B side
+      return
+    }
+    sink.line(a, c); sink.line(b, d)
+  },
+  polyline: ({ points, sink }) => { polyline(sink, points) },
+  'elliott-correction': lettered(['0', 'A', 'B', 'C']),
+  'elliott-double-combo': lettered(['0', 'W', 'X', 'Y']),
+  'elliott-triple-combo': lettered(['0', 'W', 'X', 'Y', 'X', 'Z']),
+  // A-C-E and B-D bound the contracting triangle.
+  'elliott-triangle': lettered(['0', 'A', 'B', 'C', 'D', 'E'], [[1, 3], [3, 5], [2, 4]]),
   // Seven points: start, left shoulder, left trough, head, right trough, right shoulder, end; the neckline joins the troughs and runs on.
   'head-and-shoulders': ({ points, sink }) => {
     polyline(sink, points)

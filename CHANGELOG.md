@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.6
+
+- **Elliott wave tools.** Correction (0, A, B, C), double combo (0, W, X, Y), triple combo (0, W, X, Y, X, Z) and triangle (0, A to E with trend lines A–C–E and B–D), under Patterns in the rail.
+- **Triangle pattern drawing tool.** Four points A to D joined in order; the trend lines through A–C and B–D run on to their apex and the converging area is shaded when they meet ahead of D. Under Patterns in the rail.
+- **Polyline drawing tool.** An open path through every clicked point, 2 to 256 points, with no numbering (the unlabelled sibling of Any waves). Enter or a double click completes it. New `isPathDrawing()` in core names the click-by-click path tools.
+
 ## 0.15.5
 
 - **High and low price lines.** New `highLowLines` render option and a Chart-menu button, palette command and `setHighLowLinesVisible()`: dashed lines and axis tags at the highest high and lowest low of the visible bars, as in TradingView. Off by default, saved in the document.

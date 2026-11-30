@@ -54,6 +54,12 @@ upstream renderer, overlay registry, figure type or runtime import is required.
 | fiveWaves | five-waves | 6 | Five connected legs, numbered vertices |
 | eightWaves | eight-waves | 9 | Eight connected legs, numbered vertices |
 | anyWaves | any-waves | 2–256 | Variable numbered path; Enter/double-click completes |
+| elliottCorrection | elliott-correction | 4 | Origin (0) then lettered corrective waves A, B, C (added in 0.15.6) |
+| elliottDoubleCombo | elliott-double-combo | 4 | Origin then W, X, Y (added in 0.15.6) |
+| elliottTripleCombo | elliott-triple-combo | 6 | Origin then W, X, Y, X, Z (added in 0.15.6) |
+| elliottTriangle | elliott-triangle | 6 | Origin then A to E, with trend lines A–C–E and B–D (added in 0.15.6) |
+| trianglePattern | triangle-pattern | 4 | Vertices A, B, C, D; trend lines through A–C and B–D that run on to their apex (shaded) when they converge ahead of D, else are drawn between their own points (added in 0.15.6) |
+| polyline | polyline | 2–256 | Open path through every clicked point with no numbers; Enter/double-click completes (added in 0.15.6) |
 | positionLong | position-long | 3 | Entry, higher target, lower stop and actual reward/risk |
 | positionShort | position-short | 3 | Entry, lower target, higher stop and actual reward/risk |
 | priceRange | price-range | 2 | Price delta and percentage |

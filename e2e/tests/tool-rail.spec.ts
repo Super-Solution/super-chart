@@ -75,6 +75,31 @@ test('keep drawing re-arms the tool after each drawing and Escape ends it; remov
   expect((await drawings(page)).length).toBe(2)
 })
 
+test('polyline: it is in the rail, each click adds a point and Enter completes one drawing', async ({ page }) => {
+  await openHarness(page)
+  await mount(page, 'rail-poly')
+  const chart = page.locator('#rail-poly .sc-chart [tabindex="0"]'), box = (await chart.boundingBox())!
+  await pickTool(page, '#rail-poly', 'polyline')
+  for (const [x, y] of [[160, 220], [240, 140], [320, 240], [400, 160]]) {
+    await page.mouse.move(box.x + x, box.y + y, { steps: 3 }); await page.mouse.click(box.x + x, box.y + y)
+  }
+  expect(await drawings(page)).toEqual([])
+  await page.keyboard.press('Enter')
+  const made = await drawings(page)
+  expect(made.map(item => [item.type, item.anchors.length])).toEqual([['polyline', 4]])
+  // The new path and pattern tools survive a save and restore (a type the document does not know would throw).
+  const restored = await page.evaluate(async () => {
+    const pro = (window as any).pro, now = pro.chart.drawings.getSnapshot().drawings[0]
+    const mk = (type: string, count: number) => ({ ...now, id: type, type, anchors: Array.from({ length: count }, (_, i) => ({ timestamp: now.anchors[0].timestamp + i * 60000, price: now.anchors[0].price + (i % 2) * 5 })) })
+    for (const [type, count] of [['triangle-pattern', 4], ['elliott-correction', 4], ['elliott-double-combo', 4], ['elliott-triple-combo', 6], ['elliott-triangle', 6]] as const) pro.chart.drawings.add(mk(type, count))
+    const saved = pro.exportDocument()
+    pro.chart.drawings.clear?.()
+    await pro.restoreDocument(saved)
+    return pro.chart.drawings.getSnapshot().drawings.map((item: any) => item.type)
+  })
+  expect(restored).toEqual(['polyline', 'triangle-pattern', 'elliott-correction', 'elliott-double-combo', 'elliott-triple-combo', 'elliott-triangle'])
+})
+
 test('the magnet snaps a placed point to a real open, high, low or close', async ({ page }) => {
   await openHarness(page)
   await mount(page, 'rail-magnet')
