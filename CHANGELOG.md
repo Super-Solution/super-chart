@@ -3,6 +3,14 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.7
+
+- **Tool catalogue test.** Every drawing tool must have an English and a zh-TW name and its own icon, and the tool list must have no duplicates.
+- **Time cycles drawing tool.** Two points set the cycle: half-ellipses stand on the first point's price, one per time distance between the points, both ways across the plot (at most 200); the second point's price sets their height and side. Under Lines in the rail.
+- **Fib wedge drawing tool.** Three points: the centre, the end of the first ray (its length is the unit) and a point on the second ray. Arcs at 0.236, 0.382, 0.5, 0.618, 0.786, 1 and 1.618 of the unit sweep between the two rays, which run out to the last arc. Under Fibonacci in the rail.
+- **Bars pattern drawing tool.** The loaded bars between the first two points are copied to start at the third point: spacing in time is kept and the copy is shifted so the first copied bar's close lands on the third point's price. Hollow bars, at most 300. Under Measurement in the rail.
+- **Docs.** README, API layers and the web README now count 83 drawing tools.
+
 ## 0.15.6
 
 - **Elliott wave tools.** Correction (0, A, B, C), double combo (0, W, X, Y), triple combo (0, W, X, Y, X, Z) and triangle (0, A to E with trend lines A–C–E and B–D), under Patterns in the rail.

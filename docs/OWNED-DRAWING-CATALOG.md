@@ -149,6 +149,9 @@ These have no counterpart in the previous rail; they follow TradingView's tools 
 | info-line | 2 | Segment labelled with the price change, its percentage and the time spanned |
 | trend-angle | 2 | Segment labelled with its on-screen angle in degrees |
 | cyclic-lines | 2 | Vertical lines every time distance between the two points, both ways across the plot |
+| fibonacci-wedge | 3 | Centre, end of the first ray (the unit), a point on the second ray; arcs at 0.236 to 1.618 of the unit sweep between the rays, which run out to the last arc (added in 0.15.7) |
+| bars-pattern | 3 | The loaded bars between the first two points, copied to start at the third: spacing in time kept, shifted so the first copied bar's close lands on the third point's price; hollow bars, at most 300; needs the chart's bars (added in 0.15.7) |
+| time-cycles | 2 | Half-ellipses standing on the first point's price, one per time distance between the points, both ways across the plot; the second point's price sets their height and side (added in 0.15.7) |
 | head-and-shoulders | 7 | Start, left shoulder, left trough, head, right trough, right shoulder, end; `(LS)` `(H)` `(RS)` marks; neckline through the troughs running on |
 | fibonacci-channel | 3 | Lines parallel to the first two points at Fibonacci levels 0 to 2.618; level 1 passes through the third point (added in 0.15.4) |
 | cypher | 5 | X, A, B, C, D with the two harmonic triangles shaded (added in 0.15.4) |

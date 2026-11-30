@@ -186,3 +186,85 @@ describe('Elliott wave tools', () => {
     expect(primitives.filter(item => item.kind === 'line')).toHaveLength(5 + 3)
   })
 })
+
+describe('time cycles', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 200 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 200 - price })
+  const build = (second: number): Drawing => ({ id: 'c', type: 'time-cycles', anchors: [{ timestamp: 10000, price: 100 }, { timestamp: 20000, price: second }] }) as unknown as Drawing
+  const arches = (second: number) => (projectDrawing(build(second), project, bounds)?.primitives ?? []).filter(item => item.kind === 'line') as any[]
+  it('has two points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('time-cycles')
+    expect(drawingAnchorCount('time-cycles')).toBe(2)
+  })
+  it('stands one half-ellipse per time distance on the first price, as tall as the second price says, across the plot', () => {
+    const lines = arches(130) // width 100 px, base y = 100, peak y = 70; arches start at x = 0, 100, ... 900
+    expect(lines).toHaveLength(10 * 24)
+    expect(lines[0].from).toEqual({ x: 0, y: 100 })
+    const ys = lines.flatMap(item => [item.from.y, item.to.y])
+    expect(Math.min(...ys)).toBeCloseTo(70, 6); expect(Math.max(...ys)).toBeCloseTo(100, 6)
+    // each arch ends where the next begins, on the base line
+    expect(lines[23].to.x).toBeCloseTo(100, 6); expect(lines[23].to.y).toBeCloseTo(100, 6)
+    expect(lines[24].from.x).toBeCloseTo(100, 6)
+  })
+  it('a second price below the first bulges downward; an equal price gives half-circle height', () => {
+    const below = arches(70).flatMap(item => [item.from.y, item.to.y])
+    expect(Math.max(...below)).toBeCloseTo(130, 6)
+    const equal = arches(100).flatMap(item => [item.from.y, item.to.y])
+    expect(Math.min(...equal)).toBeCloseTo(50, 6)
+  })
+})
+
+describe('fib wedge', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 300 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 300 - price })
+  const build = (anchors: Array<[number, number]>): Drawing => ({ id: 'w', type: 'fibonacci-wedge', anchors: anchors.map(([timestamp, price]) => ({ timestamp, price })) }) as unknown as Drawing
+  it('has three points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('fibonacci-wedge')
+    expect(drawingAnchorCount('fibonacci-wedge')).toBe(3)
+  })
+  it('arcs at the Fibonacci ratios of the first ray sweep from the first ray to the second, which both run out to the last arc', () => {
+    // centre (100, 200), first ray along +x to (200, 200) so the unit is 100 px, second ray straight up to (100, 100)
+    const primitives = projectDrawing(build([[10000, 100], [20000, 100], [10000, 200]]), project, bounds)?.primitives ?? []
+    const lines = primitives.filter(item => item.kind === 'line') as any[]
+    const [ray1, ray2, ...pieces] = lines
+    expect(ray1.to.x).toBeCloseTo(100 + 161.8, 6); expect(ray1.to.y).toBeCloseTo(200, 6)
+    expect(ray2.to.x).toBeCloseTo(100, 6); expect(ray2.to.y).toBeCloseTo(200 - 161.8, 6)
+    const radii = new Set(pieces.map(item => Math.round(Math.hypot(item.from.x - 100, item.from.y - 200) * 10) / 10))
+    expect([...radii].sort((x, y) => x - y)).toEqual([23.6, 38.2, 50, 61.8, 78.6, 100, 161.8])
+    // every arc stays between the rays: right of the centre column and above the centre row
+    for (const item of pieces) { expect(item.from.x).toBeGreaterThanOrEqual(100 - 1e-6); expect(item.from.y).toBeLessThanOrEqual(200 + 1e-6) }
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(['0.236', '0.382', '0.5', '0.618', '0.786', '1', '1.618'])
+  })
+  it('takes the short way round to a second ray on the other side', () => {
+    // first ray up-left of straight left, second ray down-left: the sweep must cross the left axis, not wrap round the right
+    const primitives = projectDrawing(build([[10000, 100], [0, 110], [0, 90]]), project, bounds)?.primitives ?? []
+    const arcPieces = (primitives.filter(item => item.kind === 'line') as any[]).slice(2)
+    for (const item of arcPieces) expect(item.from.x).toBeLessThan(100)
+  })
+})
+
+describe('bars pattern', () => {
+  const bounds = { left: 0, top: 0, right: 2000, bottom: 400 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 10, y: 300 - price })
+  const bars = [[100, 105, 95, 100], [105, 115, 100, 110], [110, 125, 108, 120], [120, 122, 112, 115], [115, 135, 114, 130]]
+    .map(([open, high, low, close], i) => ({ timestamp: (i + 1) * 1000, open, high, low, close, volume: 1 }))
+  const draw = (anchors: Array<[number, number]>, context = { bars }) => projectDrawing({ id: 'p', type: 'bars-pattern', anchors: anchors.map(([timestamp, price]) => ({ timestamp, price })) } as unknown as Drawing, project, bounds, context)?.primitives ?? []
+  it('has three points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('bars-pattern')
+    expect(drawingAnchorCount('bars-pattern')).toBe(3)
+  })
+  it('copies the bars between the first two points to start at the third, the first copied close landing on its price', () => {
+    // source: bars 2 to 4 (closes 110, 120, 115); pasted at t = 10000 with the first close on price 200, so every price moves up by 90
+    const primitives = draw([[2000, 110], [4000, 115], [10000, 200]])
+    const wicks = primitives.filter(item => item.kind === 'line' && (item as any).from.x === (item as any).to.x && [1000, 1100, 1200].includes((item as any).from.x)) as any[]
+    expect(wicks.map(item => [item.from.x, item.from.y, item.to.y])).toEqual([[1000, 300 - 205, 300 - 190], [1100, 300 - 215, 300 - 198], [1200, 300 - 212, 300 - 202]])
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(3)
+    const bodyOne = (primitives.find(item => item.kind === 'polygon') as any).points
+    expect([...new Set(bodyOne.map((p: any) => p.y))].sort((x: any, y: any) => x - y)).toEqual([300 - 200, 300 - 195]) // open 105 + 90, close 110 + 90
+  })
+  it('takes the source points in either order and draws nothing without bars or outside them', () => {
+    expect(draw([[4000, 115], [2000, 110], [10000, 200]])).toEqual(draw([[2000, 110], [4000, 115], [10000, 200]]))
+    expect(draw([[2000, 110], [4000, 115], [10000, 200]], { bars: [] })).toEqual([])
+    expect(draw([[50000, 110], [60000, 115], [10000, 200]])).toEqual([])
+  })
+})

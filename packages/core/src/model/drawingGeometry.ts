@@ -14,6 +14,7 @@ const CHANNEL_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]
 /** Fan ratios, from the full span down to nothing. */
 const FAN_RATIOS = [1, 0.75, 0.618, 0.5, 0.382, 0.25, 0]
 const ARC_RATIOS = [0.382, 0.5, 0.618, 1]
+const WEDGE_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]
 const TIME_ZONE_STEPS = [0, 1, 2, 3, 5, 8, 13, 21, 34]
 /** Gann angles as rise over run: 1x8, 1x4, 1x3, 1x2, 1x1, 2x1, 3x1, 4x1, 8x1. */
 const GANN_ANGLES = [1 / 8, 1 / 4, 1 / 3, 1 / 2, 1, 2, 3, 4, 8]
@@ -272,6 +273,21 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     const to = down ? QUARTER : right ? -QUARTER : Math.PI * 1.5
     for (const ratio of ARC_RATIOS) arc(sink, a, radius * ratio, from, to)
   },
+  // Centre, then the end of the first ray (its length is the unit), then any point on the second ray: arcs around the
+  // centre at the Fibonacci ratios of that length sweep from the first ray to the second, which are drawn out to the last arc.
+  'fibonacci-wedge': ({ points: [a, b, c], sink }) => {
+    const unit = distance(a, b)
+    if (!(unit > 0) || !(distance(a, c) > 0)) { sink.line(a, b); sink.line(a, c); return }
+    const from = Math.atan2(b.y - a.y, b.x - a.x)
+    let delta = Math.atan2(c.y - a.y, c.x - a.x) - from
+    delta -= TAU * Math.round(delta / TAU)
+    const outer = WEDGE_RATIOS[WEDGE_RATIOS.length - 1]
+    for (const angle of [from, from + delta]) sink.line(a, { x: a.x + unit * outer * Math.cos(angle), y: a.y + unit * outer * Math.sin(angle) })
+    for (const ratio of WEDGE_RATIOS) {
+      arc(sink, a, unit * ratio, from, from + delta)
+      sink.text({ x: a.x + unit * ratio * Math.cos(from), y: a.y + unit * ratio * Math.sin(from) }, String(ratio))
+    }
+  },
   'gann-fan': ({ points: [a, b], sink }) => {
     for (const angle of GANN_ANGLES) sink.line(a, { x: b.x, y: a.y + (b.y - a.y) * angle }, true)
   },
@@ -304,6 +320,24 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     sink.line(a, c); sink.line(b, d)
   },
   polyline: ({ points, sink }) => { polyline(sink, points) },
+  // Consecutive half-ellipses standing on the first anchor's price, one per time distance between the two anchors, both ways
+  // across the plot (at most 200). The second anchor's price sets how tall they are and which side they bulge to.
+  'time-cycles': ({ points: [a, b], bounds, sink }) => {
+    const width = Math.abs(b.x - a.x)
+    if (!(width >= 6)) return
+    const rise = Math.abs(b.y - a.y) >= 1 ? b.y - a.y : -width / 2
+    const first = Math.max(Math.floor((bounds.left - a.x) / width), -100), last = Math.min(Math.ceil((bounds.right - a.x) / width) - 1, 99)
+    for (let k = first; k <= last; k++) {
+      const left = a.x + k * width
+      let previous: Point = { x: left, y: a.y }
+      for (let step = 1; step <= 24; step++) {
+        const theta = Math.PI * step / 24
+        const next = { x: left + width * (1 - Math.cos(theta)) / 2, y: a.y + rise * Math.sin(theta) }
+        sink.line(previous, next)
+        previous = next
+      }
+    }
+  },
   'elliott-correction': lettered(['0', 'A', 'B', 'C']),
   'elliott-double-combo': lettered(['0', 'W', 'X', 'Y']),
   'elliott-triple-combo': lettered(['0', 'W', 'X', 'Y', 'X', 'Z']),
@@ -320,6 +354,34 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     if (bars !== null) frame.sink.text(between(frame.points[0], frame.points[1]), `${bars} bars`)
   },
   'price-time-range': frame => measure(frame, true),
+  // The bars between the first two anchors, copied to start at the third: each bar keeps its spacing in time and its
+  // place relative to the first copied bar's close, which lands on the third anchor's price (hollow bars, at most 300).
+  'bars-pattern': ({ drawing, project, context, sink }) => {
+    const bars = context?.bars
+    if (bars === undefined || bars.length === 0) return
+    const [from, to, target] = drawing.anchors
+    const low = Math.min(from.timestamp, to.timestamp), high = Math.max(from.timestamp, to.timestamp)
+    const source = bars.filter(bar => bar.timestamp >= low && bar.timestamp <= high).slice(0, 300)
+    if (source.length === 0) return
+    const shift = target.price - source[0].close, origin = source[0].timestamp
+    const step = source.length > 1 ? source[1].timestamp - source[0].timestamp : bars.length > 1 ? bars[1].timestamp - bars[0].timestamp : 0
+    const place = (bar: { timestamp: number }, price: number): Point | null => {
+      const point = project(target.timestamp + bar.timestamp - origin, price + shift)
+      return isFinitePoint(point) ? point : null
+    }
+    const spacing = step > 0 ? (() => {
+      const first = project(target.timestamp, 0), second = project(target.timestamp + step, 0)
+      return isFinitePoint(first) && isFinitePoint(second) ? Math.abs(second.x - first.x) : 0
+    })() : 0
+    const half = Math.max(0.5, Math.min(spacing * 0.35, 12))
+    for (const bar of source) {
+      const top = place(bar, bar.high), bottom = place(bar, bar.low), open = place(bar, bar.open), close = place(bar, bar.close)
+      if (top === null || bottom === null || open === null || close === null) continue
+      sink.line(top, bottom)
+      if (half >= 1.5 && Math.abs(open.y - close.y) >= 1) sink.polygon([{ x: open.x - half, y: open.y }, { x: open.x + half, y: open.y }, { x: close.x + half, y: close.y }, { x: close.x - half, y: close.y }])
+      else sink.line({ x: open.x - half, y: open.y }, { x: open.x + half, y: open.y })
+    }
+  },
   forecast: frame => measure(frame, false),
   note: ({ drawing, points: [a], sink }) => sink.label(a, drawing.text ?? ''),
   callout: ({ drawing, points: [a, b], sink }) => { sink.line(a, b); sink.label(b, drawing.text ?? '') },
