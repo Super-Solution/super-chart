@@ -206,6 +206,12 @@ describe('time cycles', () => {
     expect(lines[23].to.x).toBeCloseTo(100, 6); expect(lines[23].to.y).toBeCloseTo(100, 6)
     expect(lines[24].from.x).toBeCloseTo(100, 6)
   })
+  it('narrow arches use fewer segments so a plot full of them stays cheap', () => {
+    // width 20 px: 6 segments per arch (not 24); arches start at x = -80 ... 980 in steps of 20
+    const narrow = projectDrawing({ id: 'n', type: 'time-cycles', anchors: [{ timestamp: 10000, price: 100 }, { timestamp: 12000, price: 130 }] } as unknown as Drawing, project, bounds)?.primitives ?? []
+    expect((narrow.filter(item => item.kind === 'line') as any[]).length).toBeLessThanOrEqual(51 * 6)
+    expect(narrow.filter(item => item.kind === 'line').length).toBeGreaterThanOrEqual(48 * 6)
+  })
   it('a second price below the first bulges downward; an equal price gives half-circle height', () => {
     const below = arches(70).flatMap(item => [item.from.y, item.to.y])
     expect(Math.max(...below)).toBeCloseTo(130, 6)

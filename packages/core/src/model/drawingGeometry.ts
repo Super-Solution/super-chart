@@ -353,11 +353,13 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     if (!(width >= 6)) return
     const rise = Math.abs(b.y - a.y) >= 1 ? b.y - a.y : -width / 2
     const first = Math.max(Math.floor((bounds.left - a.x) / width), -100), last = Math.min(Math.ceil((bounds.right - a.x) / width) - 1, 99)
+    // About one segment per 4 px of width (6 to 24), so a plot full of narrow arches stays cheap.
+    const steps = Math.max(6, Math.min(24, Math.ceil(width / 4)))
     for (let k = first; k <= last; k++) {
       const left = a.x + k * width
       let previous: Point = { x: left, y: a.y }
-      for (let step = 1; step <= 24; step++) {
-        const theta = Math.PI * step / 24
+      for (let step = 1; step <= steps; step++) {
+        const theta = Math.PI * step / steps
         const next = { x: left + width * (1 - Math.cos(theta)) / 2, y: a.y + rise * Math.sin(theta) }
         sink.line(previous, next)
         previous = next
