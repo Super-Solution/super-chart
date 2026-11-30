@@ -91,13 +91,13 @@ test('polyline: it is in the rail, each click adds a point and Enter completes o
   const restored = await page.evaluate(async () => {
     const pro = (window as any).pro, now = pro.chart.drawings.getSnapshot().drawings[0]
     const mk = (type: string, count: number) => ({ ...now, id: type, type, anchors: Array.from({ length: count }, (_, i) => ({ timestamp: now.anchors[0].timestamp + i * 60000, price: now.anchors[0].price + (i % 2) * 5 })) })
-    for (const [type, count] of [['triangle-pattern', 4], ['elliott-correction', 4], ['elliott-double-combo', 4], ['elliott-triple-combo', 6], ['elliott-triangle', 6], ['time-cycles', 2]] as const) pro.chart.drawings.add(mk(type, count))
+    for (const [type, count] of [['triangle-pattern', 4], ['elliott-correction', 4], ['elliott-double-combo', 4], ['elliott-triple-combo', 6], ['elliott-triangle', 6], ['time-cycles', 2], ['fibonacci-wedge', 3]] as const) pro.chart.drawings.add(mk(type, count))
     const saved = pro.exportDocument()
     pro.chart.drawings.clear?.()
     await pro.restoreDocument(saved)
     return pro.chart.drawings.getSnapshot().drawings.map((item: any) => item.type)
   })
-  expect(restored).toEqual(['polyline', 'triangle-pattern', 'elliott-correction', 'elliott-double-combo', 'elliott-triple-combo', 'elliott-triangle', 'time-cycles'])
+  expect(restored).toEqual(['polyline', 'triangle-pattern', 'elliott-correction', 'elliott-double-combo', 'elliott-triple-combo', 'elliott-triangle', 'time-cycles', 'fibonacci-wedge'])
 })
 
 test('the magnet snaps a placed point to a real open, high, low or close', async ({ page }) => {

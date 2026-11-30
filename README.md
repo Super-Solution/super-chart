@@ -107,7 +107,7 @@ and [docs/API-LAYERS.md](docs/API-LAYERS.md).
   inertia, draggable pane boundaries and price axis.
 - Seven incremental built-ins (MA, EMA, BOLL, VOL, MACD, RSI, KDJ); 33 technical (the WMA, HMA, DEMA, TEMA, VWMA and KAMA moving averages, CVD, and Aroon, CMF, ADL, Force Index, Vortex, TSI, Ultimate, ZigZag, Pivot Points and Chandelier Exit) and
   19 classic definitions in core's `/indicators`.
-- All 81 drawing tools with selection, editing, lock/hide, bounded undo/redo and
+- All 82 drawing tools with selection, editing, lock/hide, bounded undo/redo and
   validated JSON import/export, a `drawingsChange` event, and optional server sync of
   the person's drawings (`/sync` in core and web; [protocol](docs/SYNC-PROTOCOL.md),
   [usage](docs/WORKSPACE-UI.md#saving-drawings-to-a-server)).

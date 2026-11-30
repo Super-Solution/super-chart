@@ -213,3 +213,32 @@ describe('time cycles', () => {
     expect(Math.min(...equal)).toBeCloseTo(50, 6)
   })
 })
+
+describe('fib wedge', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 300 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 300 - price })
+  const build = (anchors: Array<[number, number]>): Drawing => ({ id: 'w', type: 'fibonacci-wedge', anchors: anchors.map(([timestamp, price]) => ({ timestamp, price })) }) as unknown as Drawing
+  it('has three points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('fibonacci-wedge')
+    expect(drawingAnchorCount('fibonacci-wedge')).toBe(3)
+  })
+  it('arcs at the Fibonacci ratios of the first ray sweep from the first ray to the second, which both run out to the last arc', () => {
+    // centre (100, 200), first ray along +x to (200, 200) so the unit is 100 px, second ray straight up to (100, 100)
+    const primitives = projectDrawing(build([[10000, 100], [20000, 100], [10000, 200]]), project, bounds)?.primitives ?? []
+    const lines = primitives.filter(item => item.kind === 'line') as any[]
+    const [ray1, ray2, ...pieces] = lines
+    expect(ray1.to.x).toBeCloseTo(100 + 161.8, 6); expect(ray1.to.y).toBeCloseTo(200, 6)
+    expect(ray2.to.x).toBeCloseTo(100, 6); expect(ray2.to.y).toBeCloseTo(200 - 161.8, 6)
+    const radii = new Set(pieces.map(item => Math.round(Math.hypot(item.from.x - 100, item.from.y - 200) * 10) / 10))
+    expect([...radii].sort((x, y) => x - y)).toEqual([23.6, 38.2, 50, 61.8, 78.6, 100, 161.8])
+    // every arc stays between the rays: right of the centre column and above the centre row
+    for (const item of pieces) { expect(item.from.x).toBeGreaterThanOrEqual(100 - 1e-6); expect(item.from.y).toBeLessThanOrEqual(200 + 1e-6) }
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(['0.236', '0.382', '0.5', '0.618', '0.786', '1', '1.618'])
+  })
+  it('takes the short way round to a second ray on the other side', () => {
+    // first ray up-left of straight left, second ray down-left: the sweep must cross the left axis, not wrap round the right
+    const primitives = projectDrawing(build([[10000, 100], [0, 110], [0, 90]]), project, bounds)?.primitives ?? []
+    const arcPieces = (primitives.filter(item => item.kind === 'line') as any[]).slice(2)
+    for (const item of arcPieces) expect(item.from.x).toBeLessThan(100)
+  })
+})
