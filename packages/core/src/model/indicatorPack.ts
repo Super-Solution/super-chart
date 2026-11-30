@@ -59,7 +59,7 @@ type ParameterKind = 'period' | 'positive' | 'anchor' | 'offset' | 'range' | 're
 /** Missing values use the existing SC defaults; invalid explicit values fail instead of silently changing the requested calculation. */
 function parameters (name: string, supplied: readonly number[], defaults: readonly number[], kinds: readonly ParameterKind[]): readonly number[] {
   if (supplied.length > defaults.length) throw new RangeError(`${name} accepts at most ${defaults.length} parameters`)
-  return defaults.map((fallback, index) => {
+  const values = defaults.map((fallback, index) => {
     const value = supplied[index] ?? fallback
     if (!Number.isFinite(value)) throw new RangeError(`${name} parameters must be finite`)
     switch (kinds[index]) {
@@ -85,6 +85,9 @@ function parameters (name: string, supplied: readonly number[], defaults: readon
     }
     return value
   })
+  // A rule across settings is checked here too, so it is refused when given and not on every redraw.
+  if (name === 'SC_KAMA' && values[1] >= values[2]) throw new RangeError('SC_KAMA fast period must be shorter than the slow period')
+  return values
 }
 
 /** Reference lines an oscillator is read against (overbought and oversold, zero), drawn dashed in its pane. */
@@ -304,7 +307,6 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     return rows(['vwma'], [vwma(priceSeries(bars, 'close'), priceSeries(bars, 'volume'), p[0])])
   }),
   define('SC_KAMA', [10, 2, 30], ['period', 'period', 'period'], 'price', lines(['kama', 'KAMA']), (bars, p) => {
-    if (p[1] >= p[2]) throw new RangeError('SC_KAMA fast period must be shorter than the slow period')
     return rows(['kama'], [kama(priceSeries(bars, 'close'), p[0], p[1], p[2])])
   }),
   define('SC_CVD', [0], ['reset'], 'separate', lines(['cvd', 'CVD']), (bars, p) => {
