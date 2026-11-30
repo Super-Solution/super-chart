@@ -878,7 +878,87 @@ const ZH_TW: Record<string, string> = {
   'tool.fixed-range-volume-profile': '固定區間成交量分佈',
   'tool.anchored-volume-profile': '錨定成交量分佈',
   'tool.brush': '畫筆',
-  'tool.highlighter': '螢光筆'
+  'tool.highlighter': '螢光筆',
+  'indicator.MA': '移動平均線',
+  'indicator.EMA': '指數移動平均線',
+  'indicator.BOLL': '布林通道',
+  'indicator.VOL': '成交量',
+  'indicator.MACD': '指數平滑異同移動平均線(MACD)',
+  'indicator.RSI': '相對強弱指標(RSI)',
+  'indicator.KDJ': '隨機指標(KDJ)',
+  'indicator.CCI': '順勢指標(CCI)',
+  'indicator.DMI': '趨向指標(DMI)',
+  'indicator.CR': '能量指標(CR)',
+  'indicator.PSY': '心理線(PSY)',
+  'indicator.DMA': '平行線差指標(DMA)',
+  'indicator.TRIX': '三重指數平滑平均線(TRIX)',
+  'indicator.OBV': '能量潮(OBV)',
+  'indicator.VR': '成交量比率(VR)',
+  'indicator.WR': '威廉指標(%R)',
+  'indicator.MTM': '動量指標',
+  'indicator.EMV': '簡易波動指標(EMV)',
+  'indicator.ROC': '變動率指標(ROC)',
+  'indicator.PVT': '價量趨勢指標(PVT)',
+  'indicator.AO': '動量震盪指標(AO)',
+  'indicator.SAR': '拋物線轉向指標(SAR)',
+  'indicator.BIAS': '乖離率(BIAS)',
+  'indicator.BRAR': '人氣意願指標(BRAR)',
+  'indicator.SMA': '平滑移動平均線',
+  'indicator.BBI': '多空指標(BBI)',
+  'indicator.SC_RSI': '相對強弱指標(RSI)',
+  'indicator.SC_MACD': '指數平滑異同移動平均線(MACD)',
+  'indicator.SC_SMA': '移動平均線',
+  'indicator.SC_ATR': '平均真實區間(ATR)',
+  'indicator.SC_ATR_BANDS': 'ATR 通道',
+  'indicator.SC_KELTNER': '肯特納通道',
+  'indicator.SC_DONCHIAN': '唐奇安通道',
+  'indicator.SC_VWAP': '成交量加權平均價(VWAP)',
+  'indicator.SC_STOCH': '隨機震盪指標',
+  'indicator.SC_STOCHRSI': '隨機相對強弱指標',
+  'indicator.SC_MFI': '資金流量指標(MFI)',
+  'indicator.SC_BBP': '布林 %B',
+  'indicator.SC_SUPERTREND': '超級趨勢',
+  'indicator.SC_ICHIMOKU': '一目均衡表',
+  'indicator.SC_PDHL': '前一日最高價/最低價',
+  'indicator.SC_WMA': '加權移動平均線',
+  'indicator.SC_HMA': '赫爾移動平均線',
+  'indicator.SC_DEMA': '雙重指數移動平均線',
+  'indicator.SC_TEMA': '三重指數移動平均線',
+  'indicator.SC_VWMA': '成交量加權移動平均線',
+  'indicator.SC_KAMA': '考夫曼自適應移動平均線',
+  'indicator.SC_CVD': '累積成交量差(CVD)',
+  'indicator.SC_CVD_EST': '累積成交量差(估算)',
+  'indicator.SC_AROON': '阿隆指標',
+  'indicator.SC_CMF': '蔡金資金流量',
+  'indicator.SC_ADL': '累積/派發線',
+  'indicator.SC_FORCE': '強力指標',
+  'indicator.SC_VORTEX': '渦旋指標',
+  'indicator.SC_TSI': '真實強度指標(TSI)',
+  'indicator.SC_ULTIMATE': '終極震盪指標',
+  'indicator.SC_ZIGZAG': '轉折指標(ZigZag)',
+  'indicator.SC_PIVOTS': '樞軸點',
+  'indicator.SC_SR': '支撐/壓力',
+  'indicator.SC_PPO': '價格震盪百分比(PPO)',
+  'indicator.SC_CHAIKIN_OSC': '蔡金震盪指標',
+  'indicator.SC_DPO': '去趨勢價格震盪指標(DPO)',
+  'indicator.SC_LINREG': '線性回歸通道',
+  'indicator.SC_FISHER': '費雪轉換',
+  'indicator.SC_STDEV': '標準差',
+  'indicator.SC_CHOP': '盤整指數(CHOP)',
+  'indicator.SC_COPPOCK': '科波克曲線',
+  'indicator.SC_BOP': '力量平衡指標(BOP)',
+  'indicator.SC_MASS': '質量指標',
+  'indicator.SC_CMO': '錢德動量震盪指標(CMO)',
+  'indicator.SC_VOLOSC': '成交量震盪指標',
+  'indicator.SC_ELDER': '艾達透視(Elder Ray)',
+  'indicator.SC_AC': '加速震盪指標',
+  'indicator.SC_PVO': '成交量百分比震盪指標(PVO)',
+  'indicator.SC_KST': '確然指標(KST)',
+  'indicator.SC_ULCER': '潰瘍指數',
+  'indicator.SC_RVI': '相對活力指標(RVI)',
+  'indicator.SC_CRSI': '康納斯 RSI',
+  'indicator.SC_SQUEEZE': '擠壓動能',
+  'indicator.SC_CHANDELIER': '吊燈停損'
 }
 
 const catalogues = new Map<string, Record<string, string>>([['en', EN], ['zh-tw', ZH_TW]])
@@ -936,6 +1016,15 @@ export function createTranslator (locale: string): Translator {
     if (params === undefined) return text
     return text.replace(/\{(\w+)\}/g, (match, name: string) => name in params ? String(params[name]) : match)
   }
+}
+
+/**
+ * A catalogue message for a locale, or `undefined` when no catalogue in its chain has the key. For text that has a
+ * natural English fallback of its own (an indicator's English name), where the humanized key tail would be worse.
+ */
+export function localizedMessage (locale: string, key: string): string | undefined {
+  for (const catalog of chain(locale)) { const text = catalog[key]; if (text !== undefined) return text }
+  return undefined
 }
 
 /** Resolve a requested tag to the nearest locale that has a catalogue ('en' when none). */

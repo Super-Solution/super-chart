@@ -3,13 +3,13 @@ import { EngineChart, type EngineChartOptions, type EngineConfiguration } from '
 import { formatDateQuery, parseDateQuery } from './goToDate'
 import { barsToCsv } from './csv'
 import { CompareOverlays, type CompareInfo } from './compareOverlay'
-import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
+import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, indicatorShortName, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
 import { EngineAnnotations, attachAnnotationIntents, type AnnotationIntentEvent, type EngineAnnotationTheme } from './annotations'
 import { themeName, colors as themeColors } from './tokens'
 import type { HoldDrawEvent } from './holdDraw'
 import { AUTO_THEME, WORKSPACE_CHROME_VARS, followColorScheme, getWorkspaceTheme, listWorkspaceThemes, resolveThemeName, type WorkspaceChromeKey, type WorkspaceThemeName } from './theme'
-import { createTranslator, resolveLocale, type Translator } from './i18n'
+import { createTranslator, localizedMessage, resolveLocale, type Translator } from './i18n'
 import { resolveLayout, resolveIntervalControl, validLayoutMode, validIntervalControl, type WorkspaceLayoutMode, type WorkspaceLayoutClass, type WorkspaceIntervalControl } from './layout'
 import { CommandRegistry, validateCommand, type WorkspaceCommand } from './commands'
 import { CommandPalette, ContextMenu, type ContextMenuItem } from './panels'
@@ -642,13 +642,13 @@ export class ChartWorkspace {
           nodes.push(heading)
         }
         const item = this.node('button'); item.type = 'button'; item.className = 'sc-button sc-indicator-result'; item.setAttribute('role', 'option'); item.dataset.name = name
-        const label = this.node('span'); label.className = 'sc-label'; label.textContent = info.label
+        const label = this.node('span'); label.className = 'sc-label'; label.textContent = this.indicatorName(name)
         const id = this.node('span'); id.className = 'sc-indicator-id'; id.textContent = name.replace(/^SC_/, '')
         const count = onChart.get(name) ?? 0
         item.append(label, id)
         if (count > 0) { const badge = this.node('span'); badge.className = 'sc-indicator-count'; badge.textContent = String(count); item.append(badge) }
         item.append(createIcon(this.doc, 'plus'))
-        item.setAttribute('aria-label', count > 0 ? this.t('indicators.add.counted', { name: info.label, count: String(count) }) : this.t('indicators.add.named', { name: info.label }))
+        item.setAttribute('aria-label', count > 0 ? this.t('indicators.add.counted', { name: this.indicatorName(name), count: String(count) }) : this.t('indicators.add.named', { name: this.indicatorName(name) }))
         this.actions.set(item, () => { addIndicator(name) })
         nodes.push(item)
       }
@@ -700,12 +700,12 @@ export class ChartWorkspace {
       indicatorList.replaceChildren(...currentIndicators.map(indicator => {
         const settings = this.node('details'), title = this.node('summary')
         settings.className = 'sc-indicator'; settings.dataset.indicator = indicator.id; settings.open = expanded.has(indicator.id)
-        title.textContent = `${indicatorLabel(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}${indicator.visible ? '' : ` ${this.t('indicators.hidden')}`}`
+        title.textContent = `${this.indicatorName(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}${indicator.visible ? '' : ` ${this.t('indicators.hidden')}`}`
         const params = this.node('input'); params.type = 'text'; params.value = indicator.params.join(',')
-        params.setAttribute('aria-label', this.t('indicators.params.named', { name: indicator.name })); params.className = 'sc-input'; params.dataset.control = 'params'; params.autocomplete = 'off'; params.spellcheck = false
-        const pane = this.select(this.t('indicators.pane.named', { name: indicator.name }), [['price', () => this.t('indicators.pane.price')], ['overlay', () => this.t('indicators.pane.overlay')], ['separate', () => this.t('indicators.pane.separate')]], indicator.pane, true)
+        params.setAttribute('aria-label', this.t('indicators.params.named', { name: indicatorShortName(indicator.name) })); params.className = 'sc-input'; params.dataset.control = 'params'; params.autocomplete = 'off'; params.spellcheck = false
+        const pane = this.select(this.t('indicators.pane.named', { name: indicatorShortName(indicator.name) }), [['price', () => this.t('indicators.pane.price')], ['overlay', () => this.t('indicators.pane.overlay')], ['separate', () => this.t('indicators.pane.separate')]], indicator.pane, true)
         const group = this.node('input'); group.type = 'text'; group.value = indicator.paneId ?? ''; group.maxLength = 128
-        group.setAttribute('aria-label', this.t('indicators.group.named', { name: indicator.name })); group.placeholder = this.t('indicators.group.placeholder'); group.className = 'sc-input'; group.dataset.control = 'group'; pane.dataset.control = 'pane'
+        group.setAttribute('aria-label', this.t('indicators.group.named', { name: indicatorShortName(indicator.name) })); group.placeholder = this.t('indicators.group.placeholder'); group.className = 'sc-input'; group.dataset.control = 'group'; pane.dataset.control = 'pane'
         group.disabled = pane.value !== 'separate'; pane.onchange = () => { group.disabled = pane.value !== 'separate' }
         const apply = this.button(this.t('indicators.apply'), () => this.run(() => {
           const raw = params.value.trim(), values = raw === '' ? [] : raw.split(',').map(value => {
@@ -721,7 +721,7 @@ export class ChartWorkspace {
         const remove = this.button(this.t('indicators.remove'), () => {
           this.run(() => { this.chart.removeIndicator(indicator.id) })
         })
-        remove.setAttribute('aria-label', this.t('indicators.remove.named', { name: indicator.name, params: indicator.params.join(',') }))
+        remove.setAttribute('aria-label', this.t('indicators.remove.named', { name: indicatorShortName(indicator.name), params: indicator.params.join(',') }))
         apply.classList.add('sc-primary'); apply.dataset.control = 'apply'; toggle.dataset.control = 'toggle'; remove.dataset.control = 'remove'
         toggle.setAttribute('aria-pressed', String(indicator.visible)); remove.classList.add('sc-danger')
         params.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); apply.click() } }
@@ -1960,7 +1960,8 @@ export class ChartWorkspace {
 
   /**
    * Save the loaded bars (open, high, low, close, volume; oldest first, time in UTC) as a CSV file. Only what is loaded is
-   * saved, so scroll back or use the range buttons first for more history; indicator values are not included.
+   * saved, so scroll back or use the range buttons first for more history. Visible indicators add a column per figure,
+   * named like the legend (a registry prefix such as `SC_` is dropped).
    */
   exportCsv (): void {
     this.assertLive()
@@ -1971,7 +1972,8 @@ export class ChartWorkspace {
       const instances = new Map(this.chart.listIndicators().map(instance => [instance.id, instance]))
       const columns = this.chart.getIndicatorResults().filter(result => result.name !== 'VOL').flatMap(result => {
         const instance = instances.get(result.id)
-        const label = instance === undefined || instance.params.length === 0 ? result.name : `${result.name} ${instance.params.join(' ')}`
+        const name = indicatorShortName(result.name)
+        const label = instance === undefined || instance.params.length === 0 ? name : `${name} ${instance.params.join(' ')}`
         return result.figures.map(figure => ({ header: result.figures.length === 1 ? label : `${label} ${figure.title}`, rows: result.rows, key: figure.key }))
       })
       const filename = `${this.symbol.ticker.replace(/[^a-z0-9._-]/gi, '_')}-${this.period.text.replace(/[^a-z0-9._-]/gi, '_')}.csv`
@@ -2447,7 +2449,7 @@ export class ChartWorkspace {
       }
       return item
     }
-    const indicators = this.chart.listIndicators().map(indicator => row(`${indicatorLabel(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}`, [
+    const indicators = this.chart.listIndicators().map(indicator => row(`${this.indicatorName(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}`, [
       [this.t(indicator.visible ? 'objects.hide' : 'objects.show'), () => { this.chart.updateIndicator(indicator.id, { visible: !indicator.visible }) }],
       [this.t('objects.delete'), () => { this.chart.removeIndicator(indicator.id) }]
     ]))
@@ -2617,8 +2619,8 @@ export class ChartWorkspace {
     add('draw.undo', t('draw.undo'), 'palette.group.draw', () => { this.chart.drawings.undo() }, { shortcut: 'Ctrl+Z', when: () => this.chart.drawings.getSnapshot().canUndo })
     add('draw.redo', t('draw.redo'), 'palette.group.draw', () => { this.chart.drawings.redo() }, { shortcut: 'Ctrl+Shift+Z', when: () => this.chart.drawings.getSnapshot().canRedo })
     add('draw.clear', t('palette.clearDrawings'), 'palette.group.draw', () => { this.chart.drawings.clear() }, { when: () => this.chart.drawings.getSnapshot().drawings.length > 0 })
-    for (const name of searchIndicators(this.chart.getRegisteredIndicatorNames(), '')) add(`indicator.add.${name}`, t('palette.indicator.add', { name: indicatorLabel(name) }), 'palette.group.indicators', () => { this.addIndicatorOnce(name) }, { keywords: ['indicator', name, name.replace(/^SC_/, ''), ...indicatorInfo(name).keywords.split(' ')] })
-    for (const indicator of this.chart.listIndicators()) add(`indicator.remove.${indicator.id}`, t('palette.indicator.remove', { name: `${indicatorLabel(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}` }), 'palette.group.indicators', () => { this.chart.removeIndicator(indicator.id) })
+    for (const name of searchIndicators(this.chart.getRegisteredIndicatorNames(), '')) add(`indicator.add.${name}`, t('palette.indicator.add', { name: this.indicatorName(name) }), 'palette.group.indicators', () => { this.addIndicatorOnce(name) }, { keywords: ['indicator', name, name.replace(/^SC_/, ''), ...indicatorInfo(name).keywords.split(' ')] })
+    for (const indicator of this.chart.listIndicators()) add(`indicator.remove.${indicator.id}`, t('palette.indicator.remove', { name: `${this.indicatorName(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}` }), 'palette.group.indicators', () => { this.chart.removeIndicator(indicator.id) })
     const replaying = this.loader.replayInfo !== null
     add('replay.start', t('replay.start'), 'palette.group.replay', () => { if (!this.startReplay()) throw new Error(t('replay.needBars')) }, { when: () => !replaying && this.getStatus().state === 'ready' })
     add('replay.play', t(this.getReplayState().playing ? 'replay.pause' : 'replay.play'), 'palette.group.replay', () => { if (this.getReplayState().playing) this.pauseReplay(); else this.playReplay() }, { when: () => replaying })
@@ -2696,6 +2698,8 @@ export class ChartWorkspace {
     field.append(caption, control); return field
   }
 
+  /** An indicator's name for the current language: the catalogue's `indicator.<registry name>` text, else its English label. */
+  private indicatorName (name: string): string { return localizedMessage(this.locale, `indicator.${name}`) ?? indicatorLabel(name) }
   private t (key: string, params?: Readonly<Record<string, string | number>>): string { return this.tr(key, params) }
   /** Run `apply` now and again whenever the locale changes. */
   private bind (apply: () => void): void { this.bindings.push(apply); apply() }

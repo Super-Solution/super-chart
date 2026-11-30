@@ -3,6 +3,13 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.11
+
+- **CSV export column names match the legend.** A technical-pack indicator's column was headed with its registry name (`SC_CHOP 14`) while the legend says `CHOP 14`; the prefix is dropped (and an underscore becomes a space), so the file reads like the chart. Classic and built-in indicators are unchanged.
+- **The spoken chart description drops the `SC_` prefix too.** A screen reader heard "SC_CHAIKIN_OSC(3,10)" in the chart summary (`chart.describe()`, the chart region's accessible description); it now says "CHAIKIN OSC(3,10)", as the legend reads.
+- **Indicator names in Traditional Chinese.** With `zh-TW` (or `zh`) the Indicators menu, the on-chart list, the Objects panel and the command palette name every indicator in Chinese ("盤整指數(CHOP)", "指數移動平均線") instead of English; the catalogue key is `indicator.<registry name>`, so a host can translate or reword any of them with `registerLocale`, and a language with no entry keeps the English label. The legend short names (`CHOP 14`) and the registry names in documents are unchanged.
+- **The indicator editor's controls are named like the legend.** A screen reader heard "SC_KST parameters", "SC_KST pane", "Remove SC_KST (…)" for a technical-pack indicator; they now say "KST parameters" and so on. Classic indicators ("MA parameters") read as before.
+
 ## 0.15.10
 
 - **Six more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing), `SC_ULCER` (ulcer index), `SC_RVI` (relative vigor index), `SC_CRSI` (Connors RSI) and `SC_SQUEEZE` (squeeze momentum: momentum bars with dots on the zero line while the Bollinger bands are inside the Keltner channel), each in its own pane, searchable in the indicator list.

@@ -154,6 +154,27 @@ test('lock price to bar ratio: a resize keeps the candle width and so leaves the
   expect(await range()).toBeCloseTo(before, 1)
 })
 
+test('exportCsv names a technical-pack indicator column like its legend row, without the SC_ prefix', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'SC_CHOP' }); (window as any).pro.chart.addIndicator({ name: 'SC_PVO' }) })
+  await page.waitForTimeout(200)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => { (window as any).pro.exportCsv() })])
+  const stream = await download.createReadStream()
+  let text = ''
+  for await (const chunk of stream) text += chunk
+  const header = text.split('\n')[0]
+  expect(header).toBe('time,timestamp,open,high,low,close,volume,CHOP 14,PVO 12 26 9 Histogram,PVO 12 26 9 PVO,PVO 12 26 9 Signal')
+})
+
+test('the spoken chart description names a technical-pack indicator without its SC_ prefix', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'SC_CHAIKIN_OSC' }) })
+  await page.waitForTimeout(200)
+  const description: string = await page.evaluate(() => (window as any).pro.chart.describe())
+  expect(description).toContain('CHAIKIN OSC(3,10).')
+  expect(description).not.toContain('SC_')
+})
+
 test('exportCsv adds a column per indicator figure, empty during its warm-up', async ({ page }) => {
   await mount(page)
   await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'MA', params: [5] }) })
@@ -168,4 +189,41 @@ test('exportCsv adds a column per indicator figure, empty during its warm-up', a
   expect(lines[1].endsWith(',')).toBe(true)
   const last = lines[lines.length - 1].split(',')
   expect(Number.isFinite(Number(last[7])) && last[7] !== '').toBe(true)
+})
+
+test('the Indicators menu names indicators in the chosen language and falls back to English', async ({ page }) => {
+  await mount(page)
+  const state = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+    const menu = [...document.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent?.includes('Indicators'))!
+    menu.open = true
+    await sleep(80)
+    const label = (name: string): string | undefined => document.querySelector(`.sc-indicator-result[data-name="${name}"] .sc-label`)?.textContent ?? undefined
+    const english = [label('SC_CHOP'), label('MA')]
+    pro.setLocale('zh-TW')
+    await sleep(80)
+    const chinese = [label('SC_CHOP'), label('MA')]
+    pro.setLocale('en')
+    await sleep(80)
+    return { english, chinese, back: label('SC_CHOP') }
+  })
+  expect(state.english).toEqual(['Choppiness Index', 'Moving Average'])
+  expect(state.chinese).toEqual(['盤整指數(CHOP)', '移動平均線'])
+  expect(state.back).toBe('Choppiness Index')
+})
+
+test('an indicator editor row is labelled with the legend name, not the registry name (no SC_ prefix)', async ({ page }) => {
+  await mount(page)
+  const labels = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    pro.chart.addIndicator({ name: 'SC_KST' })
+    const menu = [...document.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent?.includes('Indicators'))!
+    menu.open = true
+    await new Promise(resolve => setTimeout(resolve, 100))
+    return [...document.querySelectorAll('[aria-label]')].map(node => node.getAttribute('aria-label') ?? '').filter(label => /KST/.test(label))
+  })
+  expect(labels.length).toBeGreaterThanOrEqual(4)
+  expect(labels.some(label => label.includes('SC_'))).toBe(false)
+  expect(labels).toContain('KST parameters')
 })

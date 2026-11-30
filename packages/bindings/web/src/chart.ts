@@ -848,7 +848,7 @@ export class EngineChart {
     this.assertLive()
     const frame = this.frame
     if (frame === null) return ''
-    const names = this.indicators.list().filter(item => item.visible).map(item => item.params.length === 0 ? item.name : `${item.name}(${item.params.join(',')})`)
+    const names = this.indicators.list().filter(item => item.visible).map(item => { const name = indicatorShortName(item.name); return item.params.length === 0 ? name : `${name}(${item.params.join(',')})` })
     const text = chartSummaryText(frame, this.renderOptions, this.series.getDataList().length, names)
     return text === null ? '' : (this.descriptions.summary ?? defaultSummary)(text)
   }
