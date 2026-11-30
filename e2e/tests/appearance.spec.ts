@@ -265,3 +265,23 @@ test('a technical-pack indicator with a bad setting is refused when added or cha
   expect(state.kst).toEqual(['10,15,20,30,10,10,10,15,9'])
   expect(await pageErrors(page)).toEqual([])
 })
+
+test('render options that name a choice, a colour or a precision are checked when set, so a typo is not silently ignored', async ({ page }) => {
+  await mount(page)
+  const result = await page.evaluate(async () => {
+    const chart = (window as any).pro.chart
+    const refused = (options: object): string => { try { chart.setRenderOptions(options); return 'accepted' } catch (error) { return String(error) } }
+    const out = {
+      grid: refused({ gridLines: 'diagonal' }), last: refused({ lastPrice: 5 }), flag: refused({ highLowLines: 'yes' }),
+      colour: refused({ up: 'notacolor' }), precision: refused({ pricePrecision: -1 }), fraction: refused({ pricePrecision: 2.5 }), locale: refused({ locale: '' }),
+      good: refused({ gridLines: 'both', lastPrice: 'label', up: 'rgb(10, 20, 30)', down: '#f7a600', pricePrecision: 3, locale: 'zh-TW' })
+    }
+    await new Promise(resolve => setTimeout(resolve, 150))
+    return { out, kept: chart.getRenderOptions().gridLines }
+  })
+  for (const key of ['grid', 'last', 'flag', 'colour', 'precision', 'fraction', 'locale'] as const) expect(result.out[key], key).not.toBe('accepted')
+  expect(result.out.colour).toContain('CSS colour')
+  expect(result.out.good).toBe('accepted')
+  expect(result.kept).toBe('both')
+  expect(await pageErrors(page)).toEqual([])
+})

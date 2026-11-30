@@ -973,6 +973,20 @@ export class EngineChart {
     if (options.baseline !== undefined && !Number.isFinite(options.baseline)) throw new RangeError('Baseline must be a finite price')
     if (options.chartType === 'point-figure' && options.pointFigureBox === undefined) throw new RangeError('The point-figure chart type needs pointFigureBox, the price height of a box; use the point-figure price mode')
     if (options.pointFigureBox !== undefined && !(Number.isFinite(options.pointFigureBox) && options.pointFigureBox > 0)) throw new RangeError('Point and figure box must be a positive finite price distance')
+    if (options.gridLines !== undefined && !['horizontal', 'vertical', 'both', 'none'].includes(options.gridLines)) throw new RangeError('gridLines must be "horizontal", "vertical", "both" or "none"')
+    if (options.lastPrice !== undefined && !['label-line', 'label', 'none'].includes(options.lastPrice)) throw new RangeError('lastPrice must be "label-line", "label" or "none"')
+    for (const key of ['highLowLines', 'averageLine', 'legend', 'legendCollapsed', 'showTimeAxis'] as const) {
+      if (options[key] !== undefined && typeof options[key] !== 'boolean') throw new TypeError(`${key} must be true or false`)
+    }
+    if (options.pricePrecision !== undefined && !(Number.isInteger(options.pricePrecision) && options.pricePrecision >= 0 && options.pricePrecision <= 20)) throw new RangeError('pricePrecision must be a whole number from 0 to 20')
+    if (options.locale !== undefined) new Intl.NumberFormat(options.locale) // throws a RangeError for a tag that is not BCP 47
+    const css = (this.win as Window & { CSS?: { supports?: (property: string, value: string) => boolean } }).CSS
+    if (css?.supports !== undefined) {
+      for (const key of ['background', 'grid', 'text', 'up', 'down', 'line'] as const) {
+        const value = options[key]
+        if (value !== undefined && !(typeof value === 'string' && css.supports('color', value))) throw new RangeError(`${key} must be a CSS colour`)
+      }
+    }
   }
 
   private readonly pixelRatioChanged = (): void => { this.watchPixelRatio(); this.schedule() }
