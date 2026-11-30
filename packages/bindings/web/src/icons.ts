@@ -8,6 +8,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:segment': `M6 18 18 6${dot(5, 19)}${dot(19, 5)}`,
   'tool:ray': `M6 18 20 4M16.5 4H20v3.5${dot(5, 19)}`,
   'tool:arrow': 'M5 19 18 6M10 6h8v8',
+  'tool:arrow-marker': 'M4 20 10 14 8 12 19 5 12 16 10 14Z',
   'tool:horizontal': `M3 12h6.2M14.8 12H21${dot(12, 12)}`,
   'tool:info-line': `M6 18 18 6${dot(5, 19)}${dot(19, 5)}M13 18h8M13 14h8`,
   'tool:trend-angle': `M5 19 18 7M5 19h14M10 19a5 5 0 0 0-1.6-3.7${dot(5, 19)}${dot(18, 7)}`,

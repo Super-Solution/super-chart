@@ -3,6 +3,11 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.9 (unreleased)
+
+- **Arrow marker drawing tool.** Two points: a shaded block arrow from the first to the second, shaft and head scaled to its length, tip on the second point. Under Annotations in the rail.
+- **Docs.** README, API layers and the web README now count 85 drawing tools.
+
 ## 0.15.8
 
 - **Trend-based fib time drawing tool.** Three points: the time from the first to the second is the unit, and vertical lines stand at 0, 0.382, 0.618, 1, 1.382, 1.618, 2 and 2.618 of it counted from the third. Under Fibonacci in the rail.

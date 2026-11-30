@@ -220,6 +220,15 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
   arc: ({ points: [a, b, c], sink }) => bezier(sink, [a, { x: 2 * b.x - (a.x + c.x) / 2, y: 2 * b.y - (a.y + c.y) / 2 }, c]),
   'double-curve': ({ points: [a, b, c, d], sink }) => bezier(sink, [a, b, c, d]),
   'disjoint-channel': ({ points: [a, b, c], sink }) => sink.polygon([a, b, { x: c.x + b.x - a.x, y: c.y + b.y - a.y }, c]),
+  // A block arrow from A to B, scaled to its length: shaft and head are one shaded outline, the tip on B.
+  'arrow-marker': ({ points: [a, b], sink }) => {
+    const length = distance(a, b)
+    if (!(length > 0)) return
+    const ux = (b.x - a.x) / length, uy = (b.y - a.y) / length, nx = -uy, ny = ux
+    const headLength = length * 0.35, headHalf = length * 0.18, shaftHalf = length * 0.07
+    const at = (along: number, across: number) => ({ x: a.x + ux * along + nx * across, y: a.y + uy * along + ny * across })
+    sink.polygon([at(0, shaftHalf), at(length - headLength, shaftHalf), at(length - headLength, headHalf), b, at(length - headLength, -headHalf), at(length - headLength, -shaftHalf), at(0, -shaftHalf)])
+  },
   'rotated-rectangle': ({ points: [a, b, c], sink }) => {
     const length = distance(a, b)
     if (!(length > 0)) { sink.line(a, c); return }

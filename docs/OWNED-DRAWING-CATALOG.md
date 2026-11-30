@@ -17,6 +17,7 @@ upstream renderer, overlay registry, figure type or runtime import is required.
 | verticalRayLine | vertical-ray | 2 | Vertical ray toward B |
 | verticalSegment | vertical-segment | 2 | Bounded vertical; equal retained timestamps |
 | arrow | arrow | 2 | Directional segment |
+| arrowMarker | arrow-marker | 2 | Shaded block arrow from A to B (shaft and head scale with its length) |
 | arrowUp | arrow-up | 1 | Up-pointing marker at the anchor |
 | arrowDown | arrow-down | 1 | Down-pointing marker at the anchor |
 | priceLine | price-line | 1 | Rightward level with actual anchor price |

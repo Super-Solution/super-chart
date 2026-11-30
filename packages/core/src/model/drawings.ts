@@ -6,7 +6,7 @@ import { validateDrawingImage } from './drawingImage'
 import { projectFreehandDrawing } from './freehandGeometry'
 
 export const DRAWING_TYPES = Object.freeze([
-  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'time-cycles', 'sine-line', 'arrow',
+  'horizontal', 'vertical', 'horizontal-ray', 'cross-line', 'segment', 'ray', 'trend-line', 'info-line', 'trend-angle', 'cyclic-lines', 'time-cycles', 'sine-line', 'arrow', 'arrow-marker',
   'rectangle', 'ellipse', 'circle', 'price-range', 'time-range', 'fibonacci',
   'horizontal-segment', 'vertical-segment', 'vertical-ray', 'parallel-channel', 'price-channel',
   'pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'fibonacci-extension', 'fibonacci-channel',
