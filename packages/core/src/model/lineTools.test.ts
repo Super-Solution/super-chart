@@ -268,3 +268,35 @@ describe('bars pattern', () => {
     expect(draw([[50000, 110], [60000, 115], [10000, 200]])).toEqual([])
   })
 })
+
+describe('trend-based fib time', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 300 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 300 - price })
+  const build = (anchors: Array<[number, number]>): Drawing => ({ id: 'f', type: 'fibonacci-time-extension', anchors: anchors.map(([timestamp, price]) => ({ timestamp, price })) }) as unknown as Drawing
+  it('has three points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('fibonacci-time-extension')
+    expect(drawingAnchorCount('fibonacci-time-extension')).toBe(3)
+  })
+  it('puts vertical lines at Fibonacci multiples of the first-to-second time, counted from the third point', () => {
+    // unit = 100 px (x 100 to 200); the third point is at x = 300
+    const primitives = projectDrawing(build([[10000, 100], [20000, 150], [30000, 120]]), project, bounds)?.primitives ?? []
+    const verticals = (primitives.filter(item => item.kind === 'line') as any[]).filter(item => item.from.x === item.to.x && item.from.y === 0 && item.to.y === 300)
+    expect(verticals.map(item => Math.round(item.from.x * 10) / 10)).toEqual([300, 338.2, 361.8, 400, 438.2, 461.8, 500, 561.8])
+    expect(primitives.filter(item => item.kind === 'text').map((item: any) => item.text)).toEqual(['0', '0.382', '0.618', '1', '1.382', '1.618', '2', '2.618'])
+  })
+  it('puts a label that is too near the previous one on the next row down', () => {
+    // unit 40 px: the labels sit at 0, 15.3, 24.7, 40, 55.3, 64.7, 80 and 104.7 px from the third point
+    const texts = (projectDrawing(build([[10000, 100], [14000, 150], [30000, 120]]), project, bounds)?.primitives ?? []).filter(item => item.kind === 'text') as any[]
+    expect(texts.map(item => item.text)).toEqual(['0', '0.382', '0.618', '1', '1.382', '1.618', '2', '2.618'])
+    expect(texts.map(item => item.position.y - 64)).toEqual([0, 14, 0, 14, 0, 14, 0, 14])
+  })
+  it('a second point earlier than the first runs the levels backwards from the third', () => {
+    const primitives = projectDrawing(build([[20000, 100], [10000, 150], [30000, 120]]), project, bounds)?.primitives ?? []
+    const verticals = (primitives.filter(item => item.kind === 'line') as any[]).filter(item => item.from.x === item.to.x && item.from.y === 0 && item.to.y === 300)
+    expect(verticals.map(item => Math.round(item.from.x * 10) / 10)).toEqual([300, 261.8, 238.2, 200, 161.8, 138.2, 100, 38.2])
+  })
+  it('two points at the same time draw only the segments', () => {
+    const primitives = projectDrawing(build([[10000, 100], [10000, 150], [30000, 120]]), project, bounds)?.primitives ?? []
+    expect(primitives.filter(item => item.kind === 'line')).toHaveLength(2)
+  })
+})
