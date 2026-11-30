@@ -765,7 +765,7 @@ describe('hostile input', () => {
     // The run must have exercised both outcomes, or it proves nothing.
     expect(refused).toBeGreaterThan(50)
     expect(drawn).toBeGreaterThan(50)
-  })
+  }, 30_000) // about 5 s of assertions on its own, so the default limit is a coin toss under a parallel run
 })
 
 describe('input handling', () => {
