@@ -51,10 +51,9 @@ function lines (...entries: Array<readonly [string, string]>): readonly Indicato
 }
 
 /** Reference lines an oscillator is read against (overbought and oversold, zero), drawn dashed in its pane. */
-const LEVELS: Partial<Record<ClassicIndicatorName, readonly number[]>> = {
-  CCI: Object.freeze([-100, 100]), WR: Object.freeze([-80, -20]), MTM: Object.freeze([0]), ROC: Object.freeze([0]),
-  AO: Object.freeze([0]), BIAS: Object.freeze([0]), TRIX: Object.freeze([0])
-}
+const LEVELS = new Map<string, readonly number[]>([
+  ['CCI', [-100, 100]], ['WR', [-80, -20]], ['MTM', [0]], ['ROC', [0]], ['AO', [0]], ['BIAS', [0]], ['TRIX', [0]]
+])
 
 function define (
   name: ClassicIndicatorName,
@@ -82,7 +81,7 @@ function define (
     params: Object.freeze([...defaults]),
     pane,
     figures,
-    ...(LEVELS[name] === undefined ? {} : { levels: LEVELS[name] }),
+    ...(LEVELS.has(name) ? { levels: Object.freeze([...LEVELS.get(name) ?? []]) } : {}),
     // Refuse a bad setting when it is added or changed, not on every later calculation.
     validateParams: (supplied: readonly number[]) => { normalized(supplied) },
     calculate: (bars: readonly MarketBar[], supplied: readonly number[]) => calculate(bars, normalized(supplied))

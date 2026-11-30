@@ -338,7 +338,9 @@ export class EngineIndicators {
     })
     if (definition.levels !== undefined && (!Array.isArray(definition.levels) || definition.levels.length > 8 || definition.levels.some(value => typeof value !== 'number' || !Number.isFinite(value)))) throw new RangeError('Indicator levels must be at most eight finite numbers')
     this.definitions.set(definition.name, Object.freeze({
-      ...definition, params: checkedParams(definition.params ?? []), figures: Object.freeze(figures),
+      ...definition,
+      params: checkedParams(definition.params ?? []),
+      figures: Object.freeze(figures),
       ...(definition.levels === undefined ? {} : { levels: Object.freeze([...definition.levels]) })
     }))
   }

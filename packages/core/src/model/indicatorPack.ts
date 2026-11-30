@@ -88,12 +88,11 @@ function parameters (name: string, supplied: readonly number[], defaults: readon
 }
 
 /** Reference lines an oscillator is read against (overbought and oversold, zero), drawn dashed in its pane. */
-const LEVELS: Partial<Record<TechnicalIndicatorName, readonly number[]>> = {
-  SC_RSI: [30, 70], SC_STOCH: [20, 80], SC_STOCHRSI: [20, 80], SC_MFI: [20, 80], SC_ULTIMATE: [30, 70], SC_CRSI: [30, 70],
-  SC_CHOP: [38.2, 61.8],
-  SC_MACD: [0], SC_PPO: [0], SC_PVO: [0], SC_TSI: [0], SC_CMO: [0], SC_AC: [0], SC_ELDER: [0], SC_COPPOCK: [0], SC_BOP: [0], SC_KST: [0],
-  SC_FORCE: [0], SC_DPO: [0], SC_CHAIKIN_OSC: [0], SC_CMF: [0], SC_VOLOSC: [0], SC_SQUEEZE: [0]
-}
+const LEVELS = new Map<string, readonly number[]>([
+  ['SC_RSI', [30, 70]], ['SC_STOCH', [20, 80]], ['SC_STOCHRSI', [20, 80]], ['SC_MFI', [20, 80]], ['SC_ULTIMATE', [30, 70]], ['SC_CRSI', [30, 70]],
+  ['SC_CHOP', [38.2, 61.8]]
+])
+for (const name of ['SC_MACD', 'SC_PPO', 'SC_PVO', 'SC_TSI', 'SC_CMO', 'SC_AC', 'SC_ELDER', 'SC_COPPOCK', 'SC_BOP', 'SC_KST', 'SC_FORCE', 'SC_DPO', 'SC_CHAIKIN_OSC', 'SC_CMF', 'SC_VOLOSC', 'SC_SQUEEZE']) LEVELS.set(name, [0])
 
 function define (
   name: TechnicalIndicatorName,
@@ -103,7 +102,7 @@ function define (
   figures: readonly IndicatorFigure[],
   calculate: IndicatorDefinition['calculate']
 ): IndicatorDefinition {
-  const levels = LEVELS[name]
+  const levels = LEVELS.get(name)
   const normalized = (supplied: readonly number[]): readonly number[] => parameters(name, supplied, defaults, kinds)
   const compute = (bars: readonly MarketBar[], supplied: readonly number[]): readonly IndicatorRow[] => calculate(bars, normalized(supplied))
   if (name === 'SC_SMA' || name === 'SC_RSI' || name === 'SC_MACD') { ownedKernel(compute, {
