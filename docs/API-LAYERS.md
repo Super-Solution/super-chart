@@ -38,7 +38,7 @@ the chrome (`ui: { headless: true }`).
 
 ## EngineChart
 
-The canvas: three layers (main, drawing, cursor), pan/zoom/inspect gestures, the drawing store (80 tools), indicators,
+The canvas: three layers (main, drawing, cursor), pan/zoom/inspect gestures, the drawing store (81 tools), indicators,
 price scale, render options, replay-safe data application. It has no toolbar and no loader: *you* call
 `setData`, `prependData`, `update`. Use it when the data does not come from a `Datafeed` (a card in a chat, a static
 screenshot, a native shell) or when you build your own chrome.

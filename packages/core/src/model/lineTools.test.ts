@@ -186,3 +186,30 @@ describe('Elliott wave tools', () => {
     expect(primitives.filter(item => item.kind === 'line')).toHaveLength(5 + 3)
   })
 })
+
+describe('time cycles', () => {
+  const bounds = { left: 0, top: 0, right: 1000, bottom: 200 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 100, y: 200 - price })
+  const build = (second: number): Drawing => ({ id: 'c', type: 'time-cycles', anchors: [{ timestamp: 10000, price: 100 }, { timestamp: 20000, price: second }] }) as unknown as Drawing
+  const arches = (second: number) => (projectDrawing(build(second), project, bounds)?.primitives ?? []).filter(item => item.kind === 'line') as any[]
+  it('has two points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('time-cycles')
+    expect(drawingAnchorCount('time-cycles')).toBe(2)
+  })
+  it('stands one half-ellipse per time distance on the first price, as tall as the second price says, across the plot', () => {
+    const lines = arches(130) // width 100 px, base y = 100, peak y = 70; arches start at x = 0, 100, ... 900
+    expect(lines).toHaveLength(10 * 24)
+    expect(lines[0].from).toEqual({ x: 0, y: 100 })
+    const ys = lines.flatMap(item => [item.from.y, item.to.y])
+    expect(Math.min(...ys)).toBeCloseTo(70, 6); expect(Math.max(...ys)).toBeCloseTo(100, 6)
+    // each arch ends where the next begins, on the base line
+    expect(lines[23].to.x).toBeCloseTo(100, 6); expect(lines[23].to.y).toBeCloseTo(100, 6)
+    expect(lines[24].from.x).toBeCloseTo(100, 6)
+  })
+  it('a second price below the first bulges downward; an equal price gives half-circle height', () => {
+    const below = arches(70).flatMap(item => [item.from.y, item.to.y])
+    expect(Math.max(...below)).toBeCloseTo(130, 6)
+    const equal = arches(100).flatMap(item => [item.from.y, item.to.y])
+    expect(Math.min(...equal)).toBeCloseTo(50, 6)
+  })
+})

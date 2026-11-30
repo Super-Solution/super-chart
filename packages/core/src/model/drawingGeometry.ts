@@ -304,6 +304,24 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     sink.line(a, c); sink.line(b, d)
   },
   polyline: ({ points, sink }) => { polyline(sink, points) },
+  // Consecutive half-ellipses standing on the first anchor's price, one per time distance between the two anchors, both ways
+  // across the plot (at most 200). The second anchor's price sets how tall they are and which side they bulge to.
+  'time-cycles': ({ points: [a, b], bounds, sink }) => {
+    const width = Math.abs(b.x - a.x)
+    if (!(width >= 6)) return
+    const rise = Math.abs(b.y - a.y) >= 1 ? b.y - a.y : -width / 2
+    const first = Math.max(Math.floor((bounds.left - a.x) / width), -100), last = Math.min(Math.ceil((bounds.right - a.x) / width) - 1, 99)
+    for (let k = first; k <= last; k++) {
+      const left = a.x + k * width
+      let previous: Point = { x: left, y: a.y }
+      for (let step = 1; step <= 24; step++) {
+        const theta = Math.PI * step / 24
+        const next = { x: left + width * (1 - Math.cos(theta)) / 2, y: a.y + rise * Math.sin(theta) }
+        sink.line(previous, next)
+        previous = next
+      }
+    }
+  },
   'elliott-correction': lettered(['0', 'A', 'B', 'C']),
   'elliott-double-combo': lettered(['0', 'W', 'X', 'Y']),
   'elliott-triple-combo': lettered(['0', 'W', 'X', 'Y', 'X', 'Z']),

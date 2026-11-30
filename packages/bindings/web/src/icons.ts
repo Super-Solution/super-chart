@@ -13,6 +13,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:trend-angle': `M5 19 18 7M5 19h14M10 19a5 5 0 0 0-1.6-3.7${dot(5, 19)}${dot(18, 7)}`,
   'tool:sine-line': 'M2 12C5 4 8 4 12 12S19 20 22 12',
   'tool:cyclic-lines': 'M5 4v16M10 4v16M15 4v16M20 4v16',
+  'tool:time-cycles': 'M2 18a5 8 0 0 1 10 0M12 18a5 8 0 0 1 10 0',
   'tool:cross-line': `M3 12H21M12 3V21${dot(12, 12)}`,
   'tool:horizontal-ray': `M7.8 12H21${dot(6, 12)}`,
   'tool:horizontal-segment': `M7.8 12h8.4${dot(6, 12)}${dot(18, 12)}`,

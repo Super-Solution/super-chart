@@ -6,7 +6,8 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 ## 0.15.7 (unreleased)
 
 - **Tool catalogue test.** Every drawing tool must have an English and a zh-TW name and its own icon, and the tool list must have no duplicates.
-- **Docs.** README, API layers and the web README now count 80 drawing tools.
+- **Time cycles drawing tool.** Two points set the cycle: half-ellipses stand on the first point's price, one per time distance between the points, both ways across the plot (at most 200); the second point's price sets their height and side. Under Lines in the rail.
+- **Docs.** README, API layers and the web README now count 81 drawing tools.
 
 ## 0.15.6
 
