@@ -90,3 +90,17 @@ describe('the Ichimoku cloud', () => {
     }
   })
 })
+
+describe('histograms coloured by change', () => {
+  const define = (extra: Record<string, unknown>, type = 'bar'): IndicatorDefinition => ({ name: 'H', params: [], pane: 'separate', figures: [{ key: 'h', title: 'h', type, ...extra } as IndicatorDefinition['figures'][number]], calculate: bars => bars.map(() => ({ h: 1 })) })
+  it('AO and AC ask for it', () => {
+    expect(CLASSIC_INDICATOR_DEFINITIONS.find(item => item.name === 'AO')?.figures[0].byChange).toBe(true)
+    expect(TECHNICAL_INDICATOR_DEFINITIONS.find(item => item.name === 'SC_AC')?.figures[0].byChange).toBe(true)
+  })
+  it('refuses it on a line, with momentum, or as a non-boolean', () => {
+    expect(() => { new EngineIndicators().register(define({ byChange: true })) }).not.toThrow()
+    for (const bad of [define({ byChange: true }, 'line'), define({ byChange: true, momentum: true }), define({ byChange: 'yes' })]) {
+      expect(() => { new EngineIndicators().register(bad) }).toThrow(TypeError)
+    }
+  })
+})

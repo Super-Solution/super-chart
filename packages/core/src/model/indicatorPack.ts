@@ -435,7 +435,7 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     return rows(['bull', 'bear'], [result.bull, result.bear])
   }),
   define('SC_AC', [5, 34, 5], ['period', 'period', 'period'], 'separate', Object.freeze([
-    Object.freeze({ key: 'ac', title: 'AC', type: 'bar' as const })
+    Object.freeze({ key: 'ac', title: 'AC', type: 'bar' as const, byChange: true })
   ]), (bars, p) => {
     const { high, low } = prices(bars)
     return rows(['ac'], [accelerator(high, low, p[0], p[1], p[2])])

@@ -15,6 +15,8 @@ export interface IndicatorFigure {
   readonly base?: number
   /** Histogram only: colour each bar by its sign and by whether it grew or shrank from the bar before (four shades, as MACD is usually read). */
   readonly momentum?: boolean
+  /** Bar figure only: colour each bar by whether it rose or fell from the bar before (up colour for a rise), not by its sign. */
+  readonly byChange?: boolean
   /** Shade the area between this line and the line of another figure of the same indicator (a band), under the lines. */
   readonly fillTo?: string
   /** With `fillTo`: the shade where this line is above the other, and where it is below (a cloud). The line's own colour when unset. */
@@ -340,6 +342,7 @@ export class EngineIndicators {
       if (figure.base !== undefined && !Number.isFinite(figure.base)) throw new RangeError('Figure base must be finite')
       if (figure.dash !== undefined && (!Array.isArray(figure.dash) || figure.dash.length > 16 || figure.dash.some(value => !Number.isFinite(value) || value < 0))) throw new RangeError('Invalid figure dash pattern')
       if (figure.momentum !== undefined && (typeof figure.momentum !== 'boolean' || (figure.momentum && figure.type !== 'bar'))) throw new TypeError('Only a bar figure can be coloured by momentum')
+      if (figure.byChange !== undefined && (typeof figure.byChange !== 'boolean' || (figure.byChange && (figure.type !== 'bar' || figure.momentum === true)))) throw new TypeError('Only a bar figure can be coloured by change, and not together with momentum')
       if (figure.fillTo !== undefined) {
         const partner = definition.figures.find(other => other.key === figure.fillTo)
         if (figure.type !== 'line' || figure.fillTo === figure.key || partner === undefined || partner.type !== 'line') throw new TypeError('A figure can only be shaded to another line figure of the same indicator')

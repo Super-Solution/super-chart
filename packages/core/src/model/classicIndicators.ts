@@ -292,7 +292,7 @@ export const CLASSIC_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = Obj
     return rows(['roc', 'signal'], [value, sma(value, p[1])])
   }),
   define('PVT', [], lines(['pvt', 'PVT']), bars => priceVolumeTrend(bars)),
-  define('AO', [5, 34], Object.freeze([Object.freeze({ key: 'ao', title: 'AO', type: 'bar' as const })]), (bars, p) => {
+  define('AO', [5, 34], Object.freeze([Object.freeze({ key: 'ao', title: 'AO', type: 'bar' as const, byChange: true })]), (bars, p) => {
     const middle = midpoint(field(bars, 'high'), field(bars, 'low'))
     return rows(['ao'], [subtract(sma(middle, p[0]), sma(middle, p[1]))])
   }),

@@ -471,6 +471,14 @@ export function paintEngineFrame (
             if (own === undefined && !signed && directions === null) directions = new Map(bars.map(bar => [bar.timestamp, direction(bar.open, bar.close)]))
             // `momentum`: each sign has a strong shade (the bar moved away from the base) and a dim one (it moved back).
             const momentum = style?.momentum === true && own === undefined
+            const rose = new Map<number, boolean>()
+            if (style?.byChange === true && own === undefined) {
+              let before: { index: number, value: number } | null = null
+              for (const point of series.points) {
+                rose.set(point.index, before === null || before.index !== point.index - 1 || point.value >= before.value)
+                before = point
+              }
+            }
             const strong = new Map<number, boolean>()
             if (momentum) {
               let before: { index: number, value: number } | null = null
@@ -485,7 +493,7 @@ export function paintEngineFrame (
                 ctx.globalAlpha = bold ? 1 : 0.45
                 const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
                 for (const point of series.points) {
-                  const up = own !== undefined || (signed ? point.value >= base : directions?.get(point.key) !== -1)
+                  const up = own !== undefined || (rose.size > 0 ? rose.get(point.index) === true : signed ? point.value >= base : directions?.get(point.key) !== -1)
                   if (up !== rising || (momentum && strong.get(point.index) !== bold)) continue
                   bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
                 }
