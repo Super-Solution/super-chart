@@ -7,7 +7,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 
 - **Five more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing), `SC_ULCER` (ulcer index), `SC_RVI` (relative vigor index) and `SC_CRSI` (Connors RSI), each in its own pane, searchable in the indicator list.
 - **Docs.** The migration guide counts the indicator catalogue as about 80 (was about 60); the engine doc lists every new indicator.
-- **Test.** The roughly 5-second hostile-input fuzz test of the derived price styles carries a 30 s limit, so a parallel full run no longer times out on it.
+- **Tests.** Every technical-pack indicator is run on six kinds of odd bars (none, one, a flat market, missing volume, NaN closes, huge and tiny prices) and must keep one row per bar with only null or finite numbers; the roughly 5-second hostile-input fuzz test of the derived price styles carries a 30 s limit, so a parallel full run no longer times out on it.
 
 ## 0.15.9
 
