@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Further owned kernels for the technical pack: percentage price oscillator, Chaikin oscillator, detrended price oscillator,
 // linear regression channel, Fisher transform, choppiness index, Coppock curve, balance of power, mass index and Chande
-// momentum oscillator. Pure functions over `Series` (null where a value does not exist yet), built on
+// momentum oscillator, volume oscillator, Elder ray and accelerator oscillator. Pure functions over `Series` (null where a value does not exist yet), built on
 // the kernels in `ta.ts`; a bar with a missing input gives null, never a guess.
 import { adl, ema, highest, isLength, lowest, roc, sma, sum, trueRange, wma, type Series } from './ta'
 
@@ -129,4 +129,28 @@ export function chandeMomentum (src: Series, len: number): Series {
     const l = losses[i]
     return g === null || l === null || g + l === 0 ? null : 100 * (g - l) / (g + l)
   })
+}
+
+/** Volume oscillator: the gap between a fast and a slow EMA of volume as a percent of the slow one. */
+export function volumeOscillator (volume: Series, fast: number, slow: number): Series {
+  const f = ema(volume, fast), s = ema(volume, slow)
+  return volume.map((_, i) => f[i] === null || s[i] === null || s[i] === 0 ? null : 100 * ((f[i] as number) - (s[i] as number)) / (s[i] as number))
+}
+
+/** Elder ray: how far the high rises above (bull power) and the low sinks below (bear power) an EMA of the close. */
+export function elderRay (high: Series, low: Series, close: Series, len: number): { bull: Series, bear: Series } {
+  const mean = ema(close, len)
+  return {
+    bull: high.map((h, i) => h === null || mean[i] === null ? null : h - (mean[i] as number)),
+    bear: low.map((l, i) => l === null || mean[i] === null ? null : l - (mean[i] as number))
+  }
+}
+
+/** Accelerator oscillator: the awesome oscillator (fast minus slow SMA of the median price) minus its own `signal`-bar SMA. */
+export function accelerator (high: Series, low: Series, fast: number, slow: number, signal: number): Series {
+  const median = high.map((h, i) => h === null || low[i] === null ? null : (h + (low[i] as number)) / 2)
+  const f = sma(median, fast), s = sma(median, slow)
+  const awesome = median.map((_, i) => f[i] === null || s[i] === null ? null : (f[i] as number) - (s[i] as number))
+  const base = sma(awesome, signal)
+  return awesome.map((v, i) => v === null || base[i] === null ? null : v - (base[i] as number))
 }

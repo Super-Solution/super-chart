@@ -3,10 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.9 (unreleased)
+## 0.15.9
 
 - **Arrow marker drawing tool.** Two points: a shaded block arrow from the first to the second, shaft and head scaled to its length, tip on the second point. Under Annotations in the rail.
-- **Five more technical-pack indicators.** `SC_CHOP` (choppiness index), `SC_COPPOCK` (Coppock curve), `SC_BOP` (balance of power), `SC_MASS` (mass index) and `SC_CMO` (Chande momentum oscillator), each in its own pane, searchable in the indicator list.
+- **Eight more technical-pack indicators.** `SC_CHOP` (choppiness index), `SC_COPPOCK` (Coppock curve), `SC_BOP` (balance of power), `SC_MASS` (mass index), `SC_CMO` (Chande momentum oscillator), `SC_VOLOSC` (volume oscillator), `SC_ELDER` (Elder ray, bull and bear power) and `SC_AC` (accelerator oscillator), each in its own pane, searchable in the indicator list.
 - **Docs.** README, API layers and the web README now count 85 drawing tools; the engine doc lists the new indicators.
 
 ## 0.15.8

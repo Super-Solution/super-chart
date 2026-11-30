@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceOfPower, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
+import { accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
 import { ema, sma } from './ta'
 
 const ramp = Array.from({ length: 40 }, (_, i) => 100 + i)
@@ -137,5 +137,38 @@ describe('chandeMomentum', () => {
   })
   it('gives null when nothing moved', () => {
     expect(chandeMomentum(new Array(20).fill(5), 9)[15]).toBeNull()
+  })
+})
+
+describe('volumeOscillator', () => {
+  it('is zero for steady volume and positive when volume is picking up', () => {
+    expect(volumeOscillator(new Array(30).fill(100), 5, 10)[29]).toBeCloseTo(0, 10)
+    expect(volumeOscillator(Array.from({ length: 30 }, (_, i) => 100 + i * 5), 5, 10)[29] as number).toBeGreaterThan(0)
+  })
+  it('gives null where the slow EMA is zero', () => {
+    expect(volumeOscillator(new Array(30).fill(0), 5, 10).every(v => v === null)).toBe(true)
+  })
+})
+
+describe('elderRay', () => {
+  it('measures the high and the low against the EMA of the close', () => {
+    const close = new Array(30).fill(10), high = new Array(30).fill(12), low = new Array(30).fill(9)
+    const { bull, bear } = elderRay(high, low, close, 13)
+    expect(bull[29]).toBeCloseTo(2, 10)
+    expect(bear[29]).toBeCloseTo(-1, 10)
+    expect(bull[5]).toBeNull()
+  })
+})
+
+describe('accelerator', () => {
+  it('is zero on a straight line, where the awesome oscillator is constant', () => {
+    const line = Array.from({ length: 80 }, (_, i) => 100 + i)
+    const out = accelerator(line.map(v => v + 1), line.map(v => v - 1), 5, 34, 5)
+    expect(out[79]).toBeCloseTo(0, 8)
+    expect(out[20]).toBeNull()
+  })
+  it('turns negative when the climb stalls and prices roll over', () => {
+    const roll = Array.from({ length: 80 }, (_, i) => 100 + (i < 50 ? i : 100 - i))
+    expect(accelerator(roll.map(v => v + 1), roll.map(v => v - 1), 5, 34, 5)[60] as number).toBeLessThan(0)
   })
 })

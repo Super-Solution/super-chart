@@ -89,6 +89,9 @@ export const INDICATOR_INFO: Readonly<Record<string, IndicatorInfo>> = Object.fr
   SC_BOP: info('Balance of Power', 'momentum', 'bop balance of power 力量平衡'),
   SC_MASS: info('Mass Index', 'volatility', 'mass index reversal bulge 質量指標'),
   SC_CMO: info('Chande Momentum Oscillator', 'momentum', 'cmo chande momentum 錢德動量'),
+  SC_VOLOSC: info('Volume Oscillator', 'volume', 'volosc volume oscillator 成交量震盪'),
+  SC_ELDER: info('Elder Ray', 'momentum', 'elder ray bull bear power 艾達透視 多空力量'),
+  SC_AC: info('Accelerator Oscillator', 'momentum', 'ac accelerator oscillator bill williams 加速震盪'),
   SC_CHANDELIER: info('Chandelier Exit', 'volatility', 'chandelier exit 吊燈停損')
 })
 

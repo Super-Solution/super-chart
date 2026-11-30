@@ -109,6 +109,9 @@ and, except Pivot Points, an entry in both indicator servers (see [INDICATORS-SE
 | SC_BOP (14) | separate | balance of power `(close - open) / (high - low)`, simple-averaged over `len`; a bar with no range has no reading, so it leaves a gap in the average |
 | SC_MASS (9, 25) | separate | mass index: the sum over `sumLen` bars of the EMA of the high-low range over the EMA of that EMA |
 | SC_CMO (9) | separate | Chande momentum oscillator `100 * (gains - losses) / (gains + losses)` of the close over `len` bars; null when nothing moved |
+| SC_VOLOSC (5, 10) | separate | `100 * (fast EMA - slow EMA) / slow EMA` of volume; null where the slow EMA is zero |
+| SC_ELDER (13) | separate | Elder ray as histograms: bull power (high minus the EMA of the close) and bear power (low minus it) |
+| SC_AC (5, 34, 5) | separate | accelerator oscillator as a histogram: the awesome oscillator (fast minus slow SMA of the median price) minus its `signal`-bar SMA |
 
 Limits stated plainly. SC_ZIGZAG **repaints**: a pivot is only known after price reverses, so earlier legs move as bars
 arrive and the line is not a historical signal; it is a drawing aid and must not be backtested. SC_PIVOTS buckets by fixed
