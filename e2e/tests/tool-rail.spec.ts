@@ -113,7 +113,7 @@ test('the magnet snaps a placed point to a real open, high, low or close', async
     // The harness prices follow the wall clock, so on some hours a neighbouring bar's open, high, low or close sits nearer
     // the aim point than this bar's high. Take the last bar whose high is clearly the nearest of all of them.
     const dist = (a: { x: number, y: number }, b: { x: number, y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
-    for (let i = bars.length - 2; i >= bars.length - 30; i--) {
+    for (let i = bars.length - 2; i >= bars.length - 120; i--) {
       const bar = bars[i], p = frame.project(bar.timestamp, bar.high), aim = { x: p.x + 1, y: p.y - 6 }
       const own = dist(aim, p)
       let clear = true
@@ -125,7 +125,7 @@ test('the magnet snaps a placed point to a real open, high, low or close', async
       }
       if (clear) return { x: host.x + aim.x, y: host.y + aim.y, bar }
     }
-    throw new Error('no bar with an isolated high in the last 30')
+    throw new Error('no bar with an isolated high in the last 120')
   })
   await pickTool(page, '#rail-magnet', 'horizontal')
   await page.mouse.click(near.x, near.y)
