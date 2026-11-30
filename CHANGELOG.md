@@ -6,6 +6,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 ## 0.15.12 (unreleased)
 
 - **Search the Indicators menu by the Chinese name it shows.** With `zh-TW` the menu listed "赫爾移動平均線" but typing 赫爾 or 考夫曼 found nothing (47 of the indicators could not be found by their own Chinese name); the search now also matches the name in the viewer's language, in the menu and the command palette. In core, `searchIndicators(names, query, alsoNamed?)` takes that second name.
+- **A bad setting on a technical-pack indicator is refused when it is given.** `addIndicator({ name: 'SC_KST', params: [0] })` and `updateIndicator(id, { params: [-1] })` were accepted, and the indicator then threw on every redraw (an uncaught error each frame, the setting stuck in the list). They now throw at once, as the classic indicators already did, and the Indicators editor shows the message.
 
 ## 0.15.11
 

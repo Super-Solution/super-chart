@@ -1,4 +1,4 @@
-import { test, expect, openHarness } from './fixtures'
+import { test, expect, openHarness, pageErrors } from './fixtures'
 
 // The viewer's appearance choices (last price, candle colours) and the data export. They read options and files, not pixels.
 
@@ -246,4 +246,22 @@ test('in Traditional Chinese the Indicators search finds an indicator by the Chi
   })
   expect(found.hull).toEqual(['SC_HMA'])
   expect(found.kaufman).toEqual(['SC_KAMA'])
+})
+
+test('a technical-pack indicator with a bad setting is refused when added or changed, and the chart keeps drawing', async ({ page }) => {
+  await mount(page)
+  const state = await page.evaluate(async () => {
+    const chart = (window as any).pro.chart
+    const message = (run: () => void): string => { try { run(); return 'accepted' } catch (error) { return String(error) } }
+    const refusedAdd = message(() => chart.addIndicator({ name: 'SC_KST', params: [0] }))
+    chart.addIndicator({ name: 'SC_KST' })
+    const id = chart.listIndicators().find((item: any) => item.name === 'SC_KST').id
+    const refusedUpdate = message(() => chart.updateIndicator(id, { params: [-1] }))
+    await new Promise(resolve => setTimeout(resolve, 200))
+    return { refusedAdd, refusedUpdate, kst: chart.listIndicators().filter((item: any) => item.name === 'SC_KST').map((item: any) => item.params.join(',')) }
+  })
+  expect(state.refusedAdd).toContain('positive safe integers')
+  expect(state.refusedUpdate).toContain('positive safe integers')
+  expect(state.kst).toEqual(['10,15,20,30,10,10,10,15,9'])
+  expect(await pageErrors(page)).toEqual([])
 })
