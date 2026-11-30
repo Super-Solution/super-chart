@@ -5,7 +5,8 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 
 ## 0.15.10 (unreleased)
 
-- **Three more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing) and `SC_ULCER` (ulcer index), each in its own pane, searchable in the indicator list.
+- **Five more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing), `SC_ULCER` (ulcer index), `SC_RVI` (relative vigor index) and `SC_CRSI` (Connors RSI), each in its own pane, searchable in the indicator list.
+- **Test.** The roughly 5-second hostile-input fuzz test of the derived price styles carries a 30 s limit, so a parallel full run no longer times out on it.
 
 ## 0.15.9
 

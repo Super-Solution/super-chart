@@ -95,6 +95,8 @@ export const INDICATOR_INFO: Readonly<Record<string, IndicatorInfo>> = Object.fr
   SC_PVO: info('Percentage Volume Oscillator', 'volume', 'pvo percentage volume oscillator 成交量百分比震盪'),
   SC_KST: info('Know Sure Thing', 'momentum', 'kst know sure thing pring 確然指標'),
   SC_ULCER: info('Ulcer Index', 'volatility', 'ulcer index drawdown 潰瘍指數 回落'),
+  SC_RVI: info('Relative Vigor Index', 'momentum', 'rvi relative vigor index 相對活力指標'),
+  SC_CRSI: info('Connors RSI', 'momentum', 'crsi connors rsi 康納斯 相對強弱'),
   SC_CHANDELIER: info('Chandelier Exit', 'volatility', 'chandelier exit 吊燈停損')
 })
 

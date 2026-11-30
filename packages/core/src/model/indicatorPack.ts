@@ -5,7 +5,7 @@ import {
   stochRsi, mfi, bbPercent, supertrend, ichimoku, wma, hma, vwma, dema, tema, kama,
   aroon, adl, cmf, forceIndex, vortex, tsi, ultimate, zigzag, pivotPoints, chandelier, periodBucket, stdev, type Series
 } from '../ta'
-import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator, knowSureThing, ulcerIndex } from '../taExtra'
+import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator, knowSureThing, ulcerIndex, relativeVigor, connorsRsi } from '../taExtra'
 import { previousRangeHighLow } from '../analysis/previousRangeHighLow'
 import { supportResistance } from '../analysis/supportResistance'
 import type { EngineIndicators, IndicatorDefinition, IndicatorFigure, IndicatorRow } from './indicators'
@@ -21,7 +21,8 @@ export const TECHNICAL_INDICATOR_NAMES = Object.freeze([
   'SC_PPO', 'SC_CHAIKIN_OSC', 'SC_DPO', 'SC_LINREG', 'SC_FISHER', 'SC_STDEV',
   'SC_CHOP', 'SC_COPPOCK', 'SC_BOP', 'SC_MASS', 'SC_CMO',
   'SC_VOLOSC', 'SC_ELDER', 'SC_AC',
-  'SC_PVO', 'SC_KST', 'SC_ULCER'
+  'SC_PVO', 'SC_KST', 'SC_ULCER',
+  'SC_RVI', 'SC_CRSI'
 ] as const)
 
 export type TechnicalIndicatorName = typeof TECHNICAL_INDICATOR_NAMES[number]
@@ -437,6 +438,14 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
   }),
   define('SC_ULCER', [14], ['period'], 'separate', lines(['ulcer', 'Ulcer Index']), (bars, p) => {
     return rows(['ulcer'], [ulcerIndex(priceSeries(bars, 'close'), p[0])])
+  }),
+  define('SC_RVI', [10], ['period'], 'separate', lines(['rvi', 'RVI'], ['signal', 'Signal']), (bars, p) => {
+    const { high, low, close } = prices(bars)
+    const result = relativeVigor(priceSeries(bars, 'open'), high, low, close, p[0])
+    return rows(['rvi', 'signal'], [result.rvi, result.signal])
+  }),
+  define('SC_CRSI', [3, 2, 100], ['period', 'period', 'period'], 'separate', lines(['crsi', 'Connors RSI']), (bars, p) => {
+    return rows(['crsi'], [connorsRsi(priceSeries(bars, 'close'), p[0], p[1], p[2])])
   }),
   define('SC_SR', [5, 500], ['period', 'period'], 'price', tinted(
     ['r1', 'Resistance 1', DOWN, [6, 4]], ['r2', 'Resistance 2', DOWN, [2, 4]], ['r3', 'Resistance 3', DOWN, [1, 4]],

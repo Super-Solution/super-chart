@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { knowSureThing, ulcerIndex, accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
+import { connorsRsi, relativeVigor, knowSureThing, ulcerIndex, accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
 import { ema, sma } from './ta'
 
 const ramp = Array.from({ length: 40 }, (_, i) => 100 + i)
@@ -196,5 +196,33 @@ describe('ulcerIndex', () => {
   })
   it('is null before a full window exists', () => {
     expect(ulcerIndex(ramp, 14)[5]).toBeNull()
+  })
+})
+
+describe('relativeVigor', () => {
+  it('is 1 when every bar closes on its high from its open at the low, and reads from the fourth bar on', () => {
+    const open = new Array(30).fill(10), low = new Array(30).fill(10), high = new Array(30).fill(12), close = new Array(30).fill(12)
+    const { rvi, signal } = relativeVigor(open, high, low, close, 10)
+    expect(rvi[11]).toBeNull()
+    expect(rvi[12]).toBeCloseTo(1, 10)
+    expect(signal[15]).toBeCloseTo(1, 10)
+  })
+  it('gives null where every bar has no range', () => {
+    const flat = new Array(30).fill(5)
+    expect(relativeVigor(flat, flat, flat, flat, 10).rvi.every(v => v === null)).toBe(true)
+  })
+})
+
+describe('connorsRsi', () => {
+  it('stays within 0 to 100 and is high after a long climb, low after a long fall', () => {
+    const up = Array.from({ length: 150 }, (_, i) => 100 + i * 0.5 + Math.sin(i) * 0.3)
+    const down = Array.from({ length: 150 }, (_, i) => 200 - i * 0.5 + Math.sin(i) * 0.3)
+    const hi = connorsRsi(up, 3, 2, 100)[149] as number, lo = connorsRsi(down, 3, 2, 100)[149] as number
+    expect(hi).toBeGreaterThan(50); expect(lo).toBeLessThan(50)
+    for (const v of connorsRsi(up, 3, 2, 100)) if (v !== null) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(100) }
+  })
+  it('is null until the rank window and the RSIs exist', () => {
+    expect(connorsRsi(ramp, 3, 2, 100).every(v => v === null)).toBe(true)
+    expect(connorsRsi(ramp, 3, 2, 20)[10]).toBeNull()
   })
 })

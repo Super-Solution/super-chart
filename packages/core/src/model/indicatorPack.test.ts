@@ -58,6 +58,6 @@ describe('the 0.13 indicator definitions', () => {
   })
   it('puts price-scale indicators on the price pane and oscillators in their own', () => {
     for (const name of ['SC_ZIGZAG', 'SC_PIVOTS', 'SC_CHANDELIER', 'SC_SR', 'SC_LINREG']) expect(definition(name).pane, name).toBe('price')
-    for (const name of ['SC_AROON', 'SC_CMF', 'SC_ADL', 'SC_FORCE', 'SC_VORTEX', 'SC_TSI', 'SC_ULTIMATE', 'SC_PPO', 'SC_CHAIKIN_OSC', 'SC_DPO', 'SC_FISHER', 'SC_STDEV', 'SC_CHOP', 'SC_COPPOCK', 'SC_BOP', 'SC_MASS', 'SC_CMO', 'SC_VOLOSC', 'SC_ELDER', 'SC_AC', 'SC_PVO', 'SC_KST', 'SC_ULCER']) expect(definition(name).pane, name).toBe('separate')
+    for (const name of ['SC_AROON', 'SC_CMF', 'SC_ADL', 'SC_FORCE', 'SC_VORTEX', 'SC_TSI', 'SC_ULTIMATE', 'SC_PPO', 'SC_CHAIKIN_OSC', 'SC_DPO', 'SC_FISHER', 'SC_STDEV', 'SC_CHOP', 'SC_COPPOCK', 'SC_BOP', 'SC_MASS', 'SC_CMO', 'SC_VOLOSC', 'SC_ELDER', 'SC_AC', 'SC_PVO', 'SC_KST', 'SC_ULCER', 'SC_RVI', 'SC_CRSI']) expect(definition(name).pane, name).toBe('separate')
   })
 })

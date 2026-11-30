@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Further owned kernels for the technical pack: percentage price oscillator, Chaikin oscillator, detrended price oscillator,
 // linear regression channel, Fisher transform, choppiness index, Coppock curve, balance of power, mass index and Chande
-// momentum oscillator, volume oscillator, Elder ray, accelerator oscillator, know sure thing and ulcer index. Pure functions over `Series` (null where a value does not exist yet), built on
+// momentum oscillator, volume oscillator, Elder ray, accelerator oscillator, know sure thing, ulcer index, relative vigor index and Connors RSI. Pure functions over `Series` (null where a value does not exist yet), built on
 // the kernels in `ta.ts`; a bar with a missing input gives null, never a guess.
-import { adl, ema, highest, isLength, lowest, roc, sma, sum, trueRange, wma, type Series } from './ta'
+import { adl, ema, highest, isLength, lowest, roc, rsi, sma, sum, trueRange, wma, type Series } from './ta'
 
 const nulls = (n: number): Series => new Array<number | null>(n).fill(null)
 
@@ -179,4 +179,45 @@ export function ulcerIndex (src: Series, len: number): Series {
   const squares = drawdown.map(v => v === null ? null : v * v)
   const mean = sma(squares, len)
   return mean.map(v => v === null ? null : Math.sqrt(v))
+}
+
+/** Relative vigor index: closes tend to end near their highs in an uptrend, so the smoothed (close - open) over the smoothed (high - low) leans positive; the signal is a 1-2-2-1 weighted average of it. */
+export function relativeVigor (open: Series, high: Series, low: Series, close: Series, len: number): { rvi: Series, signal: Series } {
+  const swma = (src: Series): Series => src.map((v, i) => {
+    const a = src[i - 3], b = src[i - 2], c = src[i - 1]
+    return v === null || a === undefined || b === undefined || c === undefined || a === null || b === null || c === null ? null : (a + 2 * b + 2 * c + v) / 6
+  })
+  const body = swma(close.map((c, i) => c === null || open[i] === null ? null : c - (open[i] as number)))
+  const range = swma(high.map((h, i) => h === null || low[i] === null ? null : h - (low[i] as number)))
+  const top = sma(body, len), bottom = sma(range, len)
+  const rvi = top.map((v, i) => v === null || bottom[i] === null || bottom[i] === 0 ? null : v / (bottom[i] as number))
+  return { rvi, signal: swma(rvi) }
+}
+
+/**
+ * Connors RSI: the average of three readings, each 0 to 100: a short RSI of the close, an RSI of the up/down streak (consecutive
+ * higher closes count +1, +2, ..., lower closes -1, -2, ..., an unchanged close resets to 0) and the percent rank of the latest
+ * one-bar rate of change among the `rankLen` before it.
+ */
+export function connorsRsi (src: Series, rsiLen: number, streakLen: number, rankLen: number): Series {
+  const n = src.length, out = nulls(n)
+  if (!isLength(rankLen)) return out
+  const streak = nulls(n)
+  let run = 0
+  for (let i = 1; i < n; i++) {
+    const v = src[i], p = src[i - 1]
+    if (v === null || p === null) { run = 0; continue }
+    run = v > p ? (run > 0 ? run + 1 : 1) : v < p ? (run < 0 ? run - 1 : -1) : 0
+    streak[i] = run
+  }
+  const price = rsi(src, rsiLen), streakRsi = rsi(streak, streakLen), change = roc(src, 1)
+  for (let i = rankLen; i < n; i++) {
+    const now = change[i], a = price[i], b = streakRsi[i]
+    if (now === null || a === null || b === null) continue
+    let below = 0, seen = 0
+    for (let k = i - rankLen; k < i; k++) { const before = change[k]; if (before === null) continue; seen++; if (before <= now) below++ }
+    if (seen === 0) continue
+    out[i] = (a + b + 100 * below / seen) / 3
+  }
+  return out
 }

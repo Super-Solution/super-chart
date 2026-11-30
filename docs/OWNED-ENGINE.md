@@ -115,6 +115,8 @@ and, except Pivot Points, an entry in both indicator servers (see [INDICATORS-SE
 | SC_PVO (12, 26, 9) | separate | the percentage price oscillator of volume: `100 * (fast EMA - slow EMA) / slow EMA`, an EMA signal and their histogram |
 | SC_KST (10, 15, 20, 30, 10, 10, 10, 15, 9) | separate | know sure thing: four rates of change (percent), each simple-averaged, weighted 1 to 4 and summed, with a simple-average signal; the nine settings are the four rate lengths, the four average lengths and the signal length |
 | SC_ULCER (14) | separate | ulcer index: the root mean square over `len` bars of each close's percent drop below the highest close of the `len` bars ending at it |
+| SC_RVI (10) | separate | relative vigor index: the `len`-bar average of (close - open) over that of (high - low), each first smoothed 1-2-2-1 over four bars, with a 1-2-2-1 signal; null where the range sums to zero |
+| SC_CRSI (3, 2, 100) | separate | Connors RSI: the mean of an RSI of the close, an RSI of the up/down streak and the percent rank (values at or below it) of the latest one-bar rate of change among the `rank` bars before it |
 
 Limits stated plainly. SC_ZIGZAG **repaints**: a pivot is only known after price reverses, so earlier legs move as bars
 arrive and the line is not a historical signal; it is a drawing aid and must not be backtested. SC_PIVOTS buckets by fixed
