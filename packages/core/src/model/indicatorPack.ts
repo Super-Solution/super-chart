@@ -211,7 +211,7 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     return rows(['rsi'], [rsi(priceSeries(bars, 'close'), p[0])])
   }),
   define('SC_MACD', [12, 26, 9], ['period', 'period', 'period'], 'separate', Object.freeze([
-    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const }),
+    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const, momentum: true }),
     Object.freeze({ key: 'dif', title: 'MACD', type: 'line' as const }),
     Object.freeze({ key: 'dea', title: 'Signal', type: 'line' as const })
   ]), (bars, p) => {
@@ -378,7 +378,7 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     return rows(['long', 'short'], [result.long, result.short])
   }),
   define('SC_PPO', [12, 26, 9], ['period', 'period', 'period'], 'separate', Object.freeze([
-    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const }),
+    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const, momentum: true }),
     Object.freeze({ key: 'ppo', title: 'PPO', type: 'line' as const }),
     Object.freeze({ key: 'signal', title: 'Signal', type: 'line' as const })
   ]), (bars, p) => {
@@ -440,7 +440,7 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     return rows(['ac'], [accelerator(high, low, p[0], p[1], p[2])])
   }),
   define('SC_PVO', [12, 26, 9], ['period', 'period', 'period'], 'separate', Object.freeze([
-    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const }),
+    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const, momentum: true }),
     Object.freeze({ key: 'pvo', title: 'PVO', type: 'line' as const }),
     Object.freeze({ key: 'signal', title: 'Signal', type: 'line' as const })
   ]), (bars, p) => {

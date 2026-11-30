@@ -54,3 +54,21 @@ describe('shaded bands', () => {
     }
   })
 })
+
+describe('momentum-coloured histograms', () => {
+  const figure = (extra: Record<string, unknown>): IndicatorDefinition['figures'][number] => ({ key: 'h', title: 'h', type: 'bar', ...extra } as IndicatorDefinition['figures'][number])
+  it('MACD, PPO and PVO histograms ask for it', () => {
+    for (const name of ['SC_MACD', 'SC_PPO', 'SC_PVO']) expect(TECHNICAL_INDICATOR_DEFINITIONS.find(item => item.name === name)?.figures.find(item => item.key === 'hist')?.momentum, name).toBe(true)
+    const registry = new EngineIndicators()
+    registry.add({ name: 'MACD' })
+    const bars = Array.from({ length: 60 }, (_, i) => ({ timestamp: i * 60_000, open: 10, high: 12, low: 9, close: 10 + i % 7, volume: 1 }))
+    expect(registry.compute(bars)[0].figures.find(item => item.key === 'hist')?.momentum).toBe(true)
+  })
+  it('refuses momentum on a line or a non-boolean', () => {
+    const define = (item: IndicatorDefinition['figures'][number]): IndicatorDefinition => ({ name: 'M', params: [], pane: 'separate', figures: [item], calculate: bars => bars.map(() => ({ h: 1 })) })
+    expect(() => { new EngineIndicators().register(define(figure({}))) }).not.toThrow()
+    expect(() => { new EngineIndicators().register(define(figure({ momentum: true }))) }).not.toThrow()
+    expect(() => { new EngineIndicators().register(define(figure({ type: 'line', momentum: true }))) }).toThrow(TypeError)
+    expect(() => { new EngineIndicators().register(define(figure({ momentum: 'yes' }))) }).toThrow(TypeError)
+  })
+})

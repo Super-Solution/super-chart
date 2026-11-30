@@ -13,6 +13,8 @@ export interface IndicatorFigure {
   readonly dash?: readonly number[]
   /** Histogram origin in indicator units. */
   readonly base?: number
+  /** Histogram only: colour each bar by its sign and by whether it grew or shrank from the bar before (four shades, as MACD is usually read). */
+  readonly momentum?: boolean
   /** Shade the area between this line and the line of another figure of the same indicator (a band), under the lines. */
   readonly fillTo?: string
 }
@@ -232,7 +234,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     params: [12, 26, 9],
     pane: 'separate',
     figures: [
-      { key: 'dif', title: 'DIF', type: 'line' }, { key: 'dea', title: 'DEA', type: 'line' }, { key: 'hist', title: 'MACD', type: 'bar' }
+      { key: 'dif', title: 'DIF', type: 'line' }, { key: 'dea', title: 'DEA', type: 'line' }, { key: 'hist', title: 'MACD', type: 'bar', momentum: true }
     ],
     levels: [0],
     calculate: (bars, p) => {
@@ -335,6 +337,7 @@ export class EngineIndicators {
       if (figure.lineWidth !== undefined && (!Number.isFinite(figure.lineWidth) || figure.lineWidth <= 0 || figure.lineWidth > 32)) throw new RangeError('Figure width must be greater than zero and at most 32')
       if (figure.base !== undefined && !Number.isFinite(figure.base)) throw new RangeError('Figure base must be finite')
       if (figure.dash !== undefined && (!Array.isArray(figure.dash) || figure.dash.length > 16 || figure.dash.some(value => !Number.isFinite(value) || value < 0))) throw new RangeError('Invalid figure dash pattern')
+      if (figure.momentum !== undefined && (typeof figure.momentum !== 'boolean' || (figure.momentum && figure.type !== 'bar'))) throw new TypeError('Only a bar figure can be coloured by momentum')
       if (figure.fillTo !== undefined) {
         const partner = definition.figures.find(other => other.key === figure.fillTo)
         if (figure.type !== 'line' || figure.fillTo === figure.key || partner === undefined || partner.type !== 'line') throw new TypeError('A figure can only be shaded to another line figure of the same indicator')

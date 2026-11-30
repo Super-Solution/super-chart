@@ -453,15 +453,29 @@ export function paintEngineFrame (
             const zero = series.zeroY !== undefined ? series.zeroY : Math.max(g.top, Math.min(g.bottom, m.y(base)))
             const signed = series.points.some(point => point.value < base), barSpacing = meanSpacing(series.points.map(point => point.x))
             if (own === undefined && !signed && directions === null) directions = new Map(bars.map(bar => [bar.timestamp, direction(bar.open, bar.close)]))
-            for (const rising of [true, false]) {
-              ctx.fillStyle = own ?? (rising ? p.upBar : p.downBar)
-              const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
+            // `momentum`: each sign has a strong shade (the bar moved away from the base) and a dim one (it moved back).
+            const momentum = style?.momentum === true && own === undefined
+            const strong = new Map<number, boolean>()
+            if (momentum) {
+              let before: { index: number, value: number } | null = null
               for (const point of series.points) {
-                const up = own !== undefined || (signed ? point.value >= base : directions?.get(point.key) !== -1)
-                if (up !== rising) continue
-                bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
+                strong.set(point.index, before === null || before.index !== point.index - 1 || (point.value >= base ? point.value >= before.value : point.value <= before.value))
+                before = point
               }
-              bars.end()
+            }
+            for (const rising of [true, false]) {
+              for (const bold of momentum ? [true, false] : [true]) {
+                ctx.fillStyle = own ?? (rising ? p.upBar : p.downBar)
+                ctx.globalAlpha = bold ? 1 : 0.45
+                const bars = rectPainter(ctx, 'fill', half * 2, barSpacing)
+                for (const point of series.points) {
+                  const up = own !== undefined || (signed ? point.value >= base : directions?.get(point.key) !== -1)
+                  if (up !== rising || (momentum && strong.get(point.index) !== bold)) continue
+                  bars.add(point.x - half, Math.min(zero, point.y), half * 2, Math.max(1, Math.abs(point.y - zero)))
+                }
+                bars.end()
+                ctx.globalAlpha = 1
+              }
               if (own !== undefined) break
             }
             continue
