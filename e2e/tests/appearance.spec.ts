@@ -212,3 +212,18 @@ test('the Indicators menu names indicators in the chosen language and falls back
   expect(state.chinese).toEqual(['盤整指數(CHOP)', '移動平均線'])
   expect(state.back).toBe('Choppiness Index')
 })
+
+test('an indicator editor row is labelled with the legend name, not the registry name (no SC_ prefix)', async ({ page }) => {
+  await mount(page)
+  const labels = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    pro.chart.addIndicator({ name: 'SC_KST' })
+    const menu = [...document.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent?.includes('Indicators'))!
+    menu.open = true
+    await new Promise(resolve => setTimeout(resolve, 100))
+    return [...document.querySelectorAll('[aria-label]')].map(node => node.getAttribute('aria-label') ?? '').filter(label => /KST/.test(label))
+  })
+  expect(labels.length).toBeGreaterThanOrEqual(4)
+  expect(labels.some(label => label.includes('SC_'))).toBe(false)
+  expect(labels).toContain('KST parameters')
+})

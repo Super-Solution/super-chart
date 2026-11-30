@@ -702,10 +702,10 @@ export class ChartWorkspace {
         settings.className = 'sc-indicator'; settings.dataset.indicator = indicator.id; settings.open = expanded.has(indicator.id)
         title.textContent = `${this.indicatorName(indicator.name)}${indicator.params.length === 0 ? '' : ` (${indicator.params.join(', ')})`}${indicator.visible ? '' : ` ${this.t('indicators.hidden')}`}`
         const params = this.node('input'); params.type = 'text'; params.value = indicator.params.join(',')
-        params.setAttribute('aria-label', this.t('indicators.params.named', { name: indicator.name })); params.className = 'sc-input'; params.dataset.control = 'params'; params.autocomplete = 'off'; params.spellcheck = false
-        const pane = this.select(this.t('indicators.pane.named', { name: indicator.name }), [['price', () => this.t('indicators.pane.price')], ['overlay', () => this.t('indicators.pane.overlay')], ['separate', () => this.t('indicators.pane.separate')]], indicator.pane, true)
+        params.setAttribute('aria-label', this.t('indicators.params.named', { name: indicatorShortName(indicator.name) })); params.className = 'sc-input'; params.dataset.control = 'params'; params.autocomplete = 'off'; params.spellcheck = false
+        const pane = this.select(this.t('indicators.pane.named', { name: indicatorShortName(indicator.name) }), [['price', () => this.t('indicators.pane.price')], ['overlay', () => this.t('indicators.pane.overlay')], ['separate', () => this.t('indicators.pane.separate')]], indicator.pane, true)
         const group = this.node('input'); group.type = 'text'; group.value = indicator.paneId ?? ''; group.maxLength = 128
-        group.setAttribute('aria-label', this.t('indicators.group.named', { name: indicator.name })); group.placeholder = this.t('indicators.group.placeholder'); group.className = 'sc-input'; group.dataset.control = 'group'; pane.dataset.control = 'pane'
+        group.setAttribute('aria-label', this.t('indicators.group.named', { name: indicatorShortName(indicator.name) })); group.placeholder = this.t('indicators.group.placeholder'); group.className = 'sc-input'; group.dataset.control = 'group'; pane.dataset.control = 'pane'
         group.disabled = pane.value !== 'separate'; pane.onchange = () => { group.disabled = pane.value !== 'separate' }
         const apply = this.button(this.t('indicators.apply'), () => this.run(() => {
           const raw = params.value.trim(), values = raw === '' ? [] : raw.split(',').map(value => {
@@ -721,7 +721,7 @@ export class ChartWorkspace {
         const remove = this.button(this.t('indicators.remove'), () => {
           this.run(() => { this.chart.removeIndicator(indicator.id) })
         })
-        remove.setAttribute('aria-label', this.t('indicators.remove.named', { name: indicator.name, params: indicator.params.join(',') }))
+        remove.setAttribute('aria-label', this.t('indicators.remove.named', { name: indicatorShortName(indicator.name), params: indicator.params.join(',') }))
         apply.classList.add('sc-primary'); apply.dataset.control = 'apply'; toggle.dataset.control = 'toggle'; remove.dataset.control = 'remove'
         toggle.setAttribute('aria-pressed', String(indicator.visible)); remove.classList.add('sc-danger')
         params.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); apply.click() } }
