@@ -166,6 +166,15 @@ test('exportCsv names a technical-pack indicator column like its legend row, wit
   expect(header).toBe('time,timestamp,open,high,low,close,volume,CHOP 14,PVO 12 26 9 Histogram,PVO 12 26 9 PVO,PVO 12 26 9 Signal')
 })
 
+test('the spoken chart description names a technical-pack indicator without its SC_ prefix', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'SC_CHAIKIN_OSC' }) })
+  await page.waitForTimeout(200)
+  const description: string = await page.evaluate(() => (window as any).pro.chart.describe())
+  expect(description).toContain('CHAIKIN OSC(3,10).')
+  expect(description).not.toContain('SC_')
+})
+
 test('exportCsv adds a column per indicator figure, empty during its warm-up', async ({ page }) => {
   await mount(page)
   await page.evaluate(() => { (window as any).pro.chart.addIndicator({ name: 'MA', params: [5] }) })

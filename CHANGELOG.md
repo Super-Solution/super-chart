@@ -6,6 +6,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 ## 0.15.11 (unreleased)
 
 - **CSV export column names match the legend.** A technical-pack indicator's column was headed with its registry name (`SC_CHOP 14`) while the legend says `CHOP 14`; the prefix is dropped (and an underscore becomes a space), so the file reads like the chart. Classic and built-in indicators are unchanged.
+- **The spoken chart description drops the `SC_` prefix too.** A screen reader heard "SC_CHAIKIN_OSC(3,10)" in the chart summary (`chart.describe()`, the chart region's accessible description); it now says "CHAIKIN OSC(3,10)", as the legend reads.
 
 ## 0.15.10
 
