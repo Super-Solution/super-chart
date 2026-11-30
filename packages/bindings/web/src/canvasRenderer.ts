@@ -366,6 +366,21 @@ export function paintEngineFrame (
       }
       ctx.stroke()
 
+      if (frame.levels !== undefined && frame.levels.length > 0) {
+        // Reference levels of an oscillator (RSI 30/70, CCI ±100, a zero line): dashed and quieter than any series.
+        ctx.save()
+        try {
+          ctx.strokeStyle = p.text; ctx.globalAlpha = 0.45; ctx.setLineDash([4, 4]); ctx.beginPath()
+          for (const level of frame.levels) {
+            const raw = m.y(level)
+            if (!Number.isFinite(raw)) continue
+            const y = Math.round(raw) + 0.5
+            ctx.moveTo(g.left, y); ctx.lineTo(g.right, y)
+          }
+          ctx.stroke()
+        } finally { ctx.restore() }
+      }
+
       if (frame.indicatorPane !== true && options.watermark !== undefined && options.watermark !== null && options.watermark.title !== '') {
         // Behind everything: the symbol and what it is, faint enough that no candle or line loses to it.
         const mark = options.watermark, size = Math.max(14, Math.min(g.plotHeight * 0.22, g.plotWidth * 0.1, 96))

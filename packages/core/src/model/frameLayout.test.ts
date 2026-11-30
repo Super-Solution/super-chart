@@ -89,6 +89,23 @@ describe('panes under the price pane', () => {
     expect(plot(frame.panes[0])).toBeGreaterThan(plot(frame.panes[1]) * 2)
   })
 
+  it('keeps the candles on a short chart crowded with panes, and the lowest pane as readable as the others', () => {
+    for (const count of [9, 12, 20]) {
+      const frame = frameOf(Array.from({ length: count }, (_, k) => pane('P' + k, 'p' + k)), {}, 1000, 700)
+      expect(frame.panes.reduce((sum, item) => sum + item.height, 0)).toBeCloseTo(700, 6)
+      expect(plot(frame.panes[0]), `${count} panes`).toBeGreaterThan(150)
+      const lowest = plot(frame.panes[count]), above = plot(frame.panes[count - 1])
+      expect(lowest, `${count} panes`).toBeGreaterThanOrEqual(above - 1)
+    }
+  })
+
+  it('still gives every pane a share that adds up when there are far more panes than pixels', () => {
+    const frame = frameOf(Array.from({ length: 64 }, (_, k) => pane('P' + k, 'p' + k)), {}, 1000, 700)
+    expect(frame.panes).toHaveLength(65)
+    expect(frame.panes.reduce((sum, item) => sum + item.height, 0)).toBeCloseTo(700, 6)
+    for (const item of frame.panes) expect(Number.isFinite(item.height) && item.height > 0).toBe(true)
+  })
+
   it('leaves one pane with the share the ratio gives it, and gives no pane but the lowest the time-axis room', () => {
     const one = frameOf([pane('A', 'a')], { priceRatio: 0.8 }, 900, 740)
     expect(one.panes[0].height).toBeCloseTo(740 * 0.8, 6)
@@ -108,5 +125,31 @@ describe('panes under the price pane', () => {
     expect(tall).toBeGreaterThanOrEqual(5)
     expect(short).toBeGreaterThanOrEqual(2)
     expect(tall).toBeGreaterThan(short)
+  })
+})
+
+describe('oscillator reference levels', () => {
+  const rsi = (levels?: readonly number[]): FrameIndicator => ({ id: 'r', name: 'RSI', label: 'RSI 14', pane: 'indicator:r', overlay: false, ...(levels === undefined ? {} : { levels }), figures: [{ key: 'v', title: 'RSI', type: 'line', color: '#fff' }], rows: Array.from({ length: 60 }, (_, i) => ({ v: 45 + (i % 10) })) } as unknown as FrameIndicator)
+
+  it('puts the levels on the pane and keeps them inside the scale even when the line never reaches them', () => {
+    const pane = frameOf([rsi([30, 70])]).panes[1].frame
+    expect(pane.levels).toEqual([30, 70])
+    const g = pane.model.geometry
+    for (const level of [30, 70]) {
+      const y = pane.model.y(level)
+      expect(y).toBeGreaterThanOrEqual(g.top - 1e-6)
+      expect(y).toBeLessThanOrEqual(g.bottom + 1e-6)
+    }
+  })
+
+  it('leaves a pane without levels alone, and never puts levels on the price pane', () => {
+    const frame = frameOf([rsi()])
+    expect(frame.panes[1].frame.levels).toBeUndefined()
+    expect(frame.panes[0].frame.levels).toBeUndefined()
+  })
+
+  it('ignores a level that is not a number instead of poisoning the scale', () => {
+    const pane = frameOf([rsi([Number.NaN, 50])]).panes[1].frame
+    expect(Number.isFinite(pane.model.y(50))).toBe(true)
   })
 })

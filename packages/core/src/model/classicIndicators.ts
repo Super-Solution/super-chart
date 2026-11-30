@@ -50,6 +50,11 @@ function lines (...entries: Array<readonly [string, string]>): readonly Indicato
   return Object.freeze(entries.map(([key, title]) => Object.freeze({ key, title, type: 'line' as const })))
 }
 
+/** Reference lines an oscillator is read against (overbought and oversold, zero), drawn dashed in its pane. */
+const LEVELS = new Map<string, readonly number[]>([
+  ['CCI', [-100, 100]], ['WR', [-80, -20]], ['MTM', [0]], ['ROC', [0]], ['AO', [0]], ['BIAS', [0]], ['TRIX', [0]]
+])
+
 function define (
   name: ClassicIndicatorName,
   defaults: readonly number[],
@@ -57,25 +62,29 @@ function define (
   calculate: IndicatorDefinition['calculate'],
   pane: IndicatorDefinition['pane'] = 'separate'
 ): IndicatorDefinition {
+  const normalized = (supplied: readonly number[]): readonly number[] => {
+    if (supplied.length > defaults.length) throw new RangeError(`${name} accepts at most ${defaults.length} parameters`)
+    const params = defaults.map((fallback, index) => {
+      const value = supplied[index] ?? fallback
+      if (!Number.isFinite(value) || value <= 0 || (name !== 'SAR' && !Number.isSafeInteger(value))) {
+        throw new RangeError(`${name} requires ${name === 'SAR' ? 'positive finite factors' : 'positive integer periods'}`)
+      }
+      return value
+    })
+    if (name === 'SAR' && (params[0] > params[2] || params[1] > params[2] || params[2] > 100)) {
+      throw new RangeError('SAR factors use hundredths: initial and increment must not exceed the maximum, which must not exceed 100')
+    }
+    return params
+  }
   return Object.freeze({
     name,
     params: Object.freeze([...defaults]),
     pane,
     figures,
-    calculate: (bars: readonly MarketBar[], supplied: readonly number[]) => {
-      if (supplied.length > defaults.length) throw new RangeError(`${name} accepts at most ${defaults.length} parameters`)
-      const params = defaults.map((fallback, index) => {
-        const value = supplied[index] ?? fallback
-        if (!Number.isFinite(value) || value <= 0 || (name !== 'SAR' && !Number.isSafeInteger(value))) {
-          throw new RangeError(`${name} requires ${name === 'SAR' ? 'positive finite factors' : 'positive integer periods'}`)
-        }
-        return value
-      })
-      if (name === 'SAR' && (params[0] > params[2] || params[1] > params[2] || params[2] > 100)) {
-        throw new RangeError('SAR factors use hundredths: initial and increment must not exceed the maximum, which must not exceed 100')
-      }
-      return calculate(bars, params)
-    }
+    ...(LEVELS.has(name) ? { levels: Object.freeze([...LEVELS.get(name) ?? []]) } : {}),
+    // Refuse a bad setting when it is added or changed, not on every later calculation.
+    validateParams: (supplied: readonly number[]) => { normalized(supplied) },
+    calculate: (bars: readonly MarketBar[], supplied: readonly number[]) => calculate(bars, normalized(supplied))
   })
 }
 

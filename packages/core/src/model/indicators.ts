@@ -24,6 +24,8 @@ export interface IndicatorDefinition {
   readonly params?: readonly number[]
   readonly pane: IndicatorPane
   readonly figures: readonly IndicatorFigure[]
+  /** Reference values in the indicator's own units (30 and 70 for RSI, zero for a momentum line), drawn as dashed lines across its pane. */
+  readonly levels?: readonly number[]
   /** Pure calculation: one row per input bar, null for unavailable/warmup values. */
   readonly calculate: (bars: readonly MarketBar[], params: readonly number[]) => readonly IndicatorRow[]
   /** Validate a candidate parameter change before an instance is mutated. */
@@ -55,6 +57,8 @@ export interface EngineIndicatorResult {
   readonly pane: IndicatorPane
   readonly paneId?: string
   readonly figures: readonly IndicatorFigure[]
+  /** The definition's reference lines, if it has any. */
+  readonly levels?: readonly number[]
   /** Borrowed current rows, indexed against the complete input series. */
   readonly rows: readonly IndicatorRow[]
 }
@@ -228,6 +232,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     figures: [
       { key: 'dif', title: 'DIF', type: 'line' }, { key: 'dea', title: 'DEA', type: 'line' }, { key: 'hist', title: 'MACD', type: 'bar' }
     ],
+    levels: [0],
     calculate: (bars, p) => {
       const result = macd(field(bars, 'close'), p[0], p[1], p[2])
       return rowsOf(['dif', 'dea', 'hist'], [result.dif, result.dea, result.hist])
@@ -238,6 +243,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     params: [14],
     pane: 'separate',
     figures: [{ key: 'rsi', title: 'RSI', type: 'line' }],
+    levels: [30, 70],
     calculate: (bars, p) => rowsOf(['rsi'], [rsi(field(bars, 'close'), p[0])])
   },
   {
@@ -247,6 +253,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     figures: [
       { key: 'k', title: 'K', type: 'line' }, { key: 'd', title: 'D', type: 'line' }, { key: 'j', title: 'J', type: 'line' }
     ],
+    levels: [20, 80],
     calculate: kdj
   }
 ]
@@ -329,8 +336,12 @@ export class EngineIndicators {
       keys.add(figure.key)
       return Object.freeze({ ...figure, ...(figure.dash === undefined ? {} : { dash: Object.freeze([...figure.dash]) }) })
     })
+    if (definition.levels !== undefined && (!Array.isArray(definition.levels) || definition.levels.length > 8 || definition.levels.some(value => typeof value !== 'number' || !Number.isFinite(value)))) throw new RangeError('Indicator levels must be at most eight finite numbers')
     this.definitions.set(definition.name, Object.freeze({
-      ...definition, params: checkedParams(definition.params ?? []), figures: Object.freeze(figures)
+      ...definition,
+      params: checkedParams(definition.params ?? []),
+      figures: Object.freeze(figures),
+      ...(definition.levels === undefined ? {} : { levels: Object.freeze([...definition.levels]) })
     }))
   }
 
@@ -469,7 +480,7 @@ export class EngineIndicators {
           const key = entry.builtin === undefined ? undefined : JSON.stringify([entry.builtin, params, plan?.maKey ?? 'ma'])
           const shared = key === undefined ? undefined : computed.get(key)
           if (shared !== undefined) {
-            entry.result = { ...shared.result!, id: entry.instance.id, name: entry.instance.name, pane: entry.instance.pane, paneId: entry.instance.paneId, figures: entry.definition.figures }
+            entry.result = { ...shared.result!, id: entry.instance.id, name: entry.instance.name, pane: entry.instance.pane, paneId: entry.instance.paneId, figures: entry.definition.figures, ...(entry.definition.levels === undefined ? {} : { levels: entry.definition.levels }) }
             entry.recursive = shared.recursive; entry.macd = shared.macd
             entry.bollinger = shared.bollinger; entry.movingAverage = shared.movingAverage
           } else {
@@ -594,7 +605,7 @@ export class EngineIndicators {
         rows.length = bars.length
       }
     }
-    entry.result = { id: entry.instance.id, name: entry.instance.name, pane: entry.instance.pane, paneId: entry.instance.paneId, figures: entry.definition.figures, rows }
+    entry.result = { id: entry.instance.id, name: entry.instance.name, pane: entry.instance.pane, paneId: entry.instance.paneId, figures: entry.definition.figures, ...(entry.definition.levels === undefined ? {} : { levels: entry.definition.levels }), rows }
   }
 
   private assertLive (): void {

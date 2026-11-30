@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { INDICATOR_INFO, searchIndicators } from '@supersolutions/super-chart-core'
-import { localizedMessage } from './i18n'
+import { localizedMessage, registerLocale } from './i18n'
 
 // A person who sees an indicator under its Chinese name must be able to find it by typing that name.
 describe('Traditional Chinese indicator names', () => {
@@ -21,5 +21,10 @@ describe('Traditional Chinese indicator names', () => {
   it('a language without a name has none, so the English label stays', () => {
     expect(localizedMessage('en', 'indicator.SC_CHOP')).toBeUndefined()
     expect(localizedMessage('ja', 'indicator.SC_CHOP')).toBeUndefined()
+  })
+  it('a host can name an indicator in its own language with registerLocale', () => {
+    registerLocale('ja', { 'indicator.SC_CHOP': 'チョピネス指数' })
+    expect(localizedMessage('ja', 'indicator.SC_CHOP')).toBe('チョピネス指数')
+    expect(localizedMessage('ja', 'indicator.SC_KST')).toBeUndefined()
   })
 })

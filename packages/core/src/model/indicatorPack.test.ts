@@ -98,3 +98,21 @@ describe('settings are checked when they are given', () => {
     expect(() => definition('SC_KST').validateParams?.([5])).not.toThrow()
   })
 })
+
+describe('oscillator reference levels', () => {
+  it('RSI, stochastics and money flow carry their conventional bands; momentum oscillators a zero line', () => {
+    expect(definition('SC_RSI').levels).toEqual([30, 70])
+    expect(definition('SC_STOCH').levels).toEqual([20, 80])
+    expect(definition('SC_CHOP').levels).toEqual([38.2, 61.8])
+    expect(definition('SC_MACD').levels).toEqual([0])
+  })
+
+  it('every declared level is a short list of finite numbers and an overlay carries none', () => {
+    for (const item of TECHNICAL_INDICATOR_DEFINITIONS) {
+      if (item.levels === undefined) continue
+      expect(item.levels.length, item.name).toBeLessThanOrEqual(8)
+      for (const level of item.levels) expect(Number.isFinite(level), item.name).toBe(true)
+      expect(item.pane, item.name).not.toBe('price')
+    }
+  })
+})

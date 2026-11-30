@@ -231,6 +231,10 @@ request at a time), so a pan rarely reaches the end of the data. Tune with
   applies parameter edits. Pane grouping is enabled only for separate panes.
   Editor expansion and focus survive apply/show/hide; removing an indicator
   returns focus to the Indicators control. No indicators has an explicit state.
+- A separate-pane oscillator draws its reference levels as dashed lines (RSI 30/70, Stochastic and MFI 20/80,
+  CCI ±100, CHOP 38.2/61.8, a zero line for MACD, PPO, ROC and the other momentum oscillators). They come from the
+  indicator definition's `levels` (at most eight finite numbers), are part of the pane's autoscale, and are not
+  editable per chart.
 - All drawing types remain available, grouped into lines, shapes, channels,
   Fibonacci/Gann, patterns, measurement/risk, annotations, studies and freehand.
   Lock state is exposed as a pressed button; a locked drawing cannot be deleted.
@@ -740,8 +744,12 @@ A chart with no options looks and behaves like the charting tools people already
 - **Dragging** the plot moves time and, once the drag is clearly vertical, the price range (it turns manual); dragging the
   axis scales it; a double click on the axis returns to automatic.
 - **Indicators**: the workspace registers the technical and classic packs next to the seven built-ins (`indicators: { catalog:
-  false }` keeps only the built-ins), about 50 in all. The menu lists them by family (trend, momentum, volatility, volume,
-  levels) and searches name, long name, keywords and Chinese names (`searchIndicators`, `indicatorInfo` in core); an
+  false }` keeps only the built-ins), about 80 in all. The menu lists them by family (trend, momentum, volatility, volume,
+  levels) and searches name, long name, keywords, Chinese keywords and the name shown in the viewer's language
+  (`searchIndicators(names, query, alsoNamed?)`, `indicatorInfo` in core). With `zh-TW` the menu, the on-chart list, the Objects panel
+  and the palette show each indicator's Chinese name; a host names or rewords any indicator in any language with
+  `registerLocale('ja', { 'indicator.SC_CHOP': '…' })` (the key is `indicator.` and the registry name), and an indicator without
+  an entry keeps its English label. The legend's short names (`CHOP 14`) are not translated. An
   indicator that only repeats another (`SC_RSI` and `RSI`) is not listed twice. A bare `EngineChart` still registers a pack
   only when told to.
 - **Hotkeys** (hold Alt; by physical key): T trend line, H horizontal line, J horizontal ray, V vertical line, F Fibonacci

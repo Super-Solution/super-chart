@@ -59,7 +59,7 @@ type ParameterKind = 'period' | 'positive' | 'anchor' | 'offset' | 'range' | 're
 /** Missing values use the existing SC defaults; invalid explicit values fail instead of silently changing the requested calculation. */
 function parameters (name: string, supplied: readonly number[], defaults: readonly number[], kinds: readonly ParameterKind[]): readonly number[] {
   if (supplied.length > defaults.length) throw new RangeError(`${name} accepts at most ${defaults.length} parameters`)
-  return defaults.map((fallback, index) => {
+  const values = defaults.map((fallback, index) => {
     const value = supplied[index] ?? fallback
     if (!Number.isFinite(value)) throw new RangeError(`${name} parameters must be finite`)
     switch (kinds[index]) {
@@ -85,7 +85,17 @@ function parameters (name: string, supplied: readonly number[], defaults: readon
     }
     return value
   })
+  // A rule across settings is checked here too, so it is refused when given and not on every redraw.
+  if (name === 'SC_KAMA' && values[1] >= values[2]) throw new RangeError('SC_KAMA fast period must be shorter than the slow period')
+  return values
 }
+
+/** Reference lines an oscillator is read against (overbought and oversold, zero), drawn dashed in its pane. */
+const LEVELS = new Map<string, readonly number[]>([
+  ['SC_RSI', [30, 70]], ['SC_STOCH', [20, 80]], ['SC_STOCHRSI', [20, 80]], ['SC_MFI', [20, 80]], ['SC_ULTIMATE', [30, 70]], ['SC_CRSI', [30, 70]],
+  ['SC_CHOP', [38.2, 61.8]]
+])
+for (const name of ['SC_MACD', 'SC_PPO', 'SC_PVO', 'SC_TSI', 'SC_CMO', 'SC_AC', 'SC_ELDER', 'SC_COPPOCK', 'SC_BOP', 'SC_KST', 'SC_FORCE', 'SC_DPO', 'SC_CHAIKIN_OSC', 'SC_CMF', 'SC_VOLOSC', 'SC_SQUEEZE']) LEVELS.set(name, [0])
 
 function define (
   name: TechnicalIndicatorName,
@@ -95,6 +105,7 @@ function define (
   figures: readonly IndicatorFigure[],
   calculate: IndicatorDefinition['calculate']
 ): IndicatorDefinition {
+  const levels = LEVELS.get(name)
   const normalized = (supplied: readonly number[]): readonly number[] => parameters(name, supplied, defaults, kinds)
   const compute = (bars: readonly MarketBar[], supplied: readonly number[]): readonly IndicatorRow[] => calculate(bars, normalized(supplied))
   if (name === 'SC_SMA' || name === 'SC_RSI' || name === 'SC_MACD') { ownedKernel(compute, {
@@ -117,6 +128,7 @@ function define (
     params: Object.freeze([...defaults]),
     pane,
     figures,
+    ...(levels === undefined ? {} : { levels: Object.freeze([...levels]) }),
     // Refuse a bad setting when it is added or changed, not on every later calculation.
     validateParams: (supplied: readonly number[]) => { normalized(supplied) },
     calculate: compute
@@ -173,8 +185,9 @@ const DAY_MS = 86400000
  * can differ in final floating-point bits. These optional names now share the
  * incremental MA/RSI/MACD kernels by calculation identity, with their original
  * defaults and row keys. History corrections/prepends still rebuild.
- * Oscillator reference levels and MACD's four-color histogram require renderer
- * metadata, and are not represented by these line/bar figures.
+ * Oscillator reference levels (RSI 30/70, a zero line, ...) are definition
+ * metadata (`levels`) the renderer draws dashed; MACD's four-color histogram
+ * still needs renderer metadata and is not represented by these line/bar figures.
  *
  * SC_PDHL retains the existing full-dataset, latest-loaded-period UTC lookup,
  * including the most recent available earlier day/week when history has gaps.
@@ -294,7 +307,6 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     return rows(['vwma'], [vwma(priceSeries(bars, 'close'), priceSeries(bars, 'volume'), p[0])])
   }),
   define('SC_KAMA', [10, 2, 30], ['period', 'period', 'period'], 'price', lines(['kama', 'KAMA']), (bars, p) => {
-    if (p[1] >= p[2]) throw new RangeError('SC_KAMA fast period must be shorter than the slow period')
     return rows(['kama'], [kama(priceSeries(bars, 'close'), p[0], p[1], p[2])])
   }),
   define('SC_CVD', [0], ['reset'], 'separate', lines(['cvd', 'CVD']), (bars, p) => {
