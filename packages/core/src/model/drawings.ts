@@ -16,7 +16,7 @@ export const DRAWING_TYPES = Object.freeze([
   'fibonacci-spiral', 'fibonacci-fan', 'fibonacci-time-zone', 'gann-box', 'gann-fan', 'gann-square', 'fibonacci-arcs', 'fibonacci-wedge',
   'xabcd', 'abcd', 'three-waves', 'five-waves', 'eight-waves', 'any-waves', 'polyline', 'head-and-shoulders', 'cypher', 'three-drives', 'triangle-pattern',
   'elliott-correction', 'elliott-double-combo', 'elliott-triple-combo', 'elliott-triangle', 'position-long', 'position-short',
-  'price-time-range', 'forecast', 'note', 'callout', 'signpost', 'pin', 'image',
+  'price-time-range', 'forecast', 'bars-pattern', 'note', 'callout', 'signpost', 'pin', 'image',
   'anchored-vwap', 'fixed-range-volume-profile', 'anchored-volume-profile', 'brush', 'highlighter'
 ] as const)
 export type DrawingType = typeof DRAWING_TYPES[number]
@@ -134,7 +134,7 @@ export function drawingAnchorCount (type: DrawingType): number {
     case 'parallel-channel': case 'price-channel': case 'pitchfork': case 'schiff-pitchfork':
     case 'modified-schiff-pitchfork': case 'fibonacci-extension': case 'fibonacci-channel': case 'triangle': case 'parallelogram':
     case 'curve': case 'arc': case 'disjoint-channel': case 'rotated-rectangle': case 'fibonacci-wedge':
-    case 'position-long': case 'position-short': return 3
+    case 'position-long': case 'position-short': case 'bars-pattern': return 3
     case 'double-curve': case 'abcd': case 'three-waves': case 'triangle-pattern': case 'elliott-correction': case 'elliott-double-combo': return 4
     case 'xabcd': case 'cypher': return 5
     case 'five-waves': case 'elliott-triple-combo': case 'elliott-triangle': return 6

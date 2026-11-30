@@ -354,6 +354,34 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     if (bars !== null) frame.sink.text(between(frame.points[0], frame.points[1]), `${bars} bars`)
   },
   'price-time-range': frame => measure(frame, true),
+  // The bars between the first two anchors, copied to start at the third: each bar keeps its spacing in time and its
+  // place relative to the first copied bar's close, which lands on the third anchor's price (hollow bars, at most 300).
+  'bars-pattern': ({ drawing, project, context, sink }) => {
+    const bars = context?.bars
+    if (bars === undefined || bars.length === 0) return
+    const [from, to, target] = drawing.anchors
+    const low = Math.min(from.timestamp, to.timestamp), high = Math.max(from.timestamp, to.timestamp)
+    const source = bars.filter(bar => bar.timestamp >= low && bar.timestamp <= high).slice(0, 300)
+    if (source.length === 0) return
+    const shift = target.price - source[0].close, origin = source[0].timestamp
+    const step = source.length > 1 ? source[1].timestamp - source[0].timestamp : bars.length > 1 ? bars[1].timestamp - bars[0].timestamp : 0
+    const place = (bar: { timestamp: number }, price: number): Point | null => {
+      const point = project(target.timestamp + bar.timestamp - origin, price + shift)
+      return isFinitePoint(point) ? point : null
+    }
+    const spacing = step > 0 ? (() => {
+      const first = project(target.timestamp, 0), second = project(target.timestamp + step, 0)
+      return isFinitePoint(first) && isFinitePoint(second) ? Math.abs(second.x - first.x) : 0
+    })() : 0
+    const half = Math.max(0.5, Math.min(spacing * 0.35, 12))
+    for (const bar of source) {
+      const top = place(bar, bar.high), bottom = place(bar, bar.low), open = place(bar, bar.open), close = place(bar, bar.close)
+      if (top === null || bottom === null || open === null || close === null) continue
+      sink.line(top, bottom)
+      if (half >= 1.5 && Math.abs(open.y - close.y) >= 1) sink.polygon([{ x: open.x - half, y: open.y }, { x: open.x + half, y: open.y }, { x: close.x + half, y: close.y }, { x: close.x - half, y: close.y }])
+      else sink.line({ x: open.x - half, y: open.y }, { x: open.x + half, y: open.y })
+    }
+  },
   forecast: frame => measure(frame, false),
   note: ({ drawing, points: [a], sink }) => sink.label(a, drawing.text ?? ''),
   callout: ({ drawing, points: [a, b], sink }) => { sink.line(a, b); sink.label(b, drawing.text ?? '') },

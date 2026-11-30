@@ -14,6 +14,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:sine-line': 'M2 12C5 4 8 4 12 12S19 20 22 12',
   'tool:cyclic-lines': 'M5 4v16M10 4v16M15 4v16M20 4v16',
   'tool:fibonacci-wedge': 'M4 20L20 6M4 20L20 14M10 14.7A8 8 0 0 1 11.5 17.2M14.5 10.8A14 14 0 0 1 17.2 15.1',
+  'tool:bars-pattern': 'M5 5v14M3 8h2M5 15h2M12 3v12M10 6h2M12 12h2M19 8v12M17 11h2M19 17h2',
   'tool:time-cycles': 'M2 18a5 8 0 0 1 10 0M12 18a5 8 0 0 1 10 0',
   'tool:cross-line': `M3 12H21M12 3V21${dot(12, 12)}`,
   'tool:horizontal-ray': `M7.8 12H21${dot(6, 12)}`,

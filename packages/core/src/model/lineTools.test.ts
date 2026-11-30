@@ -242,3 +242,29 @@ describe('fib wedge', () => {
     for (const item of arcPieces) expect(item.from.x).toBeLessThan(100)
   })
 })
+
+describe('bars pattern', () => {
+  const bounds = { left: 0, top: 0, right: 2000, bottom: 400 }
+  const project = (timestamp: number, price: number) => ({ x: timestamp / 10, y: 300 - price })
+  const bars = [[100, 105, 95, 100], [105, 115, 100, 110], [110, 125, 108, 120], [120, 122, 112, 115], [115, 135, 114, 130]]
+    .map(([open, high, low, close], i) => ({ timestamp: (i + 1) * 1000, open, high, low, close, volume: 1 }))
+  const draw = (anchors: Array<[number, number]>, context = { bars }) => projectDrawing({ id: 'p', type: 'bars-pattern', anchors: anchors.map(([timestamp, price]) => ({ timestamp, price })) } as unknown as Drawing, project, bounds, context)?.primitives ?? []
+  it('has three points and is a registered tool', () => {
+    expect(DRAWING_TYPES).toContain('bars-pattern')
+    expect(drawingAnchorCount('bars-pattern')).toBe(3)
+  })
+  it('copies the bars between the first two points to start at the third, the first copied close landing on its price', () => {
+    // source: bars 2 to 4 (closes 110, 120, 115); pasted at t = 10000 with the first close on price 200, so every price moves up by 90
+    const primitives = draw([[2000, 110], [4000, 115], [10000, 200]])
+    const wicks = primitives.filter(item => item.kind === 'line' && (item as any).from.x === (item as any).to.x && [1000, 1100, 1200].includes((item as any).from.x)) as any[]
+    expect(wicks.map(item => [item.from.x, item.from.y, item.to.y])).toEqual([[1000, 300 - 205, 300 - 190], [1100, 300 - 215, 300 - 198], [1200, 300 - 212, 300 - 202]])
+    expect(primitives.filter(item => item.kind === 'polygon')).toHaveLength(3)
+    const bodyOne = (primitives.find(item => item.kind === 'polygon') as any).points
+    expect([...new Set(bodyOne.map((p: any) => p.y))].sort((x: any, y: any) => x - y)).toEqual([300 - 200, 300 - 195]) // open 105 + 90, close 110 + 90
+  })
+  it('takes the source points in either order and draws nothing without bars or outside them', () => {
+    expect(draw([[4000, 115], [2000, 110], [10000, 200]])).toEqual(draw([[2000, 110], [4000, 115], [10000, 200]]))
+    expect(draw([[2000, 110], [4000, 115], [10000, 200]], { bars: [] })).toEqual([])
+    expect(draw([[50000, 110], [60000, 115], [10000, 200]])).toEqual([])
+  })
+})
