@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.12 (unreleased)
+
+- **Search the Indicators menu by the Chinese name it shows.** With `zh-TW` the menu listed "赫爾移動平均線" but typing 赫爾 or 考夫曼 found nothing (47 of the indicators could not be found by their own Chinese name); the search now also matches the name in the viewer's language, in the menu and the command palette. In core, `searchIndicators(names, query, alsoNamed?)` takes that second name.
+
 ## 0.15.11
 
 - **CSV export column names match the legend.** A technical-pack indicator's column was headed with its registry name (`SC_CHOP 14`) while the legend says `CHOP 14`; the prefix is dropped (and an underscore becomes a space), so the file reads like the chart. Classic and built-in indicators are unchanged.

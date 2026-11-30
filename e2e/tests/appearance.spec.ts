@@ -227,3 +227,23 @@ test('an indicator editor row is labelled with the legend name, not the registry
   expect(labels.some(label => label.includes('SC_'))).toBe(false)
   expect(labels).toContain('KST parameters')
 })
+
+test('in Traditional Chinese the Indicators search finds an indicator by the Chinese name shown for it', async ({ page }) => {
+  await mount(page)
+  const found = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+    const menu = [...document.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent?.includes('Indicators'))!
+    menu.open = true
+    pro.setLocale('zh-TW')
+    await sleep(80)
+    const input = document.querySelector('.sc-indicator-search') as HTMLInputElement
+    const search = async (text: string): Promise<string[]> => {
+      input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); await sleep(80)
+      return [...document.querySelectorAll('.sc-indicator-result')].map(node => (node as HTMLElement).dataset.name ?? '')
+    }
+    return { hull: await search('赫爾'), kaufman: await search('考夫曼') }
+  })
+  expect(found.hull).toEqual(['SC_HMA'])
+  expect(found.kaufman).toEqual(['SC_KAMA'])
+})
