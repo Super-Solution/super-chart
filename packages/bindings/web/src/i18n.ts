@@ -579,6 +579,7 @@ const ZH_TW: Record<string, string> = {
   'objects.overlays': '疊加物件',
   'objects.marks': '事件標記',
   'objects.marks.more': '另有 {count} 個較早的標記未列出。',
+  'objects.name.text': '{type}：{text}',
   'objects.none': '圖表上還沒有東西。',
   'hold.armed': '繪圖中：畫線、方框、圓或三角形，或在圖形上來回塗抹來擦除。',
   'hold.recognized': '已畫出{shape}。按 Tab 換其他形狀，按 Esc 取消。',
