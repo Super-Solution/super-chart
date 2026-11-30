@@ -227,17 +227,26 @@ export function buildEngineFrame (
   // Normalize before summing so even very large finite input weights cannot overflow.
   const largestWeight = Math.max(...weights), normalized = weights.map(value => value / largestWeight)
   let totalWeight = normalized.reduce((sum, value) => sum + value, 0), available = height
-  const minimum = Math.min(48, height / ids.length), heights: number[] = new Array(ids.length)
+  const heights: number[] = new Array(ids.length)
+  // Each pane keeps a usable minimum. When many panes crowd a short chart the price pane still keeps the smallest share the
+  // ratio allows, and the lowest pane's minimum includes its time-axis room, so the chart never collapses to slivers with
+  // the candles gone. Past what can be fitted at all, every pane gets an equal sliver, as before.
+  const minimums: number[] = ids.map(() => Math.min(48, height / ids.length))
+  if (ids.length > 2 && layout.paneWeights?.price === undefined) {
+    const priceFloor = 0.3 * height, axisRoom = 28, others = ids.length - 1
+    const share = Math.min(48, (height - priceFloor - axisRoom) / others)
+    if (share >= 20) { minimums[0] = priceFloor; for (let index = 1; index < ids.length; index++) minimums[index] = share + (index === ids.length - 1 ? axisRoom : 0) }
+  }
   const pending = new Set(ids.map((_, index) => index))
   // Reserve a usable minimum only for panes that need it; larger panes retain
   // their requested relative heights. This also makes drag sizes round-trip.
   while (pending.size > 0) {
-    const small = [...pending].filter(index => available * normalized[index] / totalWeight < minimum)
+    const small = [...pending].filter(index => available * normalized[index] / totalWeight < minimums[index])
     if (small.length === 0) {
       for (const index of pending) heights[index] = available * normalized[index] / totalWeight
       break
     }
-    for (const index of small) { heights[index] = minimum; available -= minimum; totalWeight -= normalized[index]; pending.delete(index) }
+    for (const index of small) { heights[index] = minimums[index]; available -= minimums[index]; totalWeight -= normalized[index]; pending.delete(index) }
   }
   const panes: EnginePane[] = []
   // A malformed external snapshot keeps the generic model's filtering semantics.

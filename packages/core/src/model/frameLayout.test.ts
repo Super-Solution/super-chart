@@ -89,6 +89,23 @@ describe('panes under the price pane', () => {
     expect(plot(frame.panes[0])).toBeGreaterThan(plot(frame.panes[1]) * 2)
   })
 
+  it('keeps the candles on a short chart crowded with panes, and the lowest pane as readable as the others', () => {
+    for (const count of [9, 12, 20]) {
+      const frame = frameOf(Array.from({ length: count }, (_, k) => pane('P' + k, 'p' + k)), {}, 1000, 700)
+      expect(frame.panes.reduce((sum, item) => sum + item.height, 0)).toBeCloseTo(700, 6)
+      expect(plot(frame.panes[0]), `${count} panes`).toBeGreaterThan(150)
+      const lowest = plot(frame.panes[count]), above = plot(frame.panes[count - 1])
+      expect(lowest, `${count} panes`).toBeGreaterThanOrEqual(above - 1)
+    }
+  })
+
+  it('still gives every pane a share that adds up when there are far more panes than pixels', () => {
+    const frame = frameOf(Array.from({ length: 64 }, (_, k) => pane('P' + k, 'p' + k)), {}, 1000, 700)
+    expect(frame.panes).toHaveLength(65)
+    expect(frame.panes.reduce((sum, item) => sum + item.height, 0)).toBeCloseTo(700, 6)
+    for (const item of frame.panes) expect(Number.isFinite(item.height) && item.height > 0).toBe(true)
+  })
+
   it('leaves one pane with the share the ratio gives it, and gives no pane but the lowest the time-axis room', () => {
     const one = frameOf([pane('A', 'a')], { priceRatio: 0.8 }, 900, 740)
     expect(one.panes[0].height).toBeCloseTo(740 * 0.8, 6)
