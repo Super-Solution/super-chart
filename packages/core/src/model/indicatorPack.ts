@@ -155,7 +155,8 @@ function cumulate (bars: readonly MarketBar[], delta: Series, daily: boolean): S
   return out
 }
 
-const bands = lines(['basis', 'Basis'], ['upper', 'Upper'], ['lower', 'Lower'])
+/** Basis, upper and lower, with the area between the outer two shaded. */
+const bands: readonly IndicatorFigure[] = Object.freeze(lines(['basis', 'Basis'], ['upper', 'Upper'], ['lower', 'Lower']).map(figure => figure.key === 'upper' ? Object.freeze({ ...figure, fillTo: 'lower' }) : figure))
 const oscillator = lines(['k', '%K'], ['d', '%D'])
 const DAY_MS = 86400000
 

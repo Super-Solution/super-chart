@@ -82,6 +82,47 @@ function ready (m: FinancialChartModel): boolean {
     Number.isFinite(g.left) && Number.isFinite(g.top) && Number.isFinite(g.plotWidth) && Number.isFinite(g.plotHeight) &&
     g.plotWidth > 0 && g.plotHeight > 0
 }
+/**
+ * Shades the area between a line figure and the figure it is `fillTo` (Bollinger, Keltner, Donchian bands). Only the
+ * stretches where both lines have a value are filled, so a gap in either line is a gap in the shading.
+ */
+function paintBandFills (ctx: CanvasRenderingContext2D, frame: EngineRenderFrame, list: ReadonlyArray<FinancialChartModel['plottedSeries'][number]>, swatches: ReadonlyMap<string, string>): void {
+  for (const series of list) {
+    const target = frame.figureStyles?.get(series.source.id)?.fillTo
+    if (target === undefined || series.source.type !== 'line') continue
+    let owner: unknown
+    try { owner = (JSON.parse(series.source.id) as unknown[])[0] } catch { continue }
+    const partner = list.find(other => other.source.id === JSON.stringify([owner, target]))
+    const color = swatches.get(series.source.id)
+    if (partner === undefined || color === undefined) continue
+    const partnerAt = new Map(partner.points.map(point => [point.index, point]))
+    ctx.save()
+    try {
+      ctx.fillStyle = color; ctx.globalAlpha = 0.08; ctx.setLineDash([])
+      ctx.beginPath()
+      let run: Array<readonly [typeof series.points[number], typeof series.points[number]]> = []
+      const flush = (): void => {
+        if (run.length > 1) {
+          ctx.moveTo(run[0][0].x, run[0][0].y)
+          for (const [top] of run) ctx.lineTo(top.x, top.y)
+          for (let i = run.length - 1; i >= 0; i--) ctx.lineTo(run[i][1].x, run[i][1].y)
+          ctx.closePath()
+        }
+        run = []
+      }
+      let previous = -2
+      for (const point of series.points) {
+        const other = partnerAt.get(point.index)
+        if (other === undefined || point.index !== previous + 1) flush()
+        if (other !== undefined) run.push([point, other])
+        previous = other === undefined ? -2 : point.index
+      }
+      flush()
+      ctx.fill()
+    } finally { ctx.restore() }
+  }
+}
+
 function clipPlot (ctx: CanvasRenderingContext2D, m: FinancialChartModel): void {
   const g = m.geometry
   ctx.beginPath(); ctx.rect(g.left, g.top, g.plotWidth, g.plotHeight); ctx.clip()
@@ -398,7 +439,7 @@ export function paintEngineFrame (
       const half = (type !== 'line' && type !== 'area') || m.plottedSeries.some(series => series.source.type === 'bar') ? halfBarWidth(m, frame.snapshot.dataStart !== undefined && span > 0 ? g.plotWidth / span : undefined) : 0
       const colorMemo = new Map<string, string>()
       seriesColors.set(m, colorMemo)
-      const paintSeries = (list: readonly FinancialChartModel['plottedSeries'][number][]): void => {
+      const paintSeries = (list: ReadonlyArray<FinancialChartModel['plottedSeries'][number]>): void => {
         // Lines without their own colour take the pane's slots in order; a fourth
         // and later line is ink-muted and dashed. Bars follow the candle (volume)
         // or their sign around the base (histograms).
@@ -451,6 +492,7 @@ export function paintEngineFrame (
           }
           ctx.stroke()
         }
+        paintBandFills(ctx, frame, list, colorMemo)
       }
       // Overlay bands (volume) sit behind the price series, on a scale of their own.
       paintSeries(m.plottedSeries.filter(series => series.zeroY !== undefined))

@@ -31,3 +31,26 @@ describe('a setting that is accepted never breaks the redraw', () => {
     }
   })
 })
+
+describe('shaded bands', () => {
+  const figure = (key: string, extra = {}): IndicatorDefinition['figures'][number] => ({ key, title: key, type: 'line', ...extra })
+  const define = (figures: IndicatorDefinition['figures']): IndicatorDefinition => ({ name: 'BANDS', params: [], pane: 'price', figures, calculate: bars => bars.map(() => ({ a: 1, b: 2 })) })
+
+  it('Bollinger, Keltner, Donchian and ATR bands shade between the upper and lower line', () => {
+    const registry = new EngineIndicators()
+    for (const item of TECHNICAL_INDICATOR_DEFINITIONS) registry.register(item)
+    const upper = (name: string): string | undefined => (TECHNICAL_INDICATOR_DEFINITIONS.find(item => item.name === name)?.figures.find(item => item.key === 'upper'))?.fillTo
+    for (const name of ['SC_KELTNER', 'SC_DONCHIAN', 'SC_ATR_BANDS']) expect(upper(name), name).toBe('lower')
+    registry.add({ name: 'BOLL' })
+    const bars = Array.from({ length: 30 }, (_, i) => ({ timestamp: i * 60_000, open: 10, high: 12, low: 9, close: 10 + i % 4, volume: 1 }))
+    expect(registry.compute(bars)[0].figures.find(item => item.key === 'upper')?.fillTo).toBe('lower')
+  })
+
+  it('accepts a shade to another line of the same indicator and refuses one to itself, to nothing, or to a bar', () => {
+    const registry = new EngineIndicators()
+    expect(() => { registry.register(define([figure('a', { fillTo: 'b' }), figure('b')])) }).not.toThrow()
+    for (const figures of [[figure('a', { fillTo: 'a' }), figure('b')], [figure('a', { fillTo: 'zzz' }), figure('b')], [figure('a', { fillTo: 'b' }), figure('b', { type: 'bar' })], [figure('a', { type: 'bar', fillTo: 'b' }), figure('b')]]) {
+      expect(() => { new EngineIndicators().register(define(figures)) }, JSON.stringify(figures)).toThrow(TypeError)
+    }
+  })
+})

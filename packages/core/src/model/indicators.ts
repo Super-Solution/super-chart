@@ -13,6 +13,8 @@ export interface IndicatorFigure {
   readonly dash?: readonly number[]
   /** Histogram origin in indicator units. */
   readonly base?: number
+  /** Shade the area between this line and the line of another figure of the same indicator (a band), under the lines. */
+  readonly fillTo?: string
 }
 
 export type IndicatorRow = Readonly<Record<string, number | null>>
@@ -211,7 +213,7 @@ const BUILTINS: readonly IndicatorDefinition[] = [
     params: [20, 2],
     pane: 'price',
     figures: [
-      { key: 'basis', title: 'Basis', type: 'line' }, { key: 'upper', title: 'Upper', type: 'line' }, { key: 'lower', title: 'Lower', type: 'line' }
+      { key: 'basis', title: 'Basis', type: 'line' }, { key: 'upper', title: 'Upper', type: 'line', fillTo: 'lower' }, { key: 'lower', title: 'Lower', type: 'line' }
     ],
     calculate: (bars, p) => {
       const result = bollinger(field(bars, 'close'), p[0], p[1])
@@ -325,15 +327,19 @@ export class EngineIndicators {
     if (this.definitions.has(definition.name)) throw new Error(`Indicator already registered: ${definition.name}`)
     if (definition.pane !== 'price' && definition.pane !== 'separate' && definition.pane !== 'overlay') throw new TypeError('Invalid indicator pane')
     if (typeof definition.calculate !== 'function' || definition.figures.length === 0) throw new TypeError('Indicator needs figures and a calculation')
-    const keys = new Set<string>()
+    const seen = new Set<string>()
     const figures = definition.figures.map(figure => {
-      if (typeof figure.key !== 'string' || figure.key === '' || keys.has(figure.key) || !['line', 'bar', 'circle'].includes(figure.type)) {
+      if (typeof figure.key !== 'string' || figure.key === '' || seen.has(figure.key) || !['line', 'bar', 'circle'].includes(figure.type)) {
         throw new TypeError('Indicator figure keys must be unique and types must be line, bar or circle')
       }
       if (figure.lineWidth !== undefined && (!Number.isFinite(figure.lineWidth) || figure.lineWidth <= 0 || figure.lineWidth > 32)) throw new RangeError('Figure width must be greater than zero and at most 32')
       if (figure.base !== undefined && !Number.isFinite(figure.base)) throw new RangeError('Figure base must be finite')
       if (figure.dash !== undefined && (!Array.isArray(figure.dash) || figure.dash.length > 16 || figure.dash.some(value => !Number.isFinite(value) || value < 0))) throw new RangeError('Invalid figure dash pattern')
-      keys.add(figure.key)
+      if (figure.fillTo !== undefined) {
+        const partner = definition.figures.find(other => other.key === figure.fillTo)
+        if (figure.type !== 'line' || figure.fillTo === figure.key || partner === undefined || partner.type !== 'line') throw new TypeError('A figure can only be shaded to another line figure of the same indicator')
+      }
+      seen.add(figure.key)
       return Object.freeze({ ...figure, ...(figure.dash === undefined ? {} : { dash: Object.freeze([...figure.dash]) }) })
     })
     if (definition.levels !== undefined && (!Array.isArray(definition.levels) || definition.levels.length > 8 || definition.levels.some(value => typeof value !== 'number' || !Number.isFinite(value)))) throw new RangeError('Indicator levels must be at most eight finite numbers')

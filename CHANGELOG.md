@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.14 (unreleased)
+
+- **Band indicators shade the area between their bands.** Bollinger Bands, Keltner Channel, Donchian Channel and ATR Bands draw a light fill between the upper and lower line, as other charting tools do, instead of three bare lines. A figure declares it with `fillTo` (the key of another line of the same indicator; refused for itself, a missing key or a bar), the shading sits under the lines, and a gap in either line is a gap in the fill.
+
 ## 0.15.13
 
 - **Oscillators draw their reference lines.** RSI shows 30 and 70, Stochastic, StochRSI and MFI 20 and 80, CCI ±100, Williams %R −80/−20, Choppiness 38.2 and 61.8, and the momentum oscillators (MACD, PPO, ROC, TSI, CMO, AO, Force …) a zero line, dashed and quieter than any series, as other charting tools do. The lines stay inside the pane's scale even when the indicator never reaches them. A custom indicator can declare its own with `levels` (at most eight finite numbers) on its definition; the result and the pane frame carry them.
