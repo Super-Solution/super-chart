@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.7 (unreleased)
+## 0.15.7
 
 - **Tool catalogue test.** Every drawing tool must have an English and a zh-TW name and its own icon, and the tool list must have no duplicates.
 - **Time cycles drawing tool.** Two points set the cycle: half-ellipses stand on the first point's price, one per time distance between the points, both ways across the plot (at most 200); the second point's price sets their height and side. Under Lines in the rail.
