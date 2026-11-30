@@ -740,8 +740,12 @@ A chart with no options looks and behaves like the charting tools people already
 - **Dragging** the plot moves time and, once the drag is clearly vertical, the price range (it turns manual); dragging the
   axis scales it; a double click on the axis returns to automatic.
 - **Indicators**: the workspace registers the technical and classic packs next to the seven built-ins (`indicators: { catalog:
-  false }` keeps only the built-ins), about 50 in all. The menu lists them by family (trend, momentum, volatility, volume,
-  levels) and searches name, long name, keywords and Chinese names (`searchIndicators`, `indicatorInfo` in core); an
+  false }` keeps only the built-ins), about 80 in all. The menu lists them by family (trend, momentum, volatility, volume,
+  levels) and searches name, long name, keywords, Chinese keywords and the name shown in the viewer's language
+  (`searchIndicators(names, query, alsoNamed?)`, `indicatorInfo` in core). With `zh-TW` the menu, the on-chart list, the Objects panel
+  and the palette show each indicator's Chinese name; a host names or rewords any indicator in any language with
+  `registerLocale('ja', { 'indicator.SC_CHOP': '…' })` (the key is `indicator.` and the registry name), and an indicator without
+  an entry keeps its English label. The legend's short names (`CHOP 14`) are not translated. An
   indicator that only repeats another (`SC_RSI` and `RSI`) is not listed twice. A bare `EngineChart` still registers a pack
   only when told to.
 - **Hotkeys** (hold Alt; by physical key): T trend line, H horizontal line, J horizontal ray, V vertical line, F Fibonacci
