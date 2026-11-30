@@ -17,6 +17,8 @@ export interface IndicatorFigure {
   readonly momentum?: boolean
   /** Shade the area between this line and the line of another figure of the same indicator (a band), under the lines. */
   readonly fillTo?: string
+  /** With `fillTo`: the shade where this line is above the other, and where it is below (a cloud). The line's own colour when unset. */
+  readonly fillColors?: readonly [string, string]
 }
 
 export type IndicatorRow = Readonly<Record<string, number | null>>
@@ -342,8 +344,9 @@ export class EngineIndicators {
         const partner = definition.figures.find(other => other.key === figure.fillTo)
         if (figure.type !== 'line' || figure.fillTo === figure.key || partner === undefined || partner.type !== 'line') throw new TypeError('A figure can only be shaded to another line figure of the same indicator')
       }
+      if (figure.fillColors !== undefined && (figure.fillTo === undefined || !Array.isArray(figure.fillColors) || figure.fillColors.length !== 2 || figure.fillColors.some(color => typeof color !== 'string' || color === ''))) throw new TypeError('fillColors needs fillTo and two colours')
       seen.add(figure.key)
-      return Object.freeze({ ...figure, ...(figure.dash === undefined ? {} : { dash: Object.freeze([...figure.dash]) }) })
+      return Object.freeze({ ...figure, ...(figure.fillColors === undefined ? {} : { fillColors: Object.freeze([...figure.fillColors]) as unknown as readonly [string, string] }), ...(figure.dash === undefined ? {} : { dash: Object.freeze([...figure.dash]) }) })
     })
     if (definition.levels !== undefined && (!Array.isArray(definition.levels) || definition.levels.length > 8 || definition.levels.some(value => typeof value !== 'number' || !Number.isFinite(value)))) throw new RangeError('Indicator levels must be at most eight finite numbers')
     this.definitions.set(definition.name, Object.freeze({

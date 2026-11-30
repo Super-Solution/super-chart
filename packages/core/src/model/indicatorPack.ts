@@ -178,8 +178,9 @@ const DAY_MS = 86400000
  *
  * Ichimoku values are shifted by displacement - 1 exactly as in SC_ICHIMOKU.
  * Like that implementation, this row-based pack cannot draw futureA/futureB
- * beyond the last real bar, or a filled cloud. It exposes the five existing-bar
- * lines only; no future candles or projection coordinates are invented.
+ * beyond the last real bar. It exposes the five existing-bar lines only, with
+ * the cloud between Span A and Span B shaded green where A is above B and red
+ * where it is below; no future candles or projection coordinates are invented.
  *
  * SC_RSI/SC_MACD/SC_SMA preserve their owned formulas and defaults. SC_SMA
  * uses the compensated core sum; the former template's naive tail-only sum
@@ -281,9 +282,9 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
     }
     return rows(['up', 'down'], [up, down])
   }),
-  define('SC_ICHIMOKU', [9, 26, 52, 26], ['period', 'period', 'period', 'period'], 'price', lines(
+  define('SC_ICHIMOKU', [9, 26, 52, 26], ['period', 'period', 'period', 'period'], 'price', Object.freeze(lines(
     ['conversion', 'Conversion'], ['base', 'Base'], ['spanA', 'Span A'], ['spanB', 'Span B'], ['lagging', 'Lagging']
-  ), (bars, p) => {
+  ).map(figure => figure.key === 'spanA' ? Object.freeze({ ...figure, fillTo: 'spanB', fillColors: Object.freeze([UP, DOWN]) as unknown as readonly [string, string] }) : figure)), (bars, p) => {
     const { high, low, close } = prices(bars)
     // A shift >= input length makes every shifted in-dataset value null. Limit
     // only the discarded future buffers; retained values remain identical even

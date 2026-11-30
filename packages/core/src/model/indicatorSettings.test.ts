@@ -72,3 +72,21 @@ describe('momentum-coloured histograms', () => {
     expect(() => { new EngineIndicators().register(define(figure({ momentum: 'yes' }))) }).toThrow(TypeError)
   })
 })
+
+describe('the Ichimoku cloud', () => {
+  const figure = (extra: Record<string, unknown>): IndicatorDefinition['figures'][number] => ({ key: 'a', title: 'a', type: 'line', ...extra } as IndicatorDefinition['figures'][number])
+  const define = (figures: IndicatorDefinition['figures']): IndicatorDefinition => ({ name: 'CLOUD', params: [], pane: 'price', figures, calculate: bars => bars.map(() => ({ a: 1, b: 2 })) })
+  it('is shaded green where Span A is above Span B and red where it is below', () => {
+    const spanA = TECHNICAL_INDICATOR_DEFINITIONS.find(item => item.name === 'SC_ICHIMOKU')?.figures.find(item => item.key === 'spanA')
+    expect(spanA?.fillTo).toBe('spanB')
+    expect(spanA?.fillColors).toHaveLength(2)
+    expect(spanA?.fillColors?.[0]).not.toBe(spanA?.fillColors?.[1])
+  })
+  it('accepts two colours with a target and refuses them without one, or with the wrong count', () => {
+    const b = { key: 'b', title: 'b', type: 'line' as const }
+    expect(() => { new EngineIndicators().register(define([figure({ fillTo: 'b', fillColors: ['#0f0', '#f00'] }), b])) }).not.toThrow()
+    for (const extra of [{ fillColors: ['#0f0', '#f00'] }, { fillTo: 'b', fillColors: ['#0f0'] }, { fillTo: 'b', fillColors: ['#0f0', ''] }]) {
+      expect(() => { new EngineIndicators().register(define([figure(extra), b])) }, JSON.stringify(extra)).toThrow(TypeError)
+    }
+  })
+})
