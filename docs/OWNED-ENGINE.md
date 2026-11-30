@@ -339,8 +339,9 @@ the first loaded raw close as its reference.
 Custom formulas and optional catalog definitions still fully recalculate on
    changed data; their SC aliases do not yet reuse the default incremental
    kernels. First-load allocation, expensive custom combinations and wide zone
-   scans need further work. Ichimoku future projection and cloud fill
-   are not implemented; the previous SC implementation also omitted those paths.
+   scans need further work. Ichimoku future projection is not implemented (the
+   previous SC implementation also omitted it); the cloud between Span A and Span B over the
+   existing bars is shaded (`fillTo` / `fillColors` on a line figure).
 
 Legacy source cleanup must preserve portable financial helpers and their relevant
 validation. Its removal plan is independently reviewed; excluding an obsolete
