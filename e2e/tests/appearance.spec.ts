@@ -190,3 +190,25 @@ test('exportCsv adds a column per indicator figure, empty during its warm-up', a
   const last = lines[lines.length - 1].split(',')
   expect(Number.isFinite(Number(last[7])) && last[7] !== '').toBe(true)
 })
+
+test('the Indicators menu names indicators in the chosen language and falls back to English', async ({ page }) => {
+  await mount(page)
+  const state = await page.evaluate(async () => {
+    const pro = (window as any).pro
+    const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+    const menu = [...document.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent?.includes('Indicators'))!
+    menu.open = true
+    await sleep(80)
+    const label = (name: string): string | undefined => document.querySelector(`.sc-indicator-result[data-name="${name}"] .sc-label`)?.textContent ?? undefined
+    const english = [label('SC_CHOP'), label('MA')]
+    pro.setLocale('zh-TW')
+    await sleep(80)
+    const chinese = [label('SC_CHOP'), label('MA')]
+    pro.setLocale('en')
+    await sleep(80)
+    return { english, chinese, back: label('SC_CHOP') }
+  })
+  expect(state.english).toEqual(['Choppiness Index', 'Moving Average'])
+  expect(state.chinese).toEqual(['盤整指數(CHOP)', '移動平均線'])
+  expect(state.back).toBe('Choppiness Index')
+})
