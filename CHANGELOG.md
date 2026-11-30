@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.14 (unreleased)
+## 0.15.14
 
 - **Band indicators shade the area between their bands.** Bollinger Bands, Keltner Channel, Donchian Channel and ATR Bands draw a light fill between the upper and lower line, as other charting tools do, instead of three bare lines. A figure declares it with `fillTo` (the key of another line of the same indicator; refused for itself, a missing key or a bar), the shading sits under the lines, and a gap in either line is a gap in the fill.
 - **The MACD, PPO and PVO histograms read in four shades.** A bar is bright when it moved away from zero since the bar before and dim when it moved back (green above zero, red below), the way MACD is usually read, instead of one green and one red. A bar figure asks for it with `momentum: true` (refused on a line); an explicitly coloured histogram is unchanged.
