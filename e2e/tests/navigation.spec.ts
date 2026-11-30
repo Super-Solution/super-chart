@@ -139,3 +139,50 @@ test('an indicator pane has its own price axis: drag or wheel scales it, a doubl
   expect(await page.evaluate(() => (window as any).__chart.getLayoutOptions().paneScales)).toEqual({})
   expect(await pageErrors(page)).toEqual([])
 })
+
+// The price axis holds still while a hand is on the chart: it may grow to keep every candle in view, but it never shrinks
+// or breathes under a pan or a zoom, and it fits to what is in view again once the hand lets go.
+test('an automatic price axis holds still while panning and zooming and fits again on release', async ({ page }) => {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro } = H.mount()
+    ;(window as any).__chart = await H.ready(pro)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  const state = (): Promise<{ min: number, max: number, low: number, high: number, bars: number }> => page.evaluate(() => {
+    const chart = (window as any).__chart, s = chart.frame.panes[0].scale, v = chart.view.getSnapshot()
+    const shown = v.bars as Array<{ high: number, low: number }>
+    return { min: s.min, max: s.max, low: Math.min(...shown.map(b => b.low)), high: Math.max(...shown.map(b => b.high)), bars: shown.length }
+  })
+  const box = await page.evaluate(() => { const chart = (window as any).__chart, r = chart.root.getBoundingClientRect(), g = chart.frame.model.geometry; return { left: r.left + g.left, top: r.top + g.top, width: g.plotWidth, height: g.plotHeight } })
+  // Pan towards older bars with the plot dragged in small steps.
+  const x0 = box.left + box.width * 0.3, y = box.top + box.height * 0.5
+  await page.mouse.move(x0, y); await page.mouse.down()
+  const seen: Array<{ min: number, max: number }> = [await state()]
+  for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + i * 14, y); await page.waitForTimeout(30); seen.push(await state()) }
+  for (let i = 1; i < seen.length; i++) {
+    expect(seen[i].min, `step ${i} lower bound`).toBeLessThanOrEqual(seen[i - 1].min + 1e-9)
+    expect(seen[i].max, `step ${i} upper bound`).toBeGreaterThanOrEqual(seen[i - 1].max - 1e-9)
+  }
+  await page.mouse.up()
+  await page.waitForTimeout(450)
+  const fitted = await state()
+  // Back to a fit: every candle in view, with no more than the padding and the hysteresis spare.
+  expect(fitted.min).toBeLessThanOrEqual(fitted.low)
+  expect(fitted.max).toBeGreaterThanOrEqual(fitted.high)
+  expect(fitted.max - fitted.min).toBeLessThan((fitted.high - fitted.low) * 1.5)
+  // Zooming in: the range stays put while the wheel turns, then tightens.
+  await page.mouse.move(box.left + box.width * 0.5, y)
+  const before = await state()
+  for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(30) }
+  const during = await state()
+  expect(during.min).toBeLessThanOrEqual(before.min + 1e-9)
+  expect(during.max).toBeGreaterThanOrEqual(before.max - 1e-9)
+  expect(during.bars).toBeLessThan(before.bars)
+  await page.waitForTimeout(500)
+  const tight = await state()
+  expect(tight.max - tight.min).toBeLessThanOrEqual(during.max - during.min + 1e-9)
+  expect(tight.min).toBeLessThanOrEqual(tight.low)
+  expect(tight.max).toBeGreaterThanOrEqual(tight.high)
+})

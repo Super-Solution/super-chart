@@ -3,6 +3,11 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.15
+
+- **The automatic price axis holds still while you pan or zoom.** It used to re-fit to the visible candles on every step of a pan and every turn of the wheel, so the labels and candles slid under the hand (a ten-step wheel zoom moved the axis from 95.8–136.5 to 118.5–134.8 before the wheel stopped). Now, while a pointer is down, the wheel turns or a navigation key is pressed, the range may only grow, so every candle stays in view; when the hand lets go (a moment after the last wheel turn or key) it fits to what is in view once. An idle chart also keeps its range through live ticks and window changes while the data still fills it, and only fits again when the range has become more than 15% looser than the data; data outside the range extends it at once. A hand-set range (dragging or wheeling on the price axis, or `priceScale.range`) is untouched, and the footer's Auto button or a double-click on the axis still returns to automatic. Indicator panes hold the same way. Core: `buildEngineFrame(..., hold?: ScaleHold)` takes the previous frame's `envelopes` back; `holdEnvelope` is exported.
+- **Test only:** the magnet e2e test searched the last 30 bars for an isolated high and failed on some wall-clock hours of the harness's synthetic prices; it now looks at the last 120.
+
 ## 0.15.14
 
 - **Band indicators shade the area between their bands.** Bollinger Bands, Keltner Channel, Donchian Channel and ATR Bands draw a light fill between the upper and lower line, as other charting tools do, instead of three bare lines. A figure declares it with `fillTo` (the key of another line of the same indicator; refused for itself, a missing key or a bar), the shading sits under the lines, and a gap in either line is a gap in the fill.

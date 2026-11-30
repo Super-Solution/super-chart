@@ -51,6 +51,36 @@ export function validateEngineLayout (layout: EngineLayout): void {
     }
   }
 }
+/** The price range an automatic scale keeps between frames, per pane id (raw prices, before the padding). */
+export type ScaleEnvelopes = ReadonlyMap<string, readonly [number, number]>
+export interface ScaleHold {
+  /** What the previous frame settled on. Absent for a pane means "fit it fresh". */
+  held?: ScaleEnvelopes
+  /** A pan, zoom or drag is under way: the range may only grow until it ends, so the axis does not slide under the hand. */
+  interacting?: boolean
+}
+/** How far the held range may exceed the data, as a share of the held range, before an idle chart fits it again. */
+const HOLD_SLACK = 0.15
+
+/**
+ * The raw range an automatic scale should cover. A range that still holds the data is kept (stable axis, no breathing
+ * with every tick or step of a pan); data outside it extends it at once so nothing is ever clipped; and once nothing is
+ * moving, a range that has become much looser than the data is fitted again.
+ */
+export function holdEnvelope (values: readonly number[], held: readonly [number, number] | undefined, interacting: boolean, mode: 'linear' | 'log' | 'percentage' = 'linear'): readonly [number, number] | null {
+  let lo = Infinity, hi = -Infinity
+  for (const value of values) {
+    if (!Number.isFinite(value) || (mode === 'log' && value <= 0)) continue
+    if (value < lo) lo = value
+    if (value > hi) hi = value
+  }
+  if (!Number.isFinite(lo)) return null
+  if (held === undefined || !(held[1] > held[0]) || !Number.isFinite(held[0]) || !Number.isFinite(held[1])) return [lo, hi]
+  const span = held[1] - held[0]
+  if (!interacting && (lo - held[0] > HOLD_SLACK * span || held[1] - hi > HOLD_SLACK * span)) return [lo, hi]
+  return [Math.min(held[0], lo), Math.max(held[1], hi)]
+}
+
 export interface EnginePane {
   id: string
   top: number
@@ -89,6 +119,8 @@ export interface EngineFrame extends EngineRenderFrame {
   /** Borrowed revealed raw bars and data revision for data-derived drawings. */
   drawingContext: DrawingContext
   panes: readonly EnginePane[]
+  /** The range each automatic scale settled on, to hand back as `hold.held` for the next frame. */
+  envelopes: ScaleEnvelopes
   project: (timestamp: number, price: number) => { x: number, y: number } | null
   unproject: (x: number, y: number) => { timestamp: number, price: number } | null
 }
@@ -206,7 +238,8 @@ export function buildEngineFrame (
   height: number,
   layout: EngineLayout = {},
   previousClose?: number,
-  dataRevision?: unknown
+  dataRevision?: unknown,
+  hold?: ScaleHold
 ): EngineFrame {
   validateEngineLayout(layout)
   const axisSide = layout.axisSide ?? 'right'
@@ -280,6 +313,7 @@ export function buildEngineFrame (
     for (const indicator of indicators) values[indicator.id] = { ...indicator.rows[hit.index] }
     return { ...hit, indicatorBasis: 'raw', indicators: values }
   }
+  const envelopes = new Map<string, readonly [number, number]>()
   let paneTop = 0
   for (const [position, id] of ids.entries()) {
     const primary = position === 0
@@ -322,6 +356,11 @@ export function buildEngineFrame (
       for (const point of item.points) values.push(point[1]); if (item.type === 'bar') values.push(figureStyles.get(item.id)?.base ?? 0)
     }
     const scaleOptions = primary ? layout.priceScale ?? {} : layout.paneScales?.[id] ?? {}, base = rawBars[0]?.close ?? 1
+    if (scaleOptions.range === undefined && hold !== undefined) {
+      // Automatic: cover the data, but keep the range steady while it still does (see holdEnvelope).
+      const envelope = holdEnvelope(values, hold.held?.get(id), hold.interacting === true, primary ? layout.priceScale?.mode : 'linear')
+      if (envelope !== null) { envelopes.set(id, envelope); values.length = 0; values.push(envelope[0], envelope[1]) }
+    }
     let model: FinancialChartModel, scale: PriceScale
     if (aligned) {
       ({ model, scale } = alignedModel(snapshot, series, indexByTime, width, paneHeight, layout.axisGutter, scaleOptions, values, base, primary, axisSide, overlays, bottomInset))
@@ -367,6 +406,7 @@ export function buildEngineFrame (
     ...price.frame,
     drawingContext: { bars: rawBars, revision: dataRevision, visibleRange: [snapshot.viewport.i0, snapshot.viewport.i1] },
     panes,
+    envelopes,
     project: (timestamp, value) => {
       const index = indexForTime(timestamp)
       if (index === null || !Number.isFinite(value)) return null

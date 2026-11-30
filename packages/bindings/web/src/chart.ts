@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -138,6 +138,11 @@ export class EngineChart {
   private preview: Drawing | null = null
   private frame: EngineFrame | null = null
   private frameId = 0
+  /** What each automatic price scale settled on, kept between frames so the axis holds still (see core `holdEnvelope`). */
+  private scaleHeld: ScaleEnvelopes = new Map()
+  /** A pointer is down on the chart, or a wheel turn or navigation key just happened: automatic scales may only grow. */
+  private gesturing = false
+  private gestureTimer: ReturnType<typeof setTimeout> | null = null
   private readonly speech: ReturnType<typeof attachChartSpeech>
   private readonly descriptions: ChartDescriptions
   private descriptionTimer: ReturnType<typeof setTimeout> | null = null
@@ -215,6 +220,13 @@ export class EngineChart {
     this.descriptions = options.descriptions ?? {}
     this.speech = attachChartSpeech(this.root)
     this.root.addEventListener('keydown', event => { this.keyboardInspect(event) }, { signal: this.abort.signal })
+    // While a hand is on the chart the price range may only grow; when it lets go the range is fitted again. Capture
+    // phase, so the gesture is noted before the pane interaction consumes the event.
+    const gesture = { signal: this.abort.signal, capture: true } as const
+    this.root.addEventListener('pointerdown', () => { this.holdScales(null) }, gesture)
+    for (const type of ['pointerup', 'pointercancel'] as const) this.win.addEventListener(type, () => { this.holdScales(160) }, gesture)
+    this.root.addEventListener('wheel', () => { this.holdScales(260) }, { signal: this.abort.signal, capture: true, passive: true })
+    this.root.addEventListener('keydown', event => { if (/^(Arrow|Page|Home$|End$|[-+=_]$)/.test(event.key)) this.holdScales(320) }, gesture)
     host.append(this.root)
     this.unsubscribers.push(this.series.subscribe(change => {
       this.indicators.invalidate(change)
@@ -296,11 +308,23 @@ export class EngineChart {
     this.schedule()
   }
 
+  /** `null`: until released. A number: for that many milliseconds. Afterwards the range is fitted to what is in view. */
+  private holdScales (settleAfter: number | null): void {
+    if (this.disposed) return
+    this.gesturing = true
+    if (this.gestureTimer !== null) clearTimeout(this.gestureTimer)
+    this.gestureTimer = settleAfter === null ? null : setTimeout(() => {
+      this.gestureTimer = null; this.gesturing = false
+      if (this.disposed) return
+      this.geometryDirty = true; this.schedule()
+    }, settleAfter)
+  }
+
   /** Millisecond OHLC input is normalized once at the data boundary. */
   setData (bars: unknown, more = false): void {
     this.assertLive()
     const normalized = normalizeBars(bars, 1).bars
-    this.validateBars(normalized, this.layout, normalized[0]?.close); this.series.applyNewData(normalized, more)
+    this.validateBars(normalized, this.layout, normalized[0]?.close); this.scaleHeld = new Map(); this.series.applyNewData(normalized, more)
   }
 
   update (bar: unknown): void {
@@ -343,20 +367,20 @@ export class EngineChart {
   addIndicator (spec: EngineIndicatorSpec): string {
     this.assertLive()
     const id = this.indicators.add(spec)
-    this.geometryDirty = true; this.schedule(); this.notifyIndicators(); return id
+    this.scaleHeld = new Map(); this.geometryDirty = true; this.schedule(); this.notifyIndicators(); return id
   }
 
   removeIndicator (id: string): boolean {
     this.assertLive()
     const removed = this.indicators.remove(id)
-    if (removed) { this.geometryDirty = true; this.schedule(); this.notifyIndicators() }
+    if (removed) { this.scaleHeld = new Map(); this.geometryDirty = true; this.schedule(); this.notifyIndicators() }
     return removed
   }
 
   updateIndicator (id: string, changes: Pick<EngineIndicatorSpec, 'params' | 'pane' | 'paneId' | 'visible'>): boolean {
     this.assertLive()
     const updated = this.indicators.update(id, changes)
-    if (updated) { this.geometryDirty = true; this.schedule(); this.notifyIndicators() }
+    if (updated) { this.scaleHeld = new Map(); this.geometryDirty = true; this.schedule(); this.notifyIndicators() }
     return updated
   }
 
@@ -367,7 +391,7 @@ export class EngineChart {
   validateIndicatorReplacement (specs: readonly EngineIndicatorSpec[]): void { this.indicators.validateReplacement(specs) }
   replaceIndicators (specs: readonly EngineIndicatorSpec[]): void {
     this.assertLive(); this.indicators.replace(specs)
-    this.geometryDirty = true; this.schedule(); this.notifyIndicators()
+    this.scaleHeld = new Map(); this.geometryDirty = true; this.schedule(); this.notifyIndicators()
   }
 
   onIndicatorsChanged (listener: () => void): () => void {
@@ -581,6 +605,7 @@ export class EngineChart {
     // introduces new raw-price requirements; resizing panes need not rescan history.
     if ((next.priceScale?.mode ?? 'linear') !== (this.layout.priceScale?.mode ?? 'linear')) this.validateBars(this.series.getDataList(), next)
     this.layout = next
+    if ('priceScale' in options || 'paneScales' in options) this.scaleHeld = new Map()
     this.geometryDirty = true; this.schedule(); this.notifyLayout()
   }
 
@@ -756,7 +781,7 @@ export class EngineChart {
     // Registered custom parameter validators may reject; this is still before
     // render, scale, drawing or viewport mutation.
     this.indicators.replace(configuration.indicators)
-    this.renderOptions = render; this.badge.setTheme(render.theme); this.layout = layout; this.notifyLayout()
+    this.renderOptions = render; this.badge.setTheme(render.theme); this.layout = layout; this.scaleHeld = new Map(); this.notifyLayout()
     this.drawings.importJson(normalizedDrawings, { recordHistory: false })
     try {
       this.view.setMode(configuration.mode)
@@ -903,6 +928,7 @@ export class EngineChart {
     if (this.disposed) return
     this.disposed = true
     if (this.descriptionTimer !== null) clearTimeout(this.descriptionTimer)
+    if (this.gestureTimer !== null) clearTimeout(this.gestureTimer)
     this.speech.dispose()
     this.abort.abort(); this.resizeObserver.disconnect(); this.unsubscribers.forEach(fn => fn())
     this.drawingInput.dispose(); this.badge.dispose(); this.drawingImages.dispose(); this.stopGestures(); this.view.dispose()
@@ -1072,7 +1098,8 @@ export class EngineChart {
       })
       const snapshot = this.view.getSnapshot(), from = snapshot.dataStart ?? snapshot.viewport.i0
       const previousClose = from > 0 ? this.series.snapshot(from - 1, from, snapshot.mode).bars[0]?.close : undefined
-      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version)
+      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, interacting: this.gesturing })
+      this.scaleHeld = this.frame.envelopes
       for (const layer of this.layers) layer.update(this.frame, bars)
       if (this.disposed) return
       this.geometryDirty = false; this.paintDirty = true; this.drawingDirty = true; this.cursorDirty = true

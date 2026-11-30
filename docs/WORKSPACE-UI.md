@@ -237,6 +237,12 @@ request at a time), so a pan rarely reaches the end of the data. Tune with
   editable per chart.
 - Band indicators (Bollinger, Keltner, Donchian, ATR Bands) shade between the upper and lower line, under the lines. A
   definition asks for it with `fillTo` on a line figure (the key of another line of the same indicator).
+- An automatic price axis (the price pane's and each indicator pane's) holds still under a gesture: while a pointer is down,
+  the wheel turns or an arrow, Page, Home, End, `+` or `-` key is pressed, its range may only grow, so no candle is
+  clipped; a moment after the hand lets go it fits to what is in view. At rest it keeps its range while the data still
+  fills it (live ticks do not make it breathe) and fits again when it is more than 15% looser than the data. A hand-set
+  range (price-axis drag or wheel, `priceScale.range`) is not touched; the footer's Auto button or a double-click on the
+  axis returns to automatic, and changing the data, the indicators, the scale mode or the range starts a fresh fit.
 - All drawing types remain available, grouped into lines, shapes, channels,
   Fibonacci/Gann, patterns, measurement/risk, annotations, studies and freehand.
   Lock state is exposed as a pressed button; a locked drawing cannot be deleted.
