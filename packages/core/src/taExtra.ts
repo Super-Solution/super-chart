@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Further owned kernels for the technical pack: percentage price oscillator, Chaikin oscillator, detrended price oscillator,
 // linear regression channel, Fisher transform, choppiness index, Coppock curve, balance of power, mass index and Chande
-// momentum oscillator, volume oscillator, Elder ray and accelerator oscillator. Pure functions over `Series` (null where a value does not exist yet), built on
+// momentum oscillator, volume oscillator, Elder ray, accelerator oscillator, know sure thing and ulcer index. Pure functions over `Series` (null where a value does not exist yet), built on
 // the kernels in `ta.ts`; a bar with a missing input gives null, never a guess.
 import { adl, ema, highest, isLength, lowest, roc, sma, sum, trueRange, wma, type Series } from './ta'
 
@@ -153,4 +153,30 @@ export function accelerator (high: Series, low: Series, fast: number, slow: numb
   const awesome = median.map((_, i) => f[i] === null || s[i] === null ? null : (f[i] as number) - (s[i] as number))
   const base = sma(awesome, signal)
   return awesome.map((v, i) => v === null || base[i] === null ? null : v - (base[i] as number))
+}
+
+/** Know sure thing: four smoothed rates of change (percent) weighted 1 to 4, and a simple-average signal line. */
+export function knowSureThing (src: Series, rocs: readonly [number, number, number, number], smooths: readonly [number, number, number, number], signal: number): { kst: Series, signal: Series } {
+  const parts = rocs.map((length, k) => sma(roc(src, length), smooths[k]))
+  const kst = src.map((_, i) => {
+    let total = 0
+    for (let k = 0; k < 4; k++) { const v = parts[k][i]; if (v === null) return null; total += (k + 1) * v }
+    return total
+  })
+  return { kst, signal: sma(kst, signal) }
+}
+
+/** Ulcer index: the root mean square, over `len` bars, of how far the close sits below its highest close of the same window (percent); it measures the depth and length of drawdowns, not the swings up. */
+export function ulcerIndex (src: Series, len: number): Series {
+  const out = nulls(src.length)
+  if (!isLength(len)) return out
+  const top = highest(src, len)
+  const drawdown = src.map((v, i) => {
+    const h = top[i]
+    return v === null || h === null || h === 0 ? null : 100 * (v - h) / h
+  })
+  // the drawdown of each bar is measured against the peak of the window ending at that bar, as TradingView's version does
+  const squares = drawdown.map(v => v === null ? null : v * v)
+  const mean = sma(squares, len)
+  return mean.map(v => v === null ? null : Math.sqrt(v))
 }

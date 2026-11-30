@@ -5,7 +5,7 @@ import {
   stochRsi, mfi, bbPercent, supertrend, ichimoku, wma, hma, vwma, dema, tema, kama,
   aroon, adl, cmf, forceIndex, vortex, tsi, ultimate, zigzag, pivotPoints, chandelier, periodBucket, stdev, type Series
 } from '../ta'
-import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator } from '../taExtra'
+import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator, knowSureThing, ulcerIndex } from '../taExtra'
 import { previousRangeHighLow } from '../analysis/previousRangeHighLow'
 import { supportResistance } from '../analysis/supportResistance'
 import type { EngineIndicators, IndicatorDefinition, IndicatorFigure, IndicatorRow } from './indicators'
@@ -20,7 +20,8 @@ export const TECHNICAL_INDICATOR_NAMES = Object.freeze([
   'SC_AROON', 'SC_CMF', 'SC_ADL', 'SC_FORCE', 'SC_VORTEX', 'SC_TSI', 'SC_ULTIMATE', 'SC_ZIGZAG', 'SC_PIVOTS', 'SC_CHANDELIER', 'SC_SR',
   'SC_PPO', 'SC_CHAIKIN_OSC', 'SC_DPO', 'SC_LINREG', 'SC_FISHER', 'SC_STDEV',
   'SC_CHOP', 'SC_COPPOCK', 'SC_BOP', 'SC_MASS', 'SC_CMO',
-  'SC_VOLOSC', 'SC_ELDER', 'SC_AC'
+  'SC_VOLOSC', 'SC_ELDER', 'SC_AC',
+  'SC_PVO', 'SC_KST', 'SC_ULCER'
 ] as const)
 
 export type TechnicalIndicatorName = typeof TECHNICAL_INDICATOR_NAMES[number]
@@ -421,6 +422,21 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
   ]), (bars, p) => {
     const { high, low } = prices(bars)
     return rows(['ac'], [accelerator(high, low, p[0], p[1], p[2])])
+  }),
+  define('SC_PVO', [12, 26, 9], ['period', 'period', 'period'], 'separate', Object.freeze([
+    Object.freeze({ key: 'hist', title: 'Histogram', type: 'bar' as const }),
+    Object.freeze({ key: 'pvo', title: 'PVO', type: 'line' as const }),
+    Object.freeze({ key: 'signal', title: 'Signal', type: 'line' as const })
+  ]), (bars, p) => {
+    const result = ppo(priceSeries(bars, 'volume'), p[0], p[1], p[2])
+    return rows(['hist', 'pvo', 'signal'], [result.hist, result.ppo, result.signal])
+  }),
+  define('SC_KST', [10, 15, 20, 30, 10, 10, 10, 15, 9], ['period', 'period', 'period', 'period', 'period', 'period', 'period', 'period', 'period'], 'separate', lines(['kst', 'KST'], ['signal', 'Signal']), (bars, p) => {
+    const result = knowSureThing(priceSeries(bars, 'close'), [p[0], p[1], p[2], p[3]], [p[4], p[5], p[6], p[7]], p[8])
+    return rows(['kst', 'signal'], [result.kst, result.signal])
+  }),
+  define('SC_ULCER', [14], ['period'], 'separate', lines(['ulcer', 'Ulcer Index']), (bars, p) => {
+    return rows(['ulcer'], [ulcerIndex(priceSeries(bars, 'close'), p[0])])
   }),
   define('SC_SR', [5, 500], ['period', 'period'], 'price', tinted(
     ['r1', 'Resistance 1', DOWN, [6, 4]], ['r2', 'Resistance 2', DOWN, [2, 4]], ['r3', 'Resistance 3', DOWN, [1, 4]],

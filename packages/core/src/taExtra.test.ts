@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
+import { knowSureThing, ulcerIndex, accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
 import { ema, sma } from './ta'
 
 const ramp = Array.from({ length: 40 }, (_, i) => 100 + i)
@@ -170,5 +170,31 @@ describe('accelerator', () => {
   it('turns negative when the climb stalls and prices roll over', () => {
     const roll = Array.from({ length: 80 }, (_, i) => 100 + (i < 50 ? i : 100 - i))
     expect(accelerator(roll.map(v => v + 1), roll.map(v => v - 1), 5, 34, 5)[60] as number).toBeLessThan(0)
+  })
+})
+
+describe('knowSureThing', () => {
+  it('is the weighted sum of the four averaged rates of change, and null until all four exist', () => {
+    const climb = Array.from({ length: 80 }, (_, i) => 100 * 1.01 ** i)
+    const { kst, signal } = knowSureThing(climb, [10, 15, 20, 30], [10, 10, 10, 15], 9)
+    expect(kst[30]).toBeNull()
+    const roc = (n: number, i: number) => 100 * (climb[i] - climb[i - n]) / climb[i - n]
+    const avg = (n: number, m: number, i: number) => { let t = 0; for (let k = 0; k < m; k++) t += roc(n, i - k); return t / m }
+    const i = 79
+    expect(kst[i]).toBeCloseTo(avg(10, 10, i) + 2 * avg(15, 10, i) + 3 * avg(20, 10, i) + 4 * avg(30, 15, i), 8)
+    expect(signal[i]).not.toBeNull()
+  })
+})
+
+describe('ulcerIndex', () => {
+  it('is zero while price only rises, and grows with the depth of a drawdown', () => {
+    const up = Array.from({ length: 40 }, (_, i) => 100 + i)
+    expect(ulcerIndex(up, 14)[39]).toBe(0)
+    const dip = [...up.slice(0, 30), ...Array.from({ length: 10 }, (_, i) => 129 - i * 2)]
+    const shallow = [...up.slice(0, 30), ...Array.from({ length: 10 }, (_, i) => 129 - i)]
+    expect(ulcerIndex(dip, 14)[39] as number).toBeGreaterThan(ulcerIndex(shallow, 14)[39] as number)
+  })
+  it('is null before a full window exists', () => {
+    expect(ulcerIndex(ramp, 14)[5]).toBeNull()
   })
 })

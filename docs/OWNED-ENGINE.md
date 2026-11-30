@@ -112,6 +112,9 @@ and, except Pivot Points, an entry in both indicator servers (see [INDICATORS-SE
 | SC_VOLOSC (5, 10) | separate | `100 * (fast EMA - slow EMA) / slow EMA` of volume; null where the slow EMA is zero |
 | SC_ELDER (13) | separate | Elder ray as histograms: bull power (high minus the EMA of the close) and bear power (low minus it) |
 | SC_AC (5, 34, 5) | separate | accelerator oscillator as a histogram: the awesome oscillator (fast minus slow SMA of the median price) minus its `signal`-bar SMA |
+| SC_PVO (12, 26, 9) | separate | the percentage price oscillator of volume: `100 * (fast EMA - slow EMA) / slow EMA`, an EMA signal and their histogram |
+| SC_KST (10, 15, 20, 30, 10, 10, 10, 15, 9) | separate | know sure thing: four rates of change (percent), each simple-averaged, weighted 1 to 4 and summed, with a simple-average signal; the nine settings are the four rate lengths, the four average lengths and the signal length |
+| SC_ULCER (14) | separate | ulcer index: the root mean square over `len` bars of each close's percent drop below the highest close of the `len` bars ending at it |
 
 Limits stated plainly. SC_ZIGZAG **repaints**: a pivot is only known after price reverses, so earlier legs move as bars
 arrive and the line is not a historical signal; it is a drawing aid and must not be backtested. SC_PIVOTS buckets by fixed

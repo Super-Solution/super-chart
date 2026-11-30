@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.10 (unreleased)
+
+- **Three more technical-pack indicators.** `SC_PVO` (percentage volume oscillator), `SC_KST` (know sure thing) and `SC_ULCER` (ulcer index), each in its own pane, searchable in the indicator list.
+
 ## 0.15.9
 
 - **Arrow marker drawing tool.** Two points: a shaded block arrow from the first to the second, shaft and head scaled to its length, tip on the second point. Under Annotations in the rail.
