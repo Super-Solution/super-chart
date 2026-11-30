@@ -13,6 +13,7 @@ const TOOL_ICONS: Readonly<Record<string, string>> = {
   'tool:trend-angle': `M5 19 18 7M5 19h14M10 19a5 5 0 0 0-1.6-3.7${dot(5, 19)}${dot(18, 7)}`,
   'tool:sine-line': 'M2 12C5 4 8 4 12 12S19 20 22 12',
   'tool:cyclic-lines': 'M5 4v16M10 4v16M15 4v16M20 4v16',
+  'tool:fibonacci-time-extension': 'M4 18L9 8L12 14M13 5v14M17 5v14M20 5v14',
   'tool:fibonacci-wedge': 'M4 20L20 6M4 20L20 14M10 14.7A8 8 0 0 1 11.5 17.2M14.5 10.8A14 14 0 0 1 17.2 15.1',
   'tool:bars-pattern': 'M5 5v14M3 8h2M5 15h2M12 3v12M10 6h2M12 12h2M19 8v12M17 11h2M19 17h2',
   'tool:time-cycles': 'M2 18a5 8 0 0 1 10 0M12 18a5 8 0 0 1 10 0',

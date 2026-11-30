@@ -3,6 +3,14 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.8
+
+- **Trend-based fib time drawing tool.** Three points: the time from the first to the second is the unit, and vertical lines stand at 0, 0.382, 0.618, 1, 1.382, 1.618, 2 and 2.618 of it counted from the third. Under Fibonacci in the rail.
+- **Fib time zone labels** (and the new tool's) sit below the chart legend instead of under its text, and a label too near the one before it drops to a second row so the numbers do not print over each other.
+- **Time cycles are cheaper when narrow.** An arch uses about one segment per 4 px of width (6 to 24, was always 24): a plot full of narrow arches paints with half the work (75 mixed new-tool drawings: 88 ms to 45 ms per frame on a software canvas).
+- **zh-TW object list.** A drawing with text (note, callout, label) is named with a full-width colon (`{type}：{text}`); that one string had no zh-TW entry.
+- **Docs.** README, API layers and the web README now count 84 drawing tools.
+
 ## 0.15.7
 
 - **Tool catalogue test.** Every drawing tool must have an English and a zh-TW name and its own icon, and the tool list must have no duplicates.

@@ -14,6 +14,19 @@ const CHANNEL_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]
 /** Fan ratios, from the full span down to nothing. */
 const FAN_RATIOS = [1, 0.75, 0.618, 0.5, 0.382, 0.25, 0]
 const ARC_RATIOS = [0.382, 0.5, 0.618, 1]
+/** Trend-based Fibonacci time levels: multiples of the time from the first to the second anchor, counted from the third. */
+const TIME_EXTENSION_RATIOS = [0, 0.382, 0.618, 1, 1.382, 1.618, 2, 2.618]
+/** Vertical level lines closer than this (px) put their labels on alternate rows, so numbers do not print over each other. */
+const LEVEL_LABEL_GAP = 28
+/** Positions for labels of vertical lines taken left to right (or right to left): a label too near the previous one drops one row. */
+function staggeredLabels (top: number): (x: number) => Point {
+  let previous = -Infinity, row = 0
+  return x => {
+    row = Math.abs(x - previous) < LEVEL_LABEL_GAP ? 1 - row : 0
+    previous = x
+    return { x, y: top + row * 14 }
+  }
+}
 const WEDGE_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]
 const TIME_ZONE_STEPS = [0, 1, 2, 3, 5, 8, 13, 21, 34]
 /** Gann angles as rise over run: 1x8, 1x4, 1x3, 1x2, 1x1, 2x1, 3x1, 4x1, 8x1. */
@@ -260,9 +273,22 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     }
   },
   'fibonacci-time-zone': ({ points: [a, b], bounds, sink }) => {
+    const label = staggeredLabels(bounds.top + 64)
     for (const step of TIME_ZONE_STEPS) {
       const x = a.x + (b.x - a.x) * step
-      sink.line({ x, y: bounds.top }, { x, y: bounds.bottom }); sink.text({ x, y: bounds.top + 16 }, String(step))
+      sink.line({ x, y: bounds.top }, { x, y: bounds.bottom }); sink.text(label(x), String(step))
+    }
+  },
+  // The time from the first to the second anchor is the unit; vertical lines stand at its Fibonacci multiples counted from
+  // the third anchor (the same way Trend-based Fib extension measures price), with the first segment and the link to the third.
+  'fibonacci-time-extension': ({ points: [a, b, c], bounds, sink }) => {
+    sink.line(a, b); sink.line(b, c)
+    const unit = b.x - a.x
+    if (!(Math.abs(unit) >= 1)) return
+    const label = staggeredLabels(bounds.top + 64)
+    for (const ratio of TIME_EXTENSION_RATIOS) {
+      const x = c.x + unit * ratio
+      sink.line({ x, y: bounds.top }, { x, y: bounds.bottom }); sink.text(label(x), String(ratio))
     }
   },
   'fibonacci-arcs': ({ points: [a, b], sink }) => {
@@ -327,11 +353,13 @@ const BUILDERS: Readonly<Partial<Record<Drawing['type'], Builder>>> = {
     if (!(width >= 6)) return
     const rise = Math.abs(b.y - a.y) >= 1 ? b.y - a.y : -width / 2
     const first = Math.max(Math.floor((bounds.left - a.x) / width), -100), last = Math.min(Math.ceil((bounds.right - a.x) / width) - 1, 99)
+    // About one segment per 4 px of width (6 to 24), so a plot full of narrow arches stays cheap.
+    const steps = Math.max(6, Math.min(24, Math.ceil(width / 4)))
     for (let k = first; k <= last; k++) {
       const left = a.x + k * width
       let previous: Point = { x: left, y: a.y }
-      for (let step = 1; step <= 24; step++) {
-        const theta = Math.PI * step / 24
+      for (let step = 1; step <= steps; step++) {
+        const theta = Math.PI * step / steps
         const next = { x: left + width * (1 - Math.cos(theta)) / 2, y: a.y + rise * Math.sin(theta) }
         sink.line(previous, next)
         previous = next

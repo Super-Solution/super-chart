@@ -1,7 +1,7 @@
 # @supersolutions/super-chart-web
 
 Canvas chart engine and workspace for the browser: `SuperChart` / `ChartWorkspace`,
-`EngineChart`, 83 drawing tools, replay, validated workspace JSON.
+`EngineChart`, 84 drawing tools, replay, validated workspace JSON.
 
 Entries: `.`, `/annotations` (symbol-scoped level, zone and marker layers), `/overlays`
 (volume profile, fair-value gaps, order blocks). Give the host element an explicit height.
