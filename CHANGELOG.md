@@ -3,6 +3,11 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.7 (unreleased)
+
+- **Tool catalogue test.** Every drawing tool must have an English and a zh-TW name and its own icon, and the tool list must have no duplicates.
+- **Docs.** README, API layers and the web README now count 80 drawing tools.
+
 ## 0.15.6
 
 - **Elliott wave tools.** Correction (0, A, B, C), double combo (0, W, X, Y), triple combo (0, W, X, Y, X, Z) and triangle (0, A to E with trend lines A–C–E and B–D), under Patterns in the rail.
