@@ -3,7 +3,7 @@
 // linear regression channel, Fisher transform, choppiness index, Coppock curve, balance of power, mass index and Chande
 // momentum oscillator, volume oscillator, Elder ray, accelerator oscillator, know sure thing, ulcer index, relative vigor index and Connors RSI. Pure functions over `Series` (null where a value does not exist yet), built on
 // the kernels in `ta.ts`; a bar with a missing input gives null, never a guess.
-import { adl, ema, highest, isLength, lowest, roc, rsi, sma, sum, trueRange, wma, type Series } from './ta'
+import { adl, ema, highest, isLength, lowest, roc, rsi, sma, stdev, sum, trueRange, wma, type Series } from './ta'
 
 const nulls = (n: number): Series => new Array<number | null>(n).fill(null)
 
@@ -220,4 +220,28 @@ export function connorsRsi (src: Series, rsiLen: number, streakLen: number, rank
     out[i] = (a + b + 100 * below / seen) / 3
   }
   return out
+}
+
+/**
+ * Squeeze momentum: `on` is 1 while the Bollinger bands sit inside the Keltner channel (volatility squeezed, a move is being
+ * stored up) and null otherwise; `momentum` is the regression line, read at each bar, of how far the close sits from the middle of
+ * the range between the `kcLen`-bar high/low midpoint and the close's simple average. The Keltner width is a simple average of the
+ * true range.
+ */
+export function squeezeMomentum (high: Series, low: Series, close: Series, bbLen: number, bbMult: number, kcLen: number, kcMult: number): { momentum: Series, on: Series } {
+  const n = close.length, on = nulls(n)
+  if (!isLength(bbLen) || !isLength(kcLen)) return { momentum: nulls(n), on }
+  const bbMid = sma(close, bbLen), bbDev = stdev(close, bbLen)
+  const kcMid = sma(close, kcLen), kcRange = sma(trueRange(high, low, close), kcLen)
+  for (let i = 0; i < n; i++) {
+    const m = bbMid[i], d = bbDev[i], k = kcMid[i], r = kcRange[i]
+    if (m === null || d === null || k === null || r === null) continue
+    if (m - bbMult * d > k - kcMult * r && m + bbMult * d < k + kcMult * r) on[i] = 1
+  }
+  const top = highest(high, kcLen), bottom = lowest(low, kcLen)
+  const offset = close.map((c, i) => {
+    const hi = top[i], lo = bottom[i], k = kcMid[i]
+    return c === null || hi === null || lo === null || k === null ? null : c - ((hi + lo) / 2 + k) / 2
+  })
+  return { momentum: linearRegression(offset, kcLen, 0).mid, on }
 }

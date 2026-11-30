@@ -5,7 +5,7 @@ import {
   stochRsi, mfi, bbPercent, supertrend, ichimoku, wma, hma, vwma, dema, tema, kama,
   aroon, adl, cmf, forceIndex, vortex, tsi, ultimate, zigzag, pivotPoints, chandelier, periodBucket, stdev, type Series
 } from '../ta'
-import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator, knowSureThing, ulcerIndex, relativeVigor, connorsRsi } from '../taExtra'
+import { ppo, chaikinOscillator, dpo, linearRegression, fisher, choppiness, coppock, balanceOfPower, massIndex, chandeMomentum, volumeOscillator, elderRay, accelerator, knowSureThing, ulcerIndex, relativeVigor, connorsRsi, squeezeMomentum } from '../taExtra'
 import { previousRangeHighLow } from '../analysis/previousRangeHighLow'
 import { supportResistance } from '../analysis/supportResistance'
 import type { EngineIndicators, IndicatorDefinition, IndicatorFigure, IndicatorRow } from './indicators'
@@ -22,7 +22,7 @@ export const TECHNICAL_INDICATOR_NAMES = Object.freeze([
   'SC_CHOP', 'SC_COPPOCK', 'SC_BOP', 'SC_MASS', 'SC_CMO',
   'SC_VOLOSC', 'SC_ELDER', 'SC_AC',
   'SC_PVO', 'SC_KST', 'SC_ULCER',
-  'SC_RVI', 'SC_CRSI'
+  'SC_RVI', 'SC_CRSI', 'SC_SQUEEZE'
 ] as const)
 
 export type TechnicalIndicatorName = typeof TECHNICAL_INDICATOR_NAMES[number]
@@ -446,6 +446,15 @@ export const TECHNICAL_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] = O
   }),
   define('SC_CRSI', [3, 2, 100], ['period', 'period', 'period'], 'separate', lines(['crsi', 'Connors RSI']), (bars, p) => {
     return rows(['crsi'], [connorsRsi(priceSeries(bars, 'close'), p[0], p[1], p[2])])
+  }),
+  define('SC_SQUEEZE', [20, 2, 20, 1.5], ['period', 'positive', 'period', 'positive'], 'separate', Object.freeze([
+    Object.freeze({ key: 'momentum', title: 'Momentum', type: 'bar' as const }),
+    Object.freeze({ key: 'squeeze', title: 'Squeeze on', type: 'circle' as const, color: LEVEL })
+  ]), (bars, p) => {
+    const { high, low, close } = prices(bars)
+    const result = squeezeMomentum(high, low, close, p[0], p[1], p[2], p[3])
+    // the dots sit on the zero line of the momentum bars
+    return rows(['momentum', 'squeeze'], [result.momentum, result.on.map(v => v === null ? null : 0)])
   }),
   define('SC_SR', [5, 500], ['period', 'period'], 'price', tinted(
     ['r1', 'Resistance 1', DOWN, [6, 4]], ['r2', 'Resistance 2', DOWN, [2, 4]], ['r3', 'Resistance 3', DOWN, [1, 4]],

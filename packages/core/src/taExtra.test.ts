@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connorsRsi, relativeVigor, knowSureThing, ulcerIndex, accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
+import { squeezeMomentum, connorsRsi, relativeVigor, knowSureThing, ulcerIndex, accelerator, balanceOfPower, elderRay, volumeOscillator, chaikinOscillator, chandeMomentum, choppiness, coppock, dpo, fisher, linearRegression, massIndex, ppo } from './taExtra'
 import { ema, sma } from './ta'
 
 const ramp = Array.from({ length: 40 }, (_, i) => 100 + i)
@@ -224,5 +224,28 @@ describe('connorsRsi', () => {
   it('is null until the rank window and the RSIs exist', () => {
     expect(connorsRsi(ramp, 3, 2, 100).every(v => v === null)).toBe(true)
     expect(connorsRsi(ramp, 3, 2, 20)[10]).toBeNull()
+  })
+})
+
+describe('squeezeMomentum', () => {
+  it('flags a squeeze when price goes quiet inside a wide Keltner channel, and not while it swings', () => {
+    // wide bars (true range 4) around a nearly flat close: bands are narrow, channel is wide
+    const n = 60
+    const calm = Array.from({ length: n }, (_, i) => 100 + (i % 2) * 0.1)
+    const quiet = squeezeMomentum(calm.map(v => v + 2), calm.map(v => v - 2), calm, 20, 2, 20, 1.5)
+    expect(quiet.on[59]).toBe(1)
+    // a steep ramp of narrow bars: the closes spread wide (stdev about 29) while each true range is only about 5
+    const wild = Array.from({ length: n }, (_, i) => 100 + i * 5)
+    const loud = squeezeMomentum(wild.map(v => v + 0.1), wild.map(v => v - 0.1), wild, 20, 2, 20, 1.5)
+    expect(loud.on[59]).toBeNull()
+    expect(quiet.on[10]).toBeNull()
+  })
+  it('has positive momentum on a steady climb that closes above the range middle, negative on a fall', () => {
+    const up = Array.from({ length: 80 }, (_, i) => 100 + i)
+    const rise = squeezeMomentum(up.map(v => v + 1), up.map(v => v - 1), up, 20, 2, 20, 1.5)
+    expect(rise.momentum[79] as number).toBeGreaterThan(0)
+    const down = [...up].reverse()
+    const fall = squeezeMomentum(down.map(v => v + 1), down.map(v => v - 1), down, 20, 2, 20, 1.5)
+    expect(fall.momentum[79] as number).toBeLessThan(0)
   })
 })

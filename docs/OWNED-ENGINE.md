@@ -116,6 +116,7 @@ and, except Pivot Points, an entry in both indicator servers (see [INDICATORS-SE
 | SC_KST (10, 15, 20, 30, 10, 10, 10, 15, 9) | separate | know sure thing: four rates of change (percent), each simple-averaged, weighted 1 to 4 and summed, with a simple-average signal; the nine settings are the four rate lengths, the four average lengths and the signal length |
 | SC_ULCER (14) | separate | ulcer index: the root mean square over `len` bars of each close's percent drop below the highest close of the `len` bars ending at it |
 | SC_RVI (10) | separate | relative vigor index: the `len`-bar average of (close - open) over that of (high - low), each first smoothed 1-2-2-1 over four bars, with a 1-2-2-1 signal; null where the range sums to zero |
+| SC_SQUEEZE (20, 2, 20, 1.5) | separate | squeeze momentum: histogram of the regression line (read at the bar, `kcLen` bars) of the close minus the middle of the `kcLen`-bar high/low midpoint and the close's SMA; dots on the zero line while the Bollinger bands (`bbLen`, `bbMult` standard deviations) sit inside the Keltner channel (SMA of the close, `kcMult` times the SMA of true range) |
 | SC_CRSI (3, 2, 100) | separate | Connors RSI: the mean of an RSI of the close, an RSI of the up/down streak and the percent rank (values at or below it) of the latest one-bar rate of change among the `rank` bars before it |
 
 Limits stated plainly. SC_ZIGZAG **repaints**: a pivot is only known after price reverses, so earlier legs move as bars
