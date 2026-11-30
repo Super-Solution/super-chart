@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.15.6 (unreleased)
+## 0.15.6
 
 - **Elliott wave tools.** Correction (0, A, B, C), double combo (0, W, X, Y), triple combo (0, W, X, Y, X, Z) and triangle (0, A to E with trend lines A–C–E and B–D), under Patterns in the rail.
 - **Triangle pattern drawing tool.** Four points A to D joined in order; the trend lines through A–C and B–D run on to their apex and the converging area is shaded when they meet ahead of D. Under Patterns in the rail.
