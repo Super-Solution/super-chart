@@ -99,8 +99,8 @@ the chart.
 
 ## Marks the agent can draw
 
-`chart_annotate` takes seven kinds. The first three are basic; the rest are drawn by the chart's templates and every
-anchor of them needs a price.
+`chart_annotate` takes ten kinds. The first three are basic; the rest are drawn by the chart's templates and every
+anchor of them needs a price, except `event`, whose anchor is only a time.
 
 | Kind | Anchors | Draws |
 | --- | --- | --- |
@@ -111,8 +111,11 @@ anchor of them needs a price.
 | `ray` | 2 | the same line, extended to the right |
 | `fibonacci` | 2 | retracement levels between two points, as the Fibonacci tool draws them: the first point is where the move began (level 1), the second where it ended (level 0); `params.levels` is a comma list such as `"0,0.5,1"` |
 | `plan` | 3 | entry, target and stop in that order, with the risk-reward ratio |
+| `event` | 1 | a vertical line through the whole pane at one time, `text` as its label: a rate decision, an earnings day. The price is optional and never drawn |
+| `arrow` | 2 | an arrow from the first point to the second; `text` is optional and sits beside the middle of the shaft |
+| `callout` | 2 | `text` (required) in a label centred on the second point, with a leader line to the first and a dot on it; the label is one line, so keep it to a few words |
 
-Scalar `params` are accepted on `trend`, `ray`, `fibonacci` and `plan` only. A mark the engine refuses is reported
+Scalar `params` are accepted on `trend`, `ray`, `fibonacci` and `plan` only (not on `event`, `arrow` or `callout`). A mark the engine refuses is reported
 under `rejected` with its code; the others still apply.
 
 ## Getting marks right

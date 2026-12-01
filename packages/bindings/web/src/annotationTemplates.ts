@@ -92,6 +92,12 @@ export interface AnnotationTemplate {
   readonly anchors: number
   /** Which anchors get an exact price tag on the price axis. Default none: a template names its own prices. */
   readonly axisTags?: readonly number[]
+  /**
+   * The template places its figures by time alone, so its anchors may leave `price` out (an event day is a date, not a price).
+   * An anchor without a price reaches `create` with the last close as a stand-in `price`, only so `project` has something to
+   * project; the template must not draw anything at that price. Default false: every anchor needs a price.
+   */
+  readonly priceless?: boolean
   /** Called on every projection. Pure; must finish quickly and must not retain `input`. */
   readonly create: (input: AnnotationTemplateInput) => readonly AnnotationFigure[]
 }
@@ -193,5 +199,62 @@ const plan: AnnotationTemplate = {
   }
 }
 
+/**
+ * An event: a vertical line through the whole pane at one time (a rate decision, an earnings day), its text as a label at the top.
+ * The anchor's price is optional and never drawn; the line is as tall as the pane.
+ */
+const event: AnnotationTemplate = {
+  name: 'event',
+  anchors: 1,
+  priceless: true,
+  create: input => {
+    const [a] = input.anchors
+    const figures: AnnotationFigure[] = [{ type: 'line', from: { x: a.x, y: input.bounds.top }, to: { x: a.x, y: input.bounds.bottom }, dash: [4, 3], width: 1 }]
+    if (input.text !== undefined && input.text !== '') figures.push({ type: 'text', x: a.x + 4, y: input.bounds.top + 26, text: input.text })
+    return figures
+  }
+}
+
+const ARROW_HEAD = 10
+const ARROW_SPREAD = 0.45
+/** An arrow from the first anchor to the second: a line, an open head at the second, the text beside the middle of the shaft. */
+const arrow: AnnotationTemplate = {
+  name: 'arrow',
+  anchors: 2,
+  axisTags: [0, 1],
+  create: input => {
+    const [a, b] = input.anchors
+    const dx = b.x - a.x, dy = b.y - a.y
+    if (Math.hypot(dx, dy) < 1) return [{ type: 'marker', x: b.x, y: b.y, shape: 'circle', size: 3 }]
+    const angle = Math.atan2(dy, dx)
+    const wing = (turn: number): AnnotationPoint => ({ x: b.x - ARROW_HEAD * Math.cos(angle + turn), y: b.y - ARROW_HEAD * Math.sin(angle + turn) })
+    const figures: AnnotationFigure[] = [
+      { type: 'line', from: a, to: b, dash: 'solid' },
+      { type: 'polyline', points: [wing(ARROW_SPREAD), b, wing(-ARROW_SPREAD)], dash: 'solid' }
+    ]
+    if (input.text !== undefined && input.text !== '') figures.push({ type: 'text', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 12, text: input.text, align: 'center' })
+    return figures
+  }
+}
+
+/**
+ * A callout: its text in a label centred on the second anchor, a leader line from there to the first anchor, a dot on the
+ * point it names. The label is one line; the chart clips it to the pane, so keep the text short.
+ */
+const callout: AnnotationTemplate = {
+  name: 'callout',
+  anchors: 2,
+  axisTags: [0],
+  create: input => {
+    const [point, box] = input.anchors
+    const figures: AnnotationFigure[] = [
+      { type: 'line', from: point, to: box, width: 1, dash: 'solid' },
+      { type: 'marker', x: point.x, y: point.y, shape: 'circle', size: 3 }
+    ]
+    if (input.text !== undefined && input.text !== '') figures.push({ type: 'text', x: box.x, y: box.y, text: input.text, align: 'center' })
+    return figures
+  }
+}
+
 /** The templates every annotation layer starts with, next to its built-in `level`, `zone` and `marker`. */
-export const BUILT_IN_ANNOTATION_TEMPLATES: readonly AnnotationTemplate[] = Object.freeze([trend('trend', 'none'), trend('ray', 'right'), fibonacci, plan])
+export const BUILT_IN_ANNOTATION_TEMPLATES: readonly AnnotationTemplate[] = Object.freeze([trend('trend', 'none'), trend('ray', 'right'), fibonacci, plan, event, arrow, callout])

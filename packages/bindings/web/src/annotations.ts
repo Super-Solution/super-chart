@@ -125,9 +125,10 @@ function copiedSpec (value: EngineAnnotationSpec, templates: ReadonlyMap<string,
   const anchors: EngineAnnotationAnchor[] = []
   for (let i = 0; i < count; i++) {
     const anchor = value.anchors[i]
-    if (anchor === null || typeof anchor !== 'object' || typeof anchor.time !== 'number' || !Number.isFinite(anchor.time) || typeof anchor.price !== 'number') return { code: 'bad_anchor' }
-    if (Math.abs(anchor.time) > 8.64e15 || !Number.isFinite(anchor.price)) return { code: 'out_of_range' }
-    anchors.push(Object.freeze({ time: anchor.time, price: anchor.price }))
+    const unpriced = template?.priceless === true && anchor?.price === undefined
+    if (anchor === null || typeof anchor !== 'object' || typeof anchor.time !== 'number' || !Number.isFinite(anchor.time) || (!unpriced && typeof anchor.price !== 'number')) return { code: 'bad_anchor' }
+    if (Math.abs(anchor.time) > 8.64e15 || (!unpriced && !Number.isFinite(anchor.price))) return { code: 'out_of_range' }
+    anchors.push(Object.freeze(unpriced ? { time: anchor.time } : { time: anchor.time, price: anchor.price }))
   }
   if (count === 2 && anchors[0].time === anchors[1].time && anchors[0].price === anchors[1].price) return { code: 'out_of_range' }
   const params = copiedParams(value.params)
@@ -652,10 +653,14 @@ export class EngineAnnotations implements EngineLayer {
     if (template === undefined) return fail()
     const finite = (point: { x: number, y: number } | null | undefined): point is { x: number, y: number } => point != null && Number.isFinite(point.x) && Number.isFinite(point.y)
     const anchors = []
+    // A priceless template's anchor with no price is projected at the last close, so only its time carries meaning.
+    const standIn = frame.snapshot.bars.length > 0 ? frame.snapshot.bars[frame.snapshot.bars.length - 1].close : undefined
     for (let i = 0; i < template.anchors; i++) {
-      const anchor = spec.anchors[i], projected = frame.project(anchor.time, anchor.price!)
+      const anchor = spec.anchors[i], price = anchor.price ?? standIn
+      if (price === undefined || !Number.isFinite(price)) return fail()
+      const projected = frame.project(anchor.time, price)
       if (!finite(projected)) return fail()
-      anchors.push(Object.freeze({ time: anchor.time, price: anchor.price!, x: projected.x, y: projected.y }))
+      anchors.push(Object.freeze({ time: anchor.time, price, x: projected.x, y: projected.y }))
     }
     const digits = this.pricePrecision ?? derivePrecision(frame.snapshot.bars)
     let figures: readonly AnnotationFigure[] | null
