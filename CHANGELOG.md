@@ -3,6 +3,14 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.15.16
+
+- **The chat plugin depends on `@supersolutions/super-protocol` 0.4.2** (it was 0.4.1), the version Super Chat 0.5.1 uses, so a project with the plugin and Super Chat installs one copy of the protocol. No chart, validation or rendering behaviour changes.
+
+- **The workspace toolbar is no longer cut off in a box 564 to 644px wide.** The compact market bar needs 655px, but the phone layout started at 560px, so in a side panel or half-width column the More menu and the command-palette button ran out of the box and could not be reached. The phone layout (`LAYOUT_BREAKPOINTS.narrow`) now starts at 656px. Found by sweeping the demo's width from 1,100 to 300px and measuring whether the bar fits. The React example page is also no longer 927px wide on a phone (the grid column could not shrink; example only).
+
+- **An indicator registered under a name like `constructor` or `toString` no longer breaks the indicator list.** `indicatorInfo` and `searchIndicators` looked the name up in a plain table, so such a name found `Object.prototype`'s member and `searchIndicators` threw while reading its label. Now only the table's own entries count, and the name reads like any other custom indicator.
+
 ## 0.15.15
 
 - **The automatic price axis holds still while you pan or zoom.** It used to re-fit to the visible candles on every step of a pan and every turn of the wheel, so the labels and candles slid under the hand (a ten-step wheel zoom moved the axis from 95.8–136.5 to 118.5–134.8 before the wheel stopped). Now, while a pointer is down, the wheel turns or a navigation key is pressed, the range may only grow, so every candle stays in view; when the hand lets go (a moment after the last wheel turn or key) it fits to what is in view once. An idle chart also keeps its range through live ticks and window changes while the data still fills it, and only fits again when the range has become more than 15% looser than the data; data outside the range extends it at once. A hand-set range (dragging or wheeling on the price axis, or `priceScale.range`) is untouched, and the footer's Auto button or a double-click on the axis still returns to automatic. Indicator panes hold the same way. Core: `buildEngineFrame(..., hold?: ScaleHold)` takes the previous frame's `envelopes` back; `holdEnvelope` is exported.

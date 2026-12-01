@@ -387,7 +387,7 @@ new ChartWorkspace(host, {
   shows icons and moves secondary actions into a More menu, `narrow` also folds
   the drawing tools behind a Tools button, shows the intervals as one dropdown
   and keeps the market bar to one row (see below). `auto` follows the workspace's own width (`LAYOUT_BREAKPOINTS`:
-  narrow below 560px, compact below 1040px, where the labelled bar no longer fits on one row), not the window's. `getLayout()`
+  narrow below 656px, compact below 1040px, where the labelled bar no longer fits on one row), not the window's. `getLayout()`
   returns the class in effect. With the rail, `compact` also moves undo/redo into
   More; `narrow` has no rail.
 - `intervals: 'select'` renders the period list as a dropdown at any width;

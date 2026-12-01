@@ -5,9 +5,11 @@ export type WorkspaceIntervalControl = 'auto' | 'bar' | 'select'
 
 /**
  * Width of the workspace's own box, not the window's: a chart in a side panel can be any width. Below
- * `narrow` the chrome is a phone layout; below `compact` the labelled tools no longer fit beside each other.
+ * `narrow` the chrome is a phone layout; below `compact` the labelled tools no longer fit beside each other. The compact
+ * market bar needs 655px (symbol, Chart, Indicators, Replay, Objects, More and the palette button): at 564 to 644px it
+ * used to run out of its box and cut off More, so the phone layout starts at 656.
  */
-export const LAYOUT_BREAKPOINTS = Object.freeze({ narrow: 560, compact: 1040 })
+export const LAYOUT_BREAKPOINTS = Object.freeze({ narrow: 656, compact: 1040 })
 
 export function resolveLayout (mode: WorkspaceLayoutMode, width: number): WorkspaceLayoutClass {
   if (mode !== 'auto') return mode

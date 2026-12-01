@@ -40,4 +40,13 @@ describe('indicator info', () => {
     expect(indicatorShortName('SC_ATR')).toBe('ATR')
     expect(indicatorShortName('MYSCRIPT')).toBe('MYSCRIPT')
   })
+
+  it('treats a name like an Object.prototype member as an unknown indicator, not a function', () => {
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expect(typeof indicatorInfo(name).label).toBe('string')
+      expect(searchIndicators([name, 'SC_ATR'], 'atr')).toContain('SC_ATR')
+      expect(() => searchIndicators([name], '')).not.toThrow()
+    }
+    expect(searchIndicators(['constructor'], 'constructor')).toEqual(['constructor'])
+  })
 })

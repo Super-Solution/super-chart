@@ -103,7 +103,7 @@ export const INDICATOR_INFO: Readonly<Record<string, IndicatorInfo>> = Object.fr
 
 /** What to call an indicator: its known label, or the registry name without a pack prefix. */
 export function indicatorInfo (name: string): IndicatorInfo {
-  return INDICATOR_INFO[name] ?? info(name.replace(/^SC_/, '').replace(/_/g, ' '), 'trend', name.toLowerCase())
+  return (Object.hasOwn(INDICATOR_INFO, name) ? INDICATOR_INFO[name] : undefined) ?? info(name.replace(/^SC_/, '').replace(/_/g, ' '), 'trend', name.toLowerCase())
 }
 
 /** The short form for a legend row: the registry name without a pack prefix (`SC_ATR` reads `ATR`). */
@@ -120,7 +120,7 @@ export function indicatorLabel (name: string): string { return indicatorInfo(nam
 export function searchIndicators (names: readonly string[], query: string, alsoNamed?: (name: string) => string | undefined): string[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const order = new Map(names.map((name, index) => [name, index]))
-  const shown = names.filter(name => { const twin = INDICATOR_INFO[name]?.duplicateOf; return twin === undefined || !names.includes(twin) })
+  const shown = names.filter(name => { const twin = Object.hasOwn(INDICATOR_INFO, name) ? INDICATOR_INFO[name]?.duplicateOf : undefined; return twin === undefined || !names.includes(twin) })
   if (words.length === 0) {
     return [...shown].sort((a, b) => INDICATOR_GROUPS.indexOf(indicatorInfo(a).group) - INDICATOR_GROUPS.indexOf(indicatorInfo(b).group) || (order.get(a) ?? 0) - (order.get(b) ?? 0))
   }
