@@ -26,7 +26,7 @@ const find = (annotations: EngineAnnotations, key: string): ReturnType<EngineAnn
 
 describe('built-in annotation templates', () => {
   it('lists the built-in kinds next to the layer\'s own', () => {
-    expect(layer().listKinds()).toEqual(['level', 'zone', 'marker', 'trend', 'ray', 'fibonacci', 'plan'])
+    expect(layer().listKinds()).toEqual(['level', 'zone', 'marker', 'trend', 'ray', 'fibonacci', 'plan', 'event', 'arrow', 'callout'])
   })
 
   it('draws a trend line and honours extend', () => {
@@ -69,6 +69,83 @@ describe('built-in annotation templates', () => {
     expect(texts('ok').some(text => text.includes('Target 120') && text.includes('+20.00%'))).toBe(true)
     expect(texts('ok').some(text => text.includes('Stop 90') && text.includes('-10.00%'))).toBe(true)
     expect(texts('bad')).toEqual(['Invalid plan: the stop must sit opposite the target'])
+  })
+})
+
+describe('event, arrow and callout templates', () => {
+  it('draws an event as a vertical line through the pane at its time, with or without a price', () => {
+    const annotations = layer()
+    const result = annotations.setAnnotations('mine', [
+      spec({ key: 'bare', kind: 'event', anchors: [{ time: 400 }], text: 'FOMC' }),
+      spec({ key: 'priced', kind: 'event', anchors: [{ time: 600, price: 95 }] })
+    ])
+    expect(result.rejected).toEqual([])
+    const { bounds } = annotations.getSnapshot()
+    expect(bounds).not.toBeNull()
+    const bare = find(annotations, 'bare'), priced = find(annotations, 'priced')
+    expect(bare.status).toBe('visible')
+    // x = 40 + time / 2; the line runs the whole pane height whatever price it was given.
+    expect(bare.figures?.find(figure => figure.type === 'line')).toMatchObject({ from: { x: 240, y: bounds!.top }, to: { x: 240, y: bounds!.bottom } })
+    expect(priced.figures?.find(figure => figure.type === 'line')).toMatchObject({ from: { x: 340, y: bounds!.top }, to: { x: 340, y: bounds!.bottom } })
+    expect(bare.figures?.find(figure => figure.type === 'text')).toMatchObject({ text: 'FOMC' })
+    expect(priced.figures?.some(figure => figure.type === 'text')).toBe(false)
+    // No price was given, so the span has a time range and no price range, and the layer reports the anchor as given.
+    expect(annotations.getAnnotationSpan('bare', 'mine')).toEqual({ from: 400, to: 400, status: 'visible' })
+    expect(bare.spec.anchors[0]).toEqual({ time: 400 })
+  })
+
+  it('still requires a time on an event and a price on every other template', () => {
+    const annotations = layer()
+    const result = annotations.setAnnotations('mine', [
+      spec({ key: 'no-time', kind: 'event', anchors: [{} as { time: number }] }),
+      spec({ key: 'arrow', kind: 'arrow', anchors: [{ time: 0, price: 100 }, { time: 100 }] }),
+      spec({ key: 'callout', kind: 'callout', anchors: [{ time: 0 }, { time: 100, price: 100 }], text: 'x' }),
+      spec({ key: 'trend', kind: 'trend', anchors: [{ time: 0 }, { time: 100, price: 100 }] })
+    ])
+    expect(result.rejected.map(item => [item.key, item.code])).toEqual([['no-time', 'bad_anchor'], ['arrow', 'bad_anchor'], ['callout', 'bad_anchor'], ['trend', 'bad_anchor']])
+  })
+
+  it('draws an arrow with its head at the second anchor, and a dot instead when both ends land on one pixel', () => {
+    const annotations = layer()
+    annotations.setAnnotations('mine', [
+      spec({ key: 'up', kind: 'arrow', anchors: [{ time: 100, price: 90 }, { time: 500, price: 110 }], text: 'breakout' }),
+      spec({ key: 'tiny', kind: 'arrow', anchors: [{ time: 0, price: 100 }, { time: 1, price: 100.1 }] })
+    ])
+    const up = find(annotations, 'up').figures ?? []
+    // (90, 220) to (290, 180).
+    expect(up.find(figure => figure.type === 'line')).toMatchObject({ from: { x: 90, y: 220 }, to: { x: 290, y: 180 } })
+    const head = up.find(figure => figure.type === 'polyline')
+    expect(head).toBeDefined()
+    const points = (head as { points: Array<{ x: number, y: number }> }).points
+    expect(points).toHaveLength(3)
+    expect(points[1]).toEqual({ x: 290, y: 180 })
+    for (const wing of [points[0], points[2]]) expect(Math.hypot(wing.x - 290, wing.y - 180)).toBeCloseTo(10, 5)
+    // Both wings sit behind the tip, on opposite sides of the shaft.
+    expect(points[0].x).toBeLessThan(290)
+    expect(points[2].x).toBeLessThan(290)
+    const side = (wing: { x: number, y: number }): number => Math.sign((290 - 90) * (wing.y - 220) - (180 - 220) * (wing.x - 90))
+    expect(side(points[0]) * side(points[2])).toBe(-1)
+    expect(up.find(figure => figure.type === 'text')).toMatchObject({ text: 'breakout', align: 'center' })
+    const tiny = find(annotations, 'tiny').figures ?? []
+    expect(tiny.map(figure => figure.type)).toEqual(['marker'])
+  })
+
+  it('draws a callout as its text at the second anchor, a leader to the first and a dot on the point', () => {
+    const annotations = layer()
+    annotations.setAnnotations('mine', [spec({ key: 'c', kind: 'callout', anchors: [{ time: 200, price: 100 }, { time: 600, price: 120 }], text: 'earnings beat' })])
+    const figures = find(annotations, 'c').figures ?? []
+    // Point (140, 200); box (340, 160).
+    expect(figures.find(figure => figure.type === 'line')).toMatchObject({ from: { x: 140, y: 200 }, to: { x: 340, y: 160 } })
+    expect(figures.find(figure => figure.type === 'marker')).toMatchObject({ x: 140, y: 200 })
+    expect(figures.find(figure => figure.type === 'text')).toMatchObject({ x: 340, y: 160, text: 'earnings beat', align: 'center' })
+  })
+
+  it('holds an unpriced event steady when the layer has no bars to take a stand-in price from', () => {
+    const annotations = new EngineAnnotations({ symbol: 'TEST' })
+    const frame = frameOf()
+    annotations.update({ ...frame, snapshot: { ...frame.snapshot, bars: [], length: 0 } } as unknown as EngineFrame)
+    annotations.setAnnotations('mine', [spec({ key: 'e', kind: 'event', anchors: [{ time: 400 }] })])
+    expect(find(annotations, 'e').status).not.toBe('visible')
   })
 })
 

@@ -3,6 +3,14 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.16.0
+
+- **The chat plugin can mark an event day, draw an arrow and add a callout.** `chart_annotate` gains three kinds, drawn by new built-in annotation templates and validated by `@supersolutions/super-protocol` 0.5.0 (the plugin now depends on it):
+  - `event`: a vertical line through the whole pane at one time with its `text` as a label (a rate decision, an earnings day). The anchor needs only a `time`; the price is optional and never drawn.
+  - `arrow`: a line with an open head from the first priced anchor to the second, `text` optional.
+  - `callout`: `text` in a label at the second priced anchor with a leader line and a dot at the first.
+  The engine's annotation templates gain `priceless: true`: a template that places its figures by time alone may take anchors with no `price`; `project` then works from the last close, which the template must not draw at. Every other template, and `level`, `zone` and `marker`, still refuse an anchor without a price. No existing mark changes.
+
 ## 0.15.16
 
 - **The chat plugin depends on `@supersolutions/super-protocol` 0.4.2** (it was 0.4.1), the version Super Chat 0.5.1 uses, so a project with the plugin and Super Chat installs one copy of the protocol. No chart, validation or rendering behaviour changes.
