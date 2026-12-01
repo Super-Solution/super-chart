@@ -5,6 +5,8 @@ history (`git log --oneline`, one commit per release). Nothing here is published
 
 ## 0.15.16
 
+- **The chat plugin depends on `@supersolutions/super-protocol` 0.4.2** (it was 0.4.1), the version Super Chat 0.5.1 uses, so a project with the plugin and Super Chat installs one copy of the protocol. No chart, validation or rendering behaviour changes.
+
 - **The workspace toolbar is no longer cut off in a box 564 to 644px wide.** The compact market bar needs 655px, but the phone layout started at 560px, so in a side panel or half-width column the More menu and the command-palette button ran out of the box and could not be reached. The phone layout (`LAYOUT_BREAKPOINTS.narrow`) now starts at 656px. Found by sweeping the demo's width from 1,100 to 300px and measuring whether the bar fits. The React example page is also no longer 927px wide on a phone (the grid column could not shrink; example only).
 
 - **An indicator registered under a name like `constructor` or `toString` no longer breaks the indicator list.** `indicatorInfo` and `searchIndicators` looked the name up in a plain table, so such a name found `Object.prototype`'s member and `searchIndicators` threw while reading its label. Now only the table's own entries count, and the name reads like any other custom indicator.
