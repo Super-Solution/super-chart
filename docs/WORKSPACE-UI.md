@@ -773,4 +773,6 @@ A chart with no options looks and behaves like the charting tools people already
 
 ## High and low price lines
 
+A host with its own palette can set `render.indicatorColors` (one to three CSS colours for the indicator lines without a colour of their own, in drawing order) and `render.barOpacity` (0.1 to 1, how opaque volume and histogram bars are, in the candle's colour); the theme's colours are used for what it leaves out. They are not saved in the workspace document.
+
 The Chart menu's **High and low** button (also the command palette entry) draws a dashed line and an axis tag at the highest high and the lowest low of the bars on screen. Off by default; saved in the workspace document as `render.highLowLines`. A tag that would sit on the last-price tag is skipped. The **Average close** button does the same for the mean close of the visible bars (`render.averageLine`, `setAverageLineVisible()`). `workspace.setHighLowLinesVisible(boolean)` does the same from code.

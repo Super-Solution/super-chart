@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.16.3
+
+- **A host can set the colours of the indicator lines and how opaque the volume bars are.** Two new render options, for `chart.render` and `setRenderOptions`: `indicatorColors` (one to three CSS colours for the lines that have none of their own, in drawing order: MA, EMA, ...; the theme's for any not given) and `barOpacity` (0.1 to 1, the opacity of the volume and histogram bars in the colour of the candle or sign). Until now both came only from the theme, so a host with its own palette had candles in its colours and a moving average in the engine's blue. Both are checked like the other render options and are not saved in a workspace document (the host sets them). Nothing changes for a host that does not pass them.
+
 ## 0.16.2
 
 - **The Chart menu fits a narrow box when the host's font is wide.** In a 360px box with a wide uppercase monospace font on the controls (as FirstFa sets), the settings grid grew past its panel: the Price scale and Chart type fields and "Lock price to bar ratio" ran 72px beyond the right edge, were clipped, and the part outside sat under the chart's own layer (not clickable). The two columns now share the panel's width whatever their content, and a long button label wraps. Found when FirstFa moved to 0.16.1 and its 360px chart-controls test failed on it.
