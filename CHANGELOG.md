@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.16.2
+
+- **The Chart menu fits a narrow box when the host's font is wide.** In a 360px box with a wide uppercase monospace font on the controls (as FirstFa sets), the settings grid grew past its panel: the Price scale and Chart type fields and "Lock price to bar ratio" ran 72px beyond the right edge, were clipped, and the part outside sat under the chart's own layer (not clickable). The two columns now share the panel's width whatever their content, and a long button label wraps. Found when FirstFa moved to 0.16.1 and its 360px chart-controls test failed on it.
+
 ## 0.16.1
 
 - **A hand-set price range no longer outlives the market or interval it was set on.** Dragging the plot up or down, the price axis or the zoom box turns the price scale to a range of the reader's own; changing the interval then kept it, so a daily range stayed over minute bars (the candles drawn as a thin line in a wide empty axis, or cut off at its edge) with nothing to say why. Changing the interval now gives the scale back to Auto, as changing the symbol already did, and clears hand-set ranges of indicator panes too. The footer's range buttons (1D, 5D, 1M …) do the same, since they ask to see that stretch of time. Panning and zooming the time axis alone still keeps a hand-set range, as before; the footer's Auto button, the floating reset button and a double-click on the axis return to automatic.

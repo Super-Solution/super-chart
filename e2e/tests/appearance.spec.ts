@@ -285,3 +285,26 @@ test('render options that name a choice, a colour or a precision are checked whe
   expect(result.kept).toBe('both')
   expect(await pageErrors(page)).toEqual([])
 })
+
+test('the Chart menu fits a 360px box even when the host sets a wide uppercase font on the controls', async ({ page }) => {
+  await openHarness(page)
+  await page.addStyleTag({ content: '.sc-workspace .sc-button,.sc-workspace .sc-select{font-family:ui-monospace,monospace;text-transform:uppercase;letter-spacing:0.06em}' })
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro, container } = H.mount({ id: 'narrow-menu' })
+    container.style.width = '360px'
+    ;(window as any).pro = pro
+    await H.ready(pro)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  await page.locator('#narrow-menu .sc-marketbar summary', { hasText: 'Chart' }).click()
+  const fit = await page.evaluate(() => {
+    const panel = document.querySelector('#narrow-menu .sc-menu[open] .sc-menu-panel') as HTMLElement
+    const edge = panel.getBoundingClientRect().right
+    const out = [...panel.querySelectorAll('button, select, input, label')].filter(el => el.getBoundingClientRect().right > edge + 0.5).map(el => el.className)
+    return { scroll: panel.scrollWidth - panel.clientWidth, out }
+  })
+  // No control runs past the panel, which would clip it (or sit under the chart's own layer) and need a sideways scroll.
+  expect(fit).toEqual({ scroll: 0, out: [] })
+  expect(await pageErrors(page)).toEqual([])
+})
