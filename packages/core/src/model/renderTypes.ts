@@ -43,6 +43,16 @@ export interface EngineRenderOptions {
   up?: string
   down?: string
   line?: string
+  /**
+   * Colours for the indicator lines that have none of their own, in the order they are drawn (MA, EMA, ...): one to three
+   * CSS colours, the theme's for any not given. A fourth and later line stays muted and dashed. Default: the theme's.
+   */
+  indicatorColors?: readonly string[]
+  /**
+   * How opaque the volume and histogram bars are, from 0.1 to 1, in the colour of the candle (or of the sign). Default: the
+   * theme's, a little over a third, which on a white card is faint.
+   */
+  barOpacity?: number
   font?: string
   pricePrecision?: number
   /** Viewer/display IANA timezone, used for intraday bars. Default UTC. */

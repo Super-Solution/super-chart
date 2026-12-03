@@ -42,13 +42,13 @@ function palette (options: EngineRenderOptions): Palette {
     flat: c.flat,
     line: options.line ?? c.ink,
     font: options.font ?? CANVAS_FONT,
-    upBar: options.up === undefined ? c.upBar : withAlpha(up, 0.42),
-    downBar: options.down === undefined ? c.downBar : withAlpha(down, 0.42),
+    upBar: options.barOpacity !== undefined ? withAlpha(up, options.barOpacity) : options.up === undefined ? c.upBar : withAlpha(up, 0.42),
+    downBar: options.barOpacity !== undefined ? withAlpha(down, options.barOpacity) : options.down === undefined ? c.downBar : withAlpha(down, 0.42),
     crosshair: c.lineStrong,
     tagFill: c.ink,
     tagText: background,
     onMarket: c.onMarket,
-    indicator: c.indicator
+    indicator: options.indicatorColors === undefined ? c.indicator : [options.indicatorColors[0] ?? c.indicator[0], options.indicatorColors[1] ?? c.indicator[1], options.indicatorColors[2] ?? c.indicator[2]]
   }
 }
 // Axis labels are painted a few times per frame. Reuse Intl setup without retaining chart history.

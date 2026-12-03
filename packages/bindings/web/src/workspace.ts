@@ -1280,7 +1280,7 @@ export class ChartWorkspace {
     const state = this.getLoadState()
     if (state.loaded === null || !['ready', 'empty'].includes(state.status)) throw new Error('Load a market before saving its workspace')
     // The legend title, the fold state and the watermark text are rebuilt from the market and the viewer's choices when a document is restored.
-    const { formatPrice, showTimeAxis, timespan, symbolTimezone, session, pointFigureBox, locale, legendTitle, legendCollapsed, legendCollapsedLabel, watermark, ...render } = this.chart.getRenderOptions()
+    const { formatPrice, showTimeAxis, timespan, symbolTimezone, session, pointFigureBox, locale, legendTitle, legendCollapsed, legendCollapsedLabel, watermark, indicatorColors, barOpacity, ...render } = this.chart.getRenderOptions()
     // A price-driven style is not saved, so neither is the chart type it borrowed (step line for Kagi, X/O for point and figure).
     if (this.typeBeforeStyle !== null && (render.chartType === 'step-line' || render.chartType === 'point-figure')) render.chartType = this.typeBeforeStyle
     const saved: WorkspaceDocumentV1['render'] = watermark === null ? { ...render, watermark: null } : render

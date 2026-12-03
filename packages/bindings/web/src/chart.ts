@@ -1004,6 +1004,8 @@ export class EngineChart {
     for (const key of ['highLowLines', 'averageLine', 'legend', 'legendCollapsed', 'showTimeAxis'] as const) {
       if (options[key] !== undefined && typeof options[key] !== 'boolean') throw new TypeError(`${key} must be true or false`)
     }
+    if (options.barOpacity !== undefined && !(Number.isFinite(options.barOpacity) && options.barOpacity >= 0.1 && options.barOpacity <= 1)) throw new RangeError('barOpacity must be a number from 0.1 to 1')
+    if (options.indicatorColors !== undefined && !(Array.isArray(options.indicatorColors) && options.indicatorColors.length >= 1 && options.indicatorColors.length <= 3)) throw new RangeError('indicatorColors must be a list of one to three CSS colours')
     if (options.pricePrecision !== undefined && !(Number.isInteger(options.pricePrecision) && options.pricePrecision >= 0 && options.pricePrecision <= 20)) throw new RangeError('pricePrecision must be a whole number from 0 to 20')
     if (options.locale !== undefined && new Intl.NumberFormat(options.locale).resolvedOptions().locale.length === 0) throw new RangeError('locale must be a BCP 47 tag') // the constructor itself throws for a malformed tag
     const css = (this.win as Window & { CSS?: { supports?: (property: string, value: string) => boolean } }).CSS
@@ -1012,6 +1014,7 @@ export class EngineChart {
         const value = options[key]
         if (value !== undefined && !(typeof value === 'string' && css.supports('color', value))) throw new RangeError(`${key} must be a CSS colour`)
       }
+      for (const value of options.indicatorColors ?? []) if (!(typeof value === 'string' && css.supports('color', value))) throw new RangeError('indicatorColors must be CSS colours')
     }
   }
 
