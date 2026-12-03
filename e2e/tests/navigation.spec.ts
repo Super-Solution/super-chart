@@ -186,3 +186,64 @@ test('an automatic price axis holds still while panning and zooming and fits aga
   expect(tight.min).toBeLessThanOrEqual(tight.low)
   expect(tight.max).toBeGreaterThanOrEqual(tight.high)
 })
+
+test('a hand-set price range goes back to Auto when the interval changes or a range button is pressed', async ({ page }) => {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro } = H.mount()
+    ;(window as any).__pro = pro
+    ;(window as any).__chart = await H.ready(pro)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  const state = (): Promise<{ range: number[] | null, auto: string | null, min: number, max: number, low: number, high: number }> => page.evaluate(() => {
+    const chart = (window as any).__chart, s = chart.frame.panes[0].scale, v = chart.view.getSnapshot()
+    const shown = v.bars as Array<{ high: number, low: number }>
+    return {
+      range: chart.getLayoutOptions().priceScale?.range ?? null,
+      auto: [...document.querySelectorAll('.sc-scalebar button')].find(b => b.textContent?.trim() === 'Auto')?.getAttribute('aria-pressed') ?? null,
+      min: s.min, max: s.max, low: Math.min(...shown.map(b => b.low)), high: Math.max(...shown.map(b => b.high))
+    }
+  })
+  const dragPlotUp = async (): Promise<void> => {
+    const box = await page.evaluate(() => { const chart = (window as any).__chart, r = chart.root.getBoundingClientRect(), g = chart.frame.model.geometry; return { left: r.left + g.left, top: r.top + g.top, width: g.plotWidth, height: g.plotHeight } })
+    const x = box.left + box.width * 0.5, y = box.top + box.height * 0.5
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 8, y + 120, { steps: 12 }); await page.mouse.up()
+    await page.waitForTimeout(200)
+  }
+  const fitted = async (label: string): Promise<void> => {
+    const s = await state()
+    expect(s.range, `${label}: no hand-set range`).toBeNull()
+    expect(s.auto, `${label}: Auto is pressed`).toBe('true')
+    expect(s.min, `${label}: lowest candle in view`).toBeLessThanOrEqual(s.low)
+    expect(s.max, `${label}: highest candle in view`).toBeGreaterThanOrEqual(s.high)
+    expect(s.max - s.min, `${label}: candles fill the pane`).toBeLessThan((s.high - s.low) * 1.5)
+  }
+
+  await fitted('start')
+  await dragPlotUp()
+  expect((await state()).range, 'the drag set a range').not.toBeNull()
+  expect((await state()).auto).toBe('false')
+
+  // The interval changes: the daily bars get their own fit, not the hourly range.
+  await page.evaluate(async () => { await (window as any).__pro.setPeriod({ multiplier: 1, timespan: 'day', text: 'D' }) })
+  await page.waitForTimeout(700)
+  await fitted('after the interval changed')
+
+  // A range button asks to see that stretch of time.
+  await dragPlotUp()
+  expect((await state()).range).not.toBeNull()
+  await page.evaluate(() => { (window as any).__pro.showRange('1M') })
+  await page.waitForTimeout(500)
+  await fitted('after a range button')
+
+  // Panning in time alone keeps a hand-set range (the reader's choice), and the footer's Auto still returns it.
+  await dragPlotUp()
+  const kept = (await state()).range
+  expect(kept).not.toBeNull()
+  await page.evaluate(() => { (window as any).__chart.view.pan?.(-5) })
+  expect((await state()).range).toEqual(kept)
+  await page.locator('.sc-scalebar button', { hasText: 'Auto' }).click()
+  await page.waitForTimeout(500)
+  await fitted('after Auto')
+})

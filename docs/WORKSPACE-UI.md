@@ -242,7 +242,8 @@ request at a time), so a pan rarely reaches the end of the data. Tune with
   clipped; a moment after the hand lets go it fits to what is in view. At rest it keeps its range while the data still
   fills it (live ticks do not make it breathe) and fits again when it is more than 15% looser than the data. A hand-set
   range (price-axis drag or wheel, `priceScale.range`) is not touched; the footer's Auto button or a double-click on the
-  axis returns to automatic, and changing the data, the indicators, the scale mode or the range starts a fresh fit.
+  axis returns to automatic, and changing the data, the indicators, the scale mode or the range starts a fresh fit. A hand-set range also returns to automatic when the symbol or the interval changes and when a footer range
+  button (1D … all) is pressed; panning or zooming the time axis alone keeps it.
 - All drawing types remain available, grouped into lines, shapes, channels,
   Fibonacci/Gann, patterns, measurement/risk, annotations, studies and freehand.
   Lock state is exposed as a pressed button; a locked drawing cannot be deleted.
