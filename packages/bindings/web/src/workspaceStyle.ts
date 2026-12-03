@@ -43,9 +43,9 @@ export const WORKSPACE_STYLE = `
 .sc-workspace .sc-menu>summary::after{content:'⌄';font-size:11px;color:var(--sc-muted,${DARK.muted})}
 .sc-workspace .sc-menu-panel,.sc-workspace .sc-search{position:absolute;z-index:8;top:46px;left:8px;right:8px;max-width:520px;max-height:calc(100% - 58px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--sc-panel-border,${DARK.panelBorder});border-radius:var(--sc-panel-radius,6px);background:var(--sc-panel-background,${DARK.panel});box-shadow:var(--sc-panel-shadow,${DARK.panelShadow});padding:12px}
 .sc-workspace .sc-menu:not([open])>.sc-menu-panel{display:none}
-.sc-workspace .sc-settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sc-workspace .sc-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .sc-workspace .sc-settings-grid>.sc-field,.sc-workspace .sc-indicator-editor>.sc-field{flex-direction:column;align-items:stretch;gap:5px}
-.sc-workspace .sc-settings-grid>.sc-button{align-self:start}
+.sc-workspace .sc-settings-grid>.sc-button{align-self:start;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .sc-workspace .sc-color{width:100%;height:28px;padding:2px;border:1px solid var(--sc-border);border-radius:6px;background:transparent;cursor:pointer}
 .sc-workspace .sc-settings-grid .sc-select,.sc-workspace .sc-indicator-editor .sc-select{max-width:none;width:100%}
 .sc-workspace .sc-indicator-add{display:flex;align-items:end;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--sc-border,${DARK.divider})}
