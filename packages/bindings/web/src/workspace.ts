@@ -1145,10 +1145,9 @@ export class ChartWorkspace {
     this.assertLive(); this.saveDrawings()
     const nextSymbol = validSymbol(symbol), nextPeriod = this.resolvePeriod(period)
     const previous = this.market(), changed = pairKey(nextSymbol, nextPeriod) !== this.requestedPair()
-    if (symbolKey(nextSymbol) !== symbolKey(this.symbol)) {
-      this.scale = { ...this.chart.getLayoutOptions().priceScale, range: undefined }
-      this.chart.setLayout({ priceScale: this.scale })
-    }
+    // A hand-set price range belongs to the market and interval it was set on: kept across either change it clips or flattens
+    // the new bars (a daily range over minute bars), so the scale goes back to Auto, as it already did for a new symbol.
+    if (symbolKey(nextSymbol) !== symbolKey(this.symbol) || periodKey(nextPeriod) !== periodKey(this.period)) this.releaseHandSetRanges()
     if (JSON.stringify(nextSymbol.session) !== JSON.stringify(this.symbol.session) || nextSymbol.timezone !== this.symbol.timezone) this.chart.setRenderOptions({ session: this.compileSession(nextSymbol) })
     if (nextPeriod.timespan !== this.period.timespan || nextSymbol.timezone !== this.symbol.timezone || (!changed && nextSymbol.pricePrecision !== this.symbol.pricePrecision)) {
       this.chart.setRenderOptions({
@@ -2265,6 +2264,11 @@ export class ChartWorkspace {
 
   private resetChartView (): void {
     this.chart.view.resetViewport()
+    this.releaseHandSetRanges()
+  }
+
+  /** Every price range the reader set by hand (the price pane's and the indicator panes') goes back to automatic. */
+  private releaseHandSetRanges (): void {
     const layout = this.chart.getLayoutOptions()
     if (layout.priceScale?.range !== undefined) this.chart.setLayout({ priceScale: { ...layout.priceScale, range: undefined } })
     if (layout.paneScales !== undefined && Object.keys(layout.paneScales).length > 0) this.chart.setLayout({ paneScales: {} })
@@ -2368,6 +2372,8 @@ export class ChartWorkspace {
   showRange (range: WorkspaceRange): void {
     this.assertLive()
     if (!(WORKSPACE_RANGES as readonly string[]).includes(range)) throw new RangeError('Unknown range')
+    // Asking for a stretch of time shows its bars: a price range left from another stretch would hide or flatten them.
+    this.releaseHandSetRanges()
     const view = this.chart.view, port = this.chart.dataPort
     const fit = (): boolean => {
       const bars = port.getDataList()

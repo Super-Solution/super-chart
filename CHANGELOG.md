@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.16.1
+
+- **A hand-set price range no longer outlives the market or interval it was set on.** Dragging the plot up or down, the price axis or the zoom box turns the price scale to a range of the reader's own; changing the interval then kept it, so a daily range stayed over minute bars (the candles drawn as a thin line in a wide empty axis, or cut off at its edge) with nothing to say why. Changing the interval now gives the scale back to Auto, as changing the symbol already did, and clears hand-set ranges of indicator panes too. The footer's range buttons (1D, 5D, 1M …) do the same, since they ask to see that stretch of time. Panning and zooming the time axis alone still keeps a hand-set range, as before; the footer's Auto button, the floating reset button and a double-click on the axis return to automatic.
+
 ## 0.16.0
 
 - **The chat plugin can mark an event day, draw an arrow and add a callout.** `chart_annotate` gains three kinds, drawn by new built-in annotation templates and validated by `@supersolutions/super-protocol` 0.5.0 (the plugin now depends on it):
