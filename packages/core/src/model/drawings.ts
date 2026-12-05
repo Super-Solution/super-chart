@@ -223,7 +223,7 @@ function validBounds (bounds: DrawingBounds): void {
 }
 
 /** Parametric clipping also handles rays without creating enormous far-away endpoints. */
-function clipLine (from: DrawingPoint, to: DrawingPoint, bounds: DrawingBounds, ray = false, full = false): DrawingPrimitive | null {
+export function clipDrawingLine (from: DrawingPoint, to: DrawingPoint, bounds: DrawingBounds, ray = false, full = false): Extract<DrawingPrimitive, { kind: 'line' }> | null {
   const dx = to.x - from.x, dy = to.y - from.y
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null
   if (dx === 0 && dy === 0) return inside(from, bounds) ? { kind: 'line', from, to } : null
@@ -280,7 +280,7 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
   const b = points[1], c = points[2]
   const primitives: DrawingPrimitive[] = []
   const line = (from: DrawingPoint, to: DrawingPoint, ray = false, full = false): void => {
-    const primitive = clipLine(from, to, bounds, ray, full)
+    const primitive = clipDrawingLine(from, to, bounds, ray, full)
     if (primitive !== null) primitives.push(primitive)
   }
   const arrowHead = (from: DrawingPoint, to: DrawingPoint): void => {
@@ -438,7 +438,7 @@ export function projectDrawing (value: Drawing, project: DrawingProjector, bound
         const price = extension ? third.price + (second.price - first.price) * level : second.price * (1 - level) + first.price * level
         const start = project(extension ? second.timestamp : first.timestamp, price), end = project(extension ? third.timestamp : second.timestamp, price)
         if (!Number.isFinite(price) || !finitePoint(start) || !finitePoint(end)) continue
-        const primitive = clipLine(start, end, bounds)
+        const primitive = clipDrawingLine(start, end, bounds)
         if (primitive === null || primitive.kind !== 'line') continue
         primitives.push(primitive)
         const right = primitive.from.x > primitive.to.x ? primitive.from : primitive.to

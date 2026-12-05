@@ -1,4 +1,4 @@
-import type { EngineAnnotationTone } from './annotations'
+export type AnnotationTone = 'bull' | 'bear' | 'neutral' | 'accent'
 
 /**
  * Annotation templates: the owned equivalent of an upstream "register overlay" call.
@@ -20,7 +20,7 @@ interface FigureStyle {
   /** Any CSS colour. Default: the annotation's own colour. A malformed value falls back to it. */
   readonly color?: string
   /** A theme colour (up, down, violet, muted) when `color` is not given, so figures follow light and dark. */
-  readonly tone?: EngineAnnotationTone
+  readonly tone?: AnnotationTone
   /** CSS pixels, 0.5 to 8. Default 1.5. */
   readonly width?: number
   /** Dash pattern in CSS pixels (up to 4 entries), or `'solid'`. Default: the annotation dash, so host marks never pass for the person's drawings. */
@@ -77,7 +77,7 @@ export interface AnnotationTemplateInput {
   readonly params: AnnotationParams
   /** The host's label for the annotation, if it gave one. */
   readonly text: string | undefined
-  readonly tone: EngineAnnotationTone
+  readonly tone: AnnotationTone
   /** The annotation's resolved colour (the host's `color`, else the tone's). */
   readonly color: string
   /** Pixel position of any time and price on this pane, honouring the active price scale; null when unprojectable. */

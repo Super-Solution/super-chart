@@ -16,6 +16,7 @@ Dependencies only point down. Install the layers you need.
 | `@supersolutions/super-chart-core` | Market data contracts, loader/replay, series and TA, indicators, drawings, frame and workspace models, React Native lifecycle. No DOM. Subpaths `/native`, `/indicators` | none |
 | `@supersolutions/super-chart-superscript` | SuperScript compiler/runtime, host-supplied AI helpers, script-to-indicator bridge (`/scripts`). Runs in plain Node | core |
 | `@supersolutions/super-chart-web` | Canvas chart engine and workspace UI, annotations (`/annotations`), market overlays (`/overlays`) | core |
+| `@supersolutions/super-chart-react-native` | Native iOS and Android chart view, touch gestures, annotation geometry and clustered markers | core; host supplies React, React Native and SVG |
 | `@supersolutions/super-chart-react` | `SuperChart` React component and `useWorkspaceEvent`; React is a peer dependency | core, web |
 | `@supersolutions/super-chart-chat-plugin` | `super-chart.chart` card plus the agent tools, as a super-chat plugin | core, web, `@supersolutions/super-protocol` |
 
@@ -169,9 +170,9 @@ order-block heuristics, plus an order-book heatmap and a liquidation map that dr
 fetches none); `super-chart-web/annotations` adds symbol-scoped level, zone
 and marker layers separate from user undo.
 
-React Native shares data, calculations, viewport, drawing model and geometry through
-`super-chart-core` and `/native`. The Web Canvas renderer and pointer handlers are not
-a native renderer. No Worker, OffscreenCanvas, WASM or WebGPU performance claim is made.
+Mobile hosts can mount the [React Native binding](packages/bindings/react-native/README.md) directly.
+The [Expo example](examples/react-native/README.md) uses the shared offline feed. Use
+`super-chart-core/native` for a headless data controller and app-state lifecycle.
 
 ## Migration and limits
 

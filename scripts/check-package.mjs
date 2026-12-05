@@ -66,7 +66,10 @@ for (const pkg of PACKAGES) {
     cwd: dir, encoding: 'utf8', shell: !npmCli && process.platform === 'win32'
   })
   if (packed.error || packed.status !== 0) { at(`npm pack failed: ${String(packed.error ?? packed.stderr ?? '').slice(0, 300)}`); continue }
-  const info = JSON.parse(packed.stdout)[0]
+  // npm 11 returns an array; npm 12 keys the report by workspace name.
+  const report = JSON.parse(packed.stdout)
+  const info = Array.isArray(report) ? report[0] : report[pkg.name]
+  if (!Array.isArray(info?.files)) { at('npm pack produced no file list'); continue }
   const names = info.files.map(f => f.path)
   for (const name of names) if (!/^(dist\/|LICENSE$|README\.md$|package\.json$)/.test(name)) at(`unexpected packed file ${name}`)
   if (!names.some(n => n.startsWith('dist/'))) at('no dist/ in the package')

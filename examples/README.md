@@ -10,13 +10,14 @@ npm install
 npm run examples          # opens /examples/ : one page that links to every example
 ```
 
-Each example is also a plain URL on the same dev server (`npm run dev`, then `/examples/<name>/index.html`).
+Each web example is also a plain URL on the same dev server (`npm run dev`, then `/examples/<name>/index.html`).
 
 | Example | Target | What it is |
 | --- | --- | --- |
 | [`playground`](playground/README.md) | web | every look and behaviour switch in one page and the pre-release checklist: **run this after a change** |
 | [`vanilla`](vanilla/main.ts) | web | the smallest mount, one drawing and one host layer |
 | [`react`](react/README.md) | react | `<SuperChart>` under Strict Mode, props, events, host annotations, saving |
+| [`react-native`](react-native/README.md) | iOS + Android | Expo app with touch inspection and native rendering |
 | [`datafeed-http`](datafeed-http/README.md) | node + web | a `Datafeed` over the HTTP contract and a server for it |
 | [`workspace-persistence`](workspace-persistence/README.md) | any | save, upgrade and restore a workspace (no UI; has tests) |
 
@@ -34,7 +35,7 @@ example is only the mount and unmount around it. What exists today:
 | Web, no framework | yes: `new SuperChart(container, options)` | `vanilla`, `playground` |
 | React (and Next.js, client side) | yes: `@supersolutions/super-chart-react`, Strict Mode and SSR safe | `react` |
 | Vue, Svelte, Angular, Solid, … | through the web binding, no wrapper package: create in the mount hook, `dispose()` in the unmount hook, one datafeed object for the app | none yet (add one when someone needs it, see below) |
-| React Native / Expo | **not yet**: `@supersolutions/super-chart-core/native` gives the data loader and app-state lifecycle ([NATIVE-LIFECYCLE](../docs/NATIVE-LIFECYCLE.md)), but there is no native view or gesture layer | none: an example would have to fake the part that is missing |
+| React Native / Expo | candidate native binding with its own touch surface | [react-native](react-native/README.md) |
 
 A target is listed as supported only when it ships and is tested; an example for a target that is not supported yet
 is not written ahead of the support.

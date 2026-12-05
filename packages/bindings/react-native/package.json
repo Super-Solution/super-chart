@@ -1,0 +1,55 @@
+{
+  "name": "@supersolutions/super-chart-react-native",
+  "version": "0.17.0-next.0",
+  "description": "Interactive native financial charts for iOS and Android with shared Super Chart models.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Super-Solution/super-chart.git",
+    "directory": "packages/bindings/react-native"
+  },
+  "homepage": "https://github.com/Super-Solution/super-chart#readme",
+  "bugs": {
+    "url": "https://github.com/Super-Solution/super-chart/issues"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "react-native": "./dist/index.js",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "latest"
+  },
+  "dependencies": {
+    "@supersolutions/super-chart-core": "0.17.0-next.0"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-native": ">=0.81 <1",
+    "react-native-svg": ">=15 <16"
+  },
+  "author": "SUPER SOLUTION LABS INC",
+  "devDependencies": {
+    "react": "19.3.0",
+    "@types/react": "~19.3.0",
+    "react-native": "0.88.1",
+    "react-native-svg": "15.16.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,8 +1,8 @@
 {
   "name": "super-chart-workspace",
   "private": true,
-  "version": "0.16.3",
-  "description": "Super Chart monorepo: core, superscript, web and the super-chat plugin.",
+  "version": "0.17.0-next.0",
+  "description": "Super Chart core, SuperScript, web, React and React Native bindings and the chat plugin.",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "author": "SUPER SOLUTION LABS INC",

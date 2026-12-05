@@ -1,10 +1,10 @@
 // Single source of truth for the package set: build order, entries, licences.
-// Dependencies only point down: core <- superscript, core <- web <- chat-plugin, web <- react.
-// `peers` are runtime libraries the host app supplies (only the react binding has one); everyone else may not import a UI framework.
+// Dependencies only point down: core <- superscript, core <- web <- chat-plugin, web <- react; core <- react-native.
+// `peers` are runtime libraries the host app supplies; everyone else may not import a UI framework.
 // `dir` is the short id used by the build; `path` is where the package lives (grouped by role:
 // packages/bindings/<framework>, packages/integrations/<host>).
 export const SCOPE = '@supersolutions'
-export const VERSION = '0.16.3'
+export const VERSION = '0.17.0-next.0'
 export const AUTHOR = 'SUPER SOLUTION LABS INC'
 export const LICENSE = 'GPL-3.0-or-later'
 export const REPO = 'Super-Solution/super-chart'
@@ -36,6 +36,13 @@ export const PACKAGES = [
     description: 'React component and hooks for the Super Chart workspace: lifecycle-safe mount, Strict Mode, market and theme props, events.',
     deps: ['core', 'web'],
     peers: { react: '>=18' },
+    entries: { '.': ['src/index.ts', 'index'] }
+  },
+  {
+    dir: 'react-native', path: 'packages/bindings/react-native', name: `${SCOPE}/super-chart-react-native`,
+    description: 'Native financial charts and touch interaction for iOS and Android.',
+    deps: ['core'],
+    peers: { react: '>=19', 'react-native': '>=0.81 <1', 'react-native-svg': '>=15 <16' },
     entries: { '.': ['src/index.ts', 'index'] }
   },
   {
