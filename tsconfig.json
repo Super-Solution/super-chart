@@ -3,5 +3,5 @@
   "include": [
     "packages/**/src/**/*.ts"
   ],
-  "exclude": ["packages/**/src/**/*.test.ts", "packages/**/src/ta.legacy.fixture.ts", "**/dist/**"]
+  "exclude": ["packages/bindings/react-native", "packages/**/src/**/*.test.ts", "packages/**/src/ta.legacy.fixture.ts", "**/dist/**"]
 }

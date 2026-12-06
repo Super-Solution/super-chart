@@ -16,6 +16,7 @@ super-chart-chat-plugin ─┴─> super-chart-web ──────┐
 | `super-chart-core` | `src/*` market data, loader, series, TA, viewport; `src/model/*` frame, indicators, drawings, price scale, workspace state and persistence, replay, countdown, overlays model; `src/analysis/*` detectors; `src/platform/native` lifecycle; subpath `/sync`: document sync client, HTTP and in-memory transports (no DOM) | Node, browser, React Native, workers |
 | `super-chart-superscript` | `runtime/*` language, builtins, diagnostics; `ai/*` host-supplied AI helpers; `scripts` bridge from a compiled script to an engine indicator | Node, browser |
 | `super-chart-web` | Canvas renderer, gestures, drawing input, image decode, workspace UI, annotation and overlay layers; subpath `/sync` binds the workspace's drawings to the core sync client | browser |
+| `super-chart-react-native` | Native SVG chart, touch interaction, analyst/event markers and annotation layers. The host supplies React Native, SVG, Gesture Handler, Reanimated and Worklets. | iOS, Android |
 | `super-chart-react` | `SuperChart` component and `useWorkspaceEvent`; a thin binding over the web workspace (React is a peer dependency, `react >= 18`) | browser, server render safe |
 | `super-chart-chat-plugin` | the `super-chart.chart` card and seven agent tools | browser (chat host) |
 
@@ -42,18 +43,15 @@ sit behind `/native` only, so one import covers a worker or an agent.
 
 ## Licences
 
-All five packages are GPL-3.0-or-later (commercial licence available). The plugin
+The packages are GPL-3.0-or-later (commercial licence available). The plugin
 interface is Apache-2.0 in `@supersolutions/super-protocol`, which the plugin
 imports; nothing in an Apache layer imports these packages. The `Datafeed`,
 `MarketBar`, `SymbolInfo` and `Period` types in `super-protocol/chart` are
 structurally identical to core's, and the plugin carries a compile-time check
 that they stay assignable.
 
-`super-chart-react` is the only package allowed a UI-framework dependency, and only
-as a declared `peerDependency`; `scripts/check-package.mjs` still rejects any
-other import of React, Solid, Vue or KLineChart. Adding another framework means
-another folder under `packages/bindings/`, not an option on this package. For
-what belongs to which layer see [API-LAYERS.md](API-LAYERS.md).
+Framework bindings declare their platform libraries as peers. The native binding imports core directly.
+The host supplies its datafeed, routing, account, AI service and marker details. See [API layers](API-LAYERS.md).
 
 ## Open items
 
