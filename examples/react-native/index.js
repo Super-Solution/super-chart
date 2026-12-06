@@ -1,3 +1,7 @@
 import { registerRootComponent } from 'expo'
-import App from './App'
-registerRootComponent(App)
+
+const Entry = process.env.EXPO_PUBLIC_CHART_BENCHMARK === '1'
+  ? require('./PerformanceScenario').default
+  : require('./App').default
+
+registerRootComponent(Entry)

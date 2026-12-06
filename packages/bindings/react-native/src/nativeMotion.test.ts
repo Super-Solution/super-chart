@@ -7,7 +7,7 @@ import { useChartMotion } from './nativeMotion'
 /** Drive the shipped native callbacks with a paused JS queue. Device frame time is measured separately. */
 const scheduler = vi.hoisted(() => ({
   rn: [] as Array<() => void>,
-  frame: () => {},
+  frame: () => { /* The animated reaction installs the frame callback during mount. */ },
   translate: () => 0,
   decay: vi.fn()
 }))
@@ -16,7 +16,7 @@ vi.mock('react', async importOriginal => ({
   useRef: <T>(current: T) => ({ current }),
   useCallback: <T>(callback: T) => callback,
   useLayoutEffect: (effect: () => void) => effect(),
-  useEffect: () => {}
+  useEffect: vi.fn()
 }))
 vi.mock('react-native-gesture-handler', () => ({
   useManualGesture: (config: unknown) => config,

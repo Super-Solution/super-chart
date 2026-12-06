@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native'
 import { SuperChart, type MarketBar } from '@supersolutions/super-chart-react-native'
 import { createFeed, MARKETS, PERIODS } from '../_shared/feed'
 
+const quoteFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 export default function App () {
   const [bars, setBars] = React.useState<MarketBar[]>([])
   const [selected, setSelected] = React.useState<MarketBar | null>(null)
@@ -20,9 +22,10 @@ export default function App () {
     }).catch((err: Error) => { if (!controller.signal.aborted) setError(err.message) })
     return () => controller.abort()
   }, [market, period])
+  const quote = selected ?? bars[bars.length - 1]
   return <View style={styles.screen}>
     <Text style={styles.title}>{market.name}</Text>
-    <Text style={styles.quote}>{error || (selected ?? bars[bars.length - 1])?.close.toFixed(2) || 'Loading…'}</Text>
+    <Text style={styles.quote}>{error || (quote ? quoteFormat.format(quote.close) : 'Loading…')}</Text>
     <SuperChart bars={bars} symbol={market.ticker} period={period.text ?? '1D'} onInspect={setSelected} style={styles.chart}/>
   </View>
 }

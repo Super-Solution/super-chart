@@ -21,3 +21,5 @@ To verify that Metro can resolve the installed npm tarballs and generate a produ
 ```sh
 npx expo export --platform android --platform ios
 ```
+
+For a repeatable device performance comparison, build the release example with `EXPO_PUBLIC_CHART_BENCHMARK=1`. See the [Android benchmark procedure](../../docs/NATIVE-PERFORMANCE.md).

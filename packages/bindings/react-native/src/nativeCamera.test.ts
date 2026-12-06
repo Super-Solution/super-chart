@@ -50,4 +50,3 @@ describe('native drawing and vertical scale', () => {
     expect(drawingSight(frame, { x: -400, y: 1 }, true)).toEqual({ x: frame.model.geometry.left, y: frame.model.geometry.top })
   })
 })
-

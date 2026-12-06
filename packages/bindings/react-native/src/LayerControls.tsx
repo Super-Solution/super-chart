@@ -14,7 +14,7 @@ function useScreenReader () {
   useEffect(() => {
     let active = true, changed = false
     const sub = AccessibilityInfo.addEventListener('screenReaderChanged', value => { changed = true; setEnabled(value) })
-    AccessibilityInfo.isScreenReaderEnabled().then(value => { if (active && !changed) setEnabled(value) }).catch(() => {})
+    AccessibilityInfo.isScreenReaderEnabled().then(value => { if (active && !changed) setEnabled(value) }).catch(() => { /* Changes are still delivered by the listener if this query fails. */ })
     return () => { active = false; sub.remove() }
   }, [])
   return enabled
