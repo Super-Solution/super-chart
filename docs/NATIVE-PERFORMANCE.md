@@ -2,7 +2,7 @@
 
 ## Reproducing the Android pan benchmark
 
-Build the release version of the React Native example with `EXPO_PUBLIC_CHART_BENCHMARK=1`. The benchmark is an offline scene with 5,000 OHLCV candles, 1,069 synthetic calls and 12 closely spaced AI levels. In Streaming mode it replaces the last quote every 200 ms and deliberately occupies JavaScript for 48 ms each time. Idle mode stops the synthetic stream. Reset the viewport before each run.
+Build the release version of the React Native example with `EXPO_PUBLIC_CHART_BENCHMARK=1`. The benchmark is an offline scene with 5,000 OHLCV candles, 1,069 synthetic calls and 12 closely spaced AI levels. The fixture uses initials for community markers so network fetch and photo decoding do not affect the comparison. In Streaming mode it replaces the last quote every 200 ms and deliberately occupies JavaScript for 48 ms each time. Idle mode stops the synthetic stream. Let the Activity finish launching and displaying candles before attaching the probe. Reset the viewport before each run.
 
 Run the probe from a computer with Python 3, a JDK, an Android SDK and a connected device. Set `JAVA_HOME` and `ANDROID_HOME`. Supply the foreground application's package and two physical screen points inside its plot. Use the same release host, device, screen mode, scene and coordinates for each revision.
 
@@ -14,6 +14,19 @@ python scripts/bench-native-android.py --serial emulator-5554 --package io.super
 The probe warms up in both directions, then runs six alternating 800 ms swipes. A small Java helper times the Android input command on the device using its monotonic clock. SurfaceFlinger supplies actual presentation timestamps for the app window. FPS is the number of frames presented during the commands divided by their elapsed time. The gap measurements include the gaps between the command boundaries and the first and last presented frames. These are whole-window measurements and include any quote-driven repaints. Visually confirm the candles pan in both directions. [Android FrameTracker](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/services/surfaceflinger/FrameTracker.cpp)
 
 The JSON retains frame counts, elapsed time and every gap. A candidate fails the optional comparison when FPS falls by more than 15%, or the 95th-percentile gap rises by more than 15% plus one display refresh. Use repeated paired runs to investigate differences near either threshold. The native motion test independently pauses JS, drives the actual gesture callbacks and checks that translation advances without a React viewport update for each event.
+
+During horizontal dragging and inertia, the UI thread moves a pre-rendered plot strip. The chart holds the active candles, markers and AI annotations until navigation settles or is interrupted, then applies the latest snapshot. A mid-drag buffer refill uses the held data. Drawing, inspection and manual price-scale updates still involve JavaScript.
+
+## Android release results
+
+Android 17 x86_64 emulator, 1080 × 2400, 60 Hz. Both release APKs used the same scene and host dependencies. The baseline used `b43806e` and the candidate used `f95ed53`. Each workload was warmed in both directions.
+
+| Android emulator workload | Previous FPS | Updated FPS | Previous p95 gap | Updated p95 gap |
+| --- | ---: | ---: | ---: | ---: |
+| Quotes and simulated JS load | 6.84 | 27.79 | 233.4 ms | 62.9 ms |
+| Static quotes | 8.60 | 31.89 | 182.3 ms | 40.3 ms |
+
+The measured interval includes Android input command dispatch, and the counter includes all frames presented by the window. These numbers characterize this emulator and workload. [Per-swipe counts, elapsed time and frame gaps](qa/native-pan-android.json)
 
 ## Cost of live indicators
 
@@ -31,3 +44,7 @@ The 25,000-bar regression test checks row reuse and numerical parity with a full
 ## Community markers
 
 Using 1,069 synthetic calls and 45 one-candle pans at a fixed zoom in a 400 × 540 chart, compare the portrait nearest each previously visible interior group after subtracting one candle's displacement. Use a 24-point matching radius and exclude groups entering or leaving the chart. In this fixture the previous layout changed representative in 270 of 270 matched comparisons. The candle-index layout changed representative in 0 of 273. Changing zoom can still change group membership.
+
+## Interaction checks
+
+The Android release also ran [precision drawing and axis gestures](qa/native-drawing.md) and [TalkBack with standard and enlarged text](qa/native-accessibility.md).

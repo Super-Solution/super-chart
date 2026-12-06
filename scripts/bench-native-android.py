@@ -105,14 +105,16 @@ def main():
                 cmd = [f"CLASSPATH={remote}", "app_process", "/system/bin", "ChartPanProbe",
                        *map(str, coordinates), str(args.duration)]
                 start, end = map(int, shell(*cmd).splitlines()[-1].split())
+                # Presentation fences can be published after the swipe command has returned.
+                time.sleep(0.15)
                 hz_period, history = timestamps(shell, layer)
                 if abs(hz_period - period) > period * 0.03:
                     raise RuntimeError("Refresh rate changed during the trace")
                 if len(history) >= 127 and history[0] > start:
                     raise RuntimeError("SurfaceFlinger ring rolled over. Shorten --duration")
                 presented = [p for p in history if start <= p <= end]
-                if not presented:
-                    raise RuntimeError("No chart frames were presented during the swipe. Check the scene/layer")
+                if not presented and i >= 2:
+                    print(f"No frames in swipe {i - 1} on {layer}, timed {start}..{end}, latest {history[-1:]}", flush=True)
                 if i >= 2:
                     # Include the beginning and end of the drag: idle and JS stalls count toward the denominator.
                     times = [start, *presented, end]
@@ -122,6 +124,8 @@ def main():
         finally:
             shell("rm", "-f", remote)
 
+    if not any(run["frames"] for run in runs):
+        raise RuntimeError("No chart frames were presented during any measured swipe. Check the scene/layer")
     gaps = [gap for run in runs for gap in run["gaps_ms"]]
     fps = round(1000 * sum(r["frames"] for r in runs) / sum(r["elapsed_ms"] for r in runs), 2)
     result = {**setup, "presented_fps": fps, "p95_gap_ms": percentile(gaps, 0.95),
