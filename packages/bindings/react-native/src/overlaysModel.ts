@@ -50,6 +50,17 @@ function labelBounds (f: Extract<AnnotationFigure, { type: 'text' }>, scale: num
   return { left, right: left + width, top: f.y - 10 * scale, bottom: f.y + 2 * scale }
 }
 
+/** A completely covered unlabelled primitive also needs an entry in the disclosure. */
+function primitivePosition (figures: readonly AnnotationFigure[]): string | undefined {
+  const shapes = figures.filter(f => f.type !== 'text')
+  if (shapes.length !== 1) return undefined
+  const f = shapes[0]
+  if (f.type === 'line') return 'line:' + [f.from.x, f.from.y, f.to.x, f.to.y].map(Math.round).join(',')
+  if (f.type === 'rect') return 'rect:' + [f.x, f.y, f.width, f.height].map(Math.round).join(',')
+  if (f.type === 'marker') return f.shape + ':' + [f.x, f.y, f.size ?? 5].map(Math.round).join(',')
+  return undefined
+}
+
 /** Keep the first legible caption at each location. Every underlying price/shape remains tappable. */
 export function layoutAnnotationLabels (annotations: ProjectedAnnotation[], bounds: DrawingBounds, fontScale = 1) {
   const hidden = new Map<string, NativeAnnotation>()
@@ -75,6 +86,17 @@ export function layoutAnnotationLabels (annotations: ProjectedAnnotation[], boun
       return true
     })
   }))
+  const occupied = new Map<string, ProjectedAnnotation>()
+  for (const entry of visible) {
+    const key = primitivePosition(entry.figures)
+    if (!key || !annotationPosition(entry, bounds)) continue
+    const previous = occupied.get(key)
+    if (previous && !entry.figures.some(f => f.type === 'text')) hidden.set(entry.spec.key, entry.spec)
+    else {
+      if (previous && !previous.figures.some(f => f.type === 'text')) hidden.set(previous.spec.key, previous.spec)
+      occupied.set(key, entry)
+    }
+  }
   return { visible, hidden: [...hidden.values()] }
 }
 

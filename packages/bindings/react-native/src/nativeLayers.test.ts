@@ -108,6 +108,14 @@ describe('native chart overlays', () => {
     }
   })
 
+  it('counts completely covered geometry even when the source supplies no caption', () => {
+    const frame = frameAt(45), bounds = frame.model.geometry
+    const marks = [undefined, 'Breakout', undefined].map((text, i) => projectAnnotation(frame, {
+      kind: 'marker', key: String(i), text, anchors: [{ time: candles[65].timestamp, price: 1000 }]
+    }, colors)!)
+    expect(layoutAnnotationLabels(marks, bounds).hidden.map(a => a.key)).toEqual(['0', '2'])
+  })
+
   it('reflows larger text and excludes fully offscreen captions from the overlap count', () => {
     const labels = (x: number, key: string): ProjectedAnnotation => ({
       spec: { kind: 'callout', key, anchors: [] }, color: 'purple', figures: [{ type: 'text', x, y: 40, text: 'ABCD' }]
