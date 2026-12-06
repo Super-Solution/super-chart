@@ -21,6 +21,15 @@ export function nearestOHLC (frame: EngineFrame, point: DrawingPoint, radius = 1
   return best
 }
 
+/** Limit a candle wick or rectangular body to a chord of the circular magnifier. */
+export function lensSegment (x: number, top: number, bottom: number, radius: number, halfWidth: number) {
+  const outsideEdge = Math.abs(x) + halfWidth
+  if (outsideEdge >= radius) return null
+  const extent = Math.sqrt(radius * radius - outsideEdge * outsideEdge)
+  const from = Math.max(top, -extent), to = Math.min(bottom, extent)
+  return to > from ? { from, to } : null
+}
+
 type HitRegion = { line: boolean; x1: number; x2: number; y1: number; y2: number; tolerance: number }
 
 /** Transfer only the selected object's hit regions to the UI runtime. A miss can start panning even if JS is busy. */

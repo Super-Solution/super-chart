@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildEngineFrame, type MarketBar } from '@supersolutions/super-chart-core'
 import { bufferedFrame, bufferTranslation, dragPriceRange, panStartAt } from './camera'
-import { nearestOHLC, drawingSight } from './precision'
+import { nearestOHLC, drawingSight, lensSegment } from './precision'
 import { createStudyComputer, snapshotForWindow } from './model'
 
 const bars: MarketBar[] = Array.from({ length: 380 }, (_, i) => ({
@@ -32,6 +32,13 @@ describe('native pan buffer', () => {
   })
 })
 describe('native drawing and vertical scale', () => {
+  it('clips magnified candle bodies and wicks to the circle after the sight moves', () => {
+    expect(lensSegment(0, -100, 5, 39, 0)).toEqual({ from: -39, to: 5 })
+    expect(lensSegment(-20, -50, 50, 25, 0)).toEqual({ from: -15, to: 15 })
+    expect(lensSegment(17, -50, 50, 25, 3)).toEqual({ from: -15, to: 15 })
+    expect(lensSegment(26, -10, 5, 25, 0)).toBeNull()
+    expect(lensSegment(0, 31, 50, 25, 2)).toBeNull()
+  })
   it('holds the price at the finger stationary in both linear and log space', () => {
     const regular = dragPriceRange([10, 30], 0.25, 80, 500, 'linear')
     expect(regular[0] + 0.25 * (regular[1] - regular[0])).toBeCloseTo(15)
