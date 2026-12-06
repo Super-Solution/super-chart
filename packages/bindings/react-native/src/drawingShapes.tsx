@@ -1,4 +1,6 @@
 import React from 'react'
+import { useWindowDimensions } from 'react-native'
+import { formatPrice } from './labels'
 import { Circle, Ellipse, G, Image, Path, Rect, Text } from 'react-native-svg'
 import type { DrawingGeometry, DrawingPoint } from '@supersolutions/super-chart-core'
 
@@ -7,13 +9,15 @@ export function linePath (points: readonly DrawingPoint[]): string {
 }
 
 /** One SVG path for all the segments of a retained object. This bounds native nodes for grids and profiles. */
-export function DrawingShape ({ geometry, selected, ink, surface, precision }: {
+export function DrawingShape ({ geometry, selected, ink, surface, precision, locale }: {
   geometry: DrawingGeometry
   selected: boolean
   ink: string
   surface: string
+  locale?: string
   precision: number
 }): React.JSX.Element {
+  const { fontScale } = useWindowDimensions()
   const style = geometry.style
   const color = style?.color ?? ink
   const fill = style?.fillColor ?? color
@@ -44,13 +48,13 @@ export function DrawingShape ({ geometry, selected, ink, surface, precision }: {
         shapes.push(<Image key={i} href={{ uri: p.source }} x={p.bounds.left} y={p.bounds.top} width={p.bounds.right - p.bounds.left} height={p.bounds.bottom - p.bounds.top} preserveAspectRatio="xMidYMid meet" />)
         break
       case 'text':
-        labels.push(<Text key={i} x={p.position.x} y={p.position.y} fill={textColor} fontSize={10} textAnchor={p.align === 'right' ? 'end' : p.align === 'center' ? 'middle' : 'start'}>{p.price === undefined ? p.text : p.text + '  ' + p.price.toFixed(precision)}</Text>)
+        labels.push(<Text key={i} x={p.position.x} y={p.position.y} fill={textColor} fontSize={10 * fontScale} textAnchor={p.align === 'right' ? 'end' : p.align === 'center' ? 'middle' : 'start'}>{p.price === undefined ? p.text : p.text + '  ' + formatPrice(p.price, precision, locale)}</Text>)
         break
       case 'label': {
-        const lines = p.price === undefined ? p.lines : [p.price.toFixed(precision)]
+        const lines = p.price === undefined ? p.lines : [formatPrice(p.price, precision, locale)]
         labels.push(<G key={i}>
-          {p.boxed && <Rect x={p.bounds.left} y={p.bounds.top} width={p.bounds.right - p.bounds.left} height={p.bounds.bottom - p.bounds.top} rx={3} fill={surface} stroke={color} />}
-          {lines.map((line, index) => <Text key={index} x={p.bounds.left + 4} y={p.bounds.top + 12 + index * 14} fontSize={11} fill={textColor}>{line}</Text>)}
+          {p.boxed && <Rect x={p.bounds.left} y={p.bounds.top} width={p.bounds.right - p.bounds.left} height={Math.max(p.bounds.bottom - p.bounds.top, (8 + lines.length * 14) * fontScale)} rx={3} fill={surface} stroke={color} />}
+          {lines.map((line, index) => <Text key={index} x={p.bounds.left + 4} y={p.bounds.top + (12 + index * 14) * fontScale} fontSize={11 * fontScale} fill={textColor}>{line}</Text>)}
         </G>)
         break
       }

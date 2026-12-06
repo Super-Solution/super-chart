@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { PACKAGES, VERSION, AUTHOR, LICENSE, nameOf } from './packages.mjs'
+import { build } from 'esbuild'
 
 const root = resolve(import.meta.dirname, '..')
 const problems = []
@@ -75,6 +76,18 @@ for (const pkg of PACKAGES) {
   if (!names.some(n => n.startsWith('dist/'))) at('no dist/ in the package')
   if (info.size > (SIZE_BUDGET[pkg.dir] ?? 500_000)) at(`tarball ${info.size} bytes exceeds the budget`)
   console.log(`ok   ${pkg.name}  ${names.length} files, ${(info.size / 1024).toFixed(0)} kB packed`)
+}
+
+// Bundle the public, built ESM entry as an application would. Ignore workspace TypeScript path aliases,
+// which point at source and would hide a regression in the packaged chunks.
+for (const [name, maxBytes] of [['derivePrecision', 1200], ['EngineIndicators', 26000], ['buildEngineFrame', 24000]]) {
+  const { outputFiles } = await build({
+    stdin: { contents: `export { ${name} } from '@supersolutions/super-chart-core'`, resolveDir: root },
+    tsconfigRaw: { compilerOptions: {} }, format: 'esm', platform: 'neutral', target: 'es2022',
+    bundle: true, minify: true, write: false, logLevel: 'silent'
+  })
+  const bytes = outputFiles[0].contents.length
+  if (bytes > maxBytes) fail(`core: ${name} consumer bundle is ${bytes} bytes (budget ${maxBytes})`)
 }
 
 // Examples are never published: not a workspace, and every example manifest is private. (The packed-contents check

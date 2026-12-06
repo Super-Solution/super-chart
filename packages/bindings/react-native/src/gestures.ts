@@ -21,10 +21,11 @@ interface Options {
   inspect: (point: DrawingPoint | null) => void
   changeViewport: (viewport: Viewport) => void
   reset: () => void
+  aim?: (point: DrawingPoint | null, lifted?: boolean) => DrawingPoint | null
   onPress?: (point: DrawingPoint, frame: EngineFrame) => void
 }
 interface Contact {
-  kind: 'pending' | 'pan' | 'pinch' | 'inspect' | 'layer' | 'ignore'
+  kind: 'pending' | 'pan' | 'pinch' | 'aim' | 'inspect' | 'layer' | 'ignore'
   start: DrawingPoint
   view: Viewport
   distance: number
@@ -54,16 +55,18 @@ export function createChartGestures (options: () => Options) {
   function cancel () {
     clearHold()
     if (contact?.kind === 'layer') options().layers.cancel()
+    options().aim?.(null)
     contact = null
   }
-  function pinch (a: DrawingPoint, b: DrawingPoint) {
+  function pinch (a: DrawingPoint, b: DrawingPoint, view?: Viewport) {
     const { frame, layers, inspect } = options()
     if (!frame) return
     clearHold()
+    options().aim?.(null)
     if (contact?.kind === 'layer') layers.cancel()
     const start = midpoint(a, b)
     inspect(null)
-    contact = { kind: 'pinch', start, distance: Math.max(2, distance(a, b)), view: frame.snapshot.viewport }
+    contact = { kind: 'pinch', start, distance: Math.max(2, distance(a, b)), view: view ?? frame.snapshot.viewport }
   }
   function start (e: ChartTouchEvent) {
     const { frame, layers, mode, drawing } = options()
@@ -78,10 +81,11 @@ export function createChartGestures (options: () => Options) {
     const capturing = layers.begin(point)
     contact = { kind: capturing ? 'layer' : 'pending', start: point, view: frame.snapshot.viewport, distance: 0 }
     clearHold()
-    if (!capturing && !drawing) hold = setTimeout(() => {
+    if (drawing || capturing) options().aim?.(point, false)
+    if (!capturing) hold = setTimeout(() => {
       if (contact?.kind !== 'pending') return
-      contact.kind = 'inspect'
-      options().inspect(point)
+      if (drawing && options().aim) { contact.kind = 'aim'; options().aim?.(point, true) }
+      else { contact.kind = 'inspect'; options().inspect(point) }
     }, 360)
   }
   function move (e: ChartTouchEvent) {
@@ -105,12 +109,14 @@ export function createChartGestures (options: () => Options) {
       changeViewport(clampContinuousViewport({ i0: zoomed.i0 + delta, i1: zoomed.i1 + delta }, length, CHART_LIMITS))
       return
     }
-    if (session.kind === 'layer') { layers.move(first); return }
+    if (session.kind === 'layer') { layers.move(options().aim?.(first, false) ?? first); return }
+    if (session.kind === 'aim') { options().aim?.(first, true); return }
     if (session.kind === 'inspect') { inspect(first); return }
     if (session.kind === 'pending') {
       const dx = Math.abs(first.x - session.start.x), dy = Math.abs(first.y - session.start.y)
       if (Math.max(dx, dy) < 5) return
       clearHold()
+      if (options().drawing && options().aim) { session.kind = 'aim'; options().aim?.(first, true); return }
       if (mode === 'scroll' && dy > dx) { session.kind = 'ignore'; return }
       session.kind = 'pan'
       inspect(null)
@@ -129,7 +135,9 @@ export function createChartGestures (options: () => Options) {
     }
     contact = null
     const point = pointOf(e.nativeEvent.changedTouches[0] ?? e.nativeEvent)
-    if (session.kind === 'layer') { layers.end(point); return }
+    if (session.kind === 'layer') { layers.end(options().aim?.(point, false) ?? point); options().aim?.(null); return }
+    if (session.kind === 'aim') { layers.tap(options().aim?.(point, true) ?? point); options().aim?.(null); return }
+    if (drawing) options().aim?.(null)
     if (session.kind !== 'pending' || distance(point, session.start) > 10) return
     const previous = lastTap
     if (!drawing && previous && Date.now() - previous.time < 280 && distance(previous.point, point) < 20) {
@@ -152,6 +160,9 @@ export function createChartGestures (options: () => Options) {
   }
   return {
     cancel,
+    pinchAt: pinch,
+    captured: () => contact?.kind === 'layer',
+    nativePan: () => { cancel(); options().inspect(null) },
     handlers: {
       onStartShouldSetResponder: (e: ChartTouchEvent) => options().frame !== null &&
         (options().mode === 'chart' || (options().mode === 'scroll' && (options().drawing || e.nativeEvent.touches.length > 1))),

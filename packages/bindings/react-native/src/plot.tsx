@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { useWindowDimensions } from 'react-native'
+import { formatScaleLabel } from './labels'
 import { ClipPath, Defs, G, Line, Path, Rect, Text } from 'react-native-svg'
 import {
   timeAxisTicks, type EngineFrame, type EnginePane, type FinancialChartModel, type Timespan
@@ -110,6 +112,7 @@ function Bands ({ pane, theme }: { pane: EnginePane; theme: ChartTheme }) {
 }
 
 export interface PlotProps {
+  part?: 'plot' | 'axis'
   frame: EngineFrame
   mode: NativeChartMode
   theme: ChartTheme
@@ -122,11 +125,13 @@ export interface PlotProps {
 }
 
 export const ChartPlot = React.memo(function ChartPlot ({
-  frame, mode, theme, precision, timespan, locale, timeZone, symbolTimezone, clipPrefix
+  frame, mode, theme, precision, timespan, locale, timeZone, symbolTimezone, clipPrefix, part
 }: PlotProps) {
+  const { fontScale } = useWindowDimensions()
+  const chart = part !== 'axis', axis = part !== 'plot'
   const { geometry, xPositions } = frame.model
   const ticks = timeAxisTicks(frame.snapshot.bars.map(bar => bar.timestamp), xPositions, {
-    minSpacing: 55, left: geometry.left, right: geometry.right, timeZone, symbolTimezone, timespan, locale
+    minSpacing: 55 * fontScale, left: geometry.left, right: geometry.right, timeZone, symbolTimezone, timespan, locale
   })
   const latest = frame.snapshot.latestBar
   return <>{frame.panes.map((pane, i) => {
@@ -137,22 +142,22 @@ export const ChartPlot = React.memo(function ChartPlot ({
     const lastY = primary && latest ? pane.scale.y(latest.close) : NaN
     const showLast = lastY >= g.top && lastY <= g.bottom
     const lastColor = latest && latest.close < latest.open ? theme.down : theme.up
-    const lastTag = latest ? pane.scale.label(latest.close, precision) : ''
+    const lastTag = latest ? formatScaleLabel(pane.scale.label(latest.close, precision), locale) : ''
     let prevLabelY = -Infinity
     return <G key={pane.id} translateY={pane.top}>
       <Defs><ClipPath id={clip}><Rect x={g.left} y={g.top} width={g.plotWidth} height={g.plotHeight} /></ClipPath></Defs>
       {model.yTicks.slice().sort((a, b) => pane.scale.y(a) - pane.scale.y(b)).map(value => {
         const y = pane.scale.y(value)
-        if (!Number.isFinite(y) || y < g.top || y > g.bottom || y - prevLabelY < 22) return null
+        if (!Number.isFinite(y) || y < g.top || y > g.bottom || y - prevLabelY < 22 * fontScale) return null
         prevLabelY = y
         return <G key={value}>
-          <Line x1={g.left} x2={g.right} y1={y} y2={y} stroke={theme.grid} strokeWidth={0.7} />
-          {(!showLast || Math.abs(y - lastY) > 15) && <Text x={g.right + 4} y={y + 3.5} fontSize={10} fill={theme.muted}>
-            {pane.scale.label(value, primary ? precision : 2)}
+          {chart && <Line x1={g.left} x2={g.right} y1={y} y2={y} stroke={theme.grid} strokeWidth={0.7} />}
+          {axis && (!showLast || Math.abs(y - lastY) > 15 * fontScale) && <Text x={g.right + 4} y={y + 3.5 * fontScale} fontSize={10 * fontScale} fill={theme.muted}>
+            {formatScaleLabel(pane.scale.label(value, primary ? precision : 2), locale)}
           </Text>}
         </G>
       })}
-      <G clipPath={'url(#' + clip + ')'}>
+      {chart && <G clipPath={'url(#' + clip + ')'}>
         <Bands pane={pane} theme={theme} />
         {(pane.frame.levels ?? []).map(value => <Line key={value} x1={g.left} x2={g.right} y1={model.y(value)}
           y2={model.y(value)} stroke={theme.muted} strokeDasharray={[3, 4]} strokeWidth={0.7} />)}
@@ -160,18 +165,18 @@ export const ChartPlot = React.memo(function ChartPlot ({
         {primary && <Candles model={model} theme={theme} mode={mode} />}
         <Series pane={pane} theme={theme} behind={false} />
         {showLast && <Line x1={g.left} x2={g.right} y1={lastY} y2={lastY} stroke={lastColor} strokeDasharray={[2, 4]} />}
-      </G>
-      {showLast && <G>
-        <Rect x={g.right} y={lastY - 9} width={g.width - g.right} height={18} rx={3} fill={theme.background} />
-        <Rect x={g.right} y={lastY - 9} width={g.width - g.right} height={18} rx={3} fill={lastColor} opacity={0.16} />
-        <Text x={g.right + 4} y={lastY + 3.5} fontSize={10.5} fontWeight="bold" fill={lastColor}>{lastTag}</Text>
       </G>}
-      {pane.frame.title && <Text x={g.left + 3} y={14} fill={theme.muted} fontSize={10}>{pane.frame.title}</Text>}
-      {i === frame.panes.length - 1 && ticks.map(tick => {
+      {axis && showLast && <G>
+        <Rect x={g.right} y={lastY - 9 * fontScale} width={g.width - g.right} height={18 * fontScale} rx={3} fill={theme.background} />
+        <Rect x={g.right} y={lastY - 9 * fontScale} width={g.width - g.right} height={18 * fontScale} rx={3} fill={lastColor} opacity={0.16} />
+        <Text x={g.right + 4} y={lastY + 3.5 * fontScale} fontSize={10.5 * fontScale} fontWeight="bold" fill={lastColor}>{lastTag}</Text>
+      </G>}
+      {axis && pane.frame.title && <Text x={g.left + 3} y={14 * fontScale} fill={theme.muted} fontSize={10 * fontScale}>{pane.frame.title}</Text>}
+      {chart && i === frame.panes.length - 1 && ticks.map(tick => {
         const x = xPositions[tick.index]
         const align = x < g.left + 20 ? 'start' : x > g.right - 20 ? 'end' : 'middle'
-        return <Text key={tick.index} x={x} y={Math.min(pane.height - 5, g.bottom + 17)} textAnchor={align}
-          fill={theme.muted} fontSize={10}>{tick.label}</Text>
+        return <Text key={tick.index} x={x} y={Math.min(pane.height - 5, g.bottom + 17 * fontScale)} textAnchor={align}
+          fill={theme.muted} fontSize={10 * fontScale}>{tick.label}</Text>
       })}
     </G>
   })}</>

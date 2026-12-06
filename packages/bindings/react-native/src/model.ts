@@ -1,8 +1,9 @@
 import {
-  clampContinuousViewport, defaultViewport, EngineIndicators, nearestBarIndex, openingBars, viewportSpan,
-  type EngineIndicatorSpec, type FrameIndicator, type IndicatorDefinition, type MarketBar, type RealtimeViewSnapshot,
+  clampContinuousViewport, defaultViewport, nearestBarIndex, openingBars, viewportSpan,
+  type EngineIndicatorSpec, type MarketBar, type RealtimeViewSnapshot,
   type Timespan, type Viewport
 } from '@supersolutions/super-chart-core'
+export { createStudyComputer } from './studies'
 
 export interface ChartTheme {
   background: string
@@ -53,21 +54,6 @@ export function snapshotForWindow (bars: readonly MarketBar[], viewport: Viewpor
     following: viewport.i1 >= bars.length - 1, mode: mode === 'heikin-ashi' ? mode : 'raw',
     bars: bars.slice(dataStart, Math.ceil(viewport.i1) + 1), latestBar: bars[bars.length - 1], ma20: [], ema21: []
   }
-}
-
-export function computeStudies (
-  bars: readonly MarketBar[], specs: readonly EngineIndicatorSpec[], showVolume: boolean,
-  definitions?: readonly IndicatorDefinition[]
-): FrameIndicator[] {
-  const engine = new EngineIndicators()
-  for (const definition of definitions ?? []) engine.register(definition)
-  for (const spec of specs) engine.add(spec)
-  if (showVolume && !specs.some(spec => spec.name.toUpperCase() === 'VOL')) engine.add({ name: 'VOL', pane: 'overlay' })
-  const instances = new Map(engine.list().map(item => [item.id, item]))
-  return engine.compute(bars).map(item => ({
-    ...item, pane: item.pane === 'separate' ? item.paneId ?? item.id : 'price', overlay: item.pane === 'overlay',
-    label: [item.name, ...(instances.get(item.id)?.params ?? [])].join(' ')
-  }))
 }
 
 export function periodTimespan (period: string): Timespan {

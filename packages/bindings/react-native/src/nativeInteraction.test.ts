@@ -3,7 +3,7 @@ import {
   buildEngineFrame, derivePrecision, normalizeBars, timeAxisTicks, viewportSpan, type MarketBar, type Viewport
 } from '@supersolutions/super-chart-core'
 import { createChartGestures, type InteractionMode, type ChartTouchEvent } from './gestures'
-import { computeStudies, periodTimespan, resolveWindow, snapshotForWindow, windowAnchor } from './model'
+import { createStudyComputer, periodTimespan, resolveWindow, snapshotForWindow, windowAnchor } from './model'
 
 const DAY = 86400000
 const candles: MarketBar[] = Array.from({ length: 240 }, (_, i) => ({
@@ -140,7 +140,7 @@ describe('mobile viewport and scale', () => {
   })
   it('uses distinct daily, intraday and monthly axes and spaces localized ticks on a narrow phone', () => {
     expect(['1m', '15m', '4H', '1D', '1W', '1M'].map(periodTimespan)).toEqual(['minute', 'minute', 'hour', 'day', 'week', 'month'])
-    const studies = computeStudies(candles, [{ name: 'RSI' }, { name: 'MACD' }], true)
+    const studies = createStudyComputer([{ name: 'RSI' }, { name: 'MACD' }], true)(candles)
     const compact = buildEngineFrame(snapshot, candles, studies, 320, 390)
     expect(compact.panes.map(p => p.id)).toHaveLength(3)
     expect(compact.panes[0].frame.model.plottedSeries.some(s => s.source.overlay)).toBe(true)

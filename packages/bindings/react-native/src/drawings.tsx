@@ -5,10 +5,15 @@ import {
   type Drawing, type DrawingAnchor, type DrawingPoint, type DrawingType, type EngineFrame
 } from '@supersolutions/super-chart-core'
 import { DrawingShape, linePath } from './drawingShapes'
+import { drawingRegions, nearestOHLC } from './precision'
 import { contains } from './overlaysModel'
 
 export interface NativeDrawingProps {
+  readonly locale?: string
+  readonly precision?: number
   readonly drawingStore?: DrawingStore
+  /** Snap a placed anchor or an edited handle within 10 points of a candle OHLC. Defaults to true. */
+  readonly drawingMagnet?: boolean
   readonly drawingTool?: DrawingType | null
   /** Provide the user's content for a text or image tool before placement. */
   readonly drawingText?: string
@@ -55,10 +60,16 @@ export function useDrawingInteraction (frame: EngineFrame | null, props: NativeD
   const geometries = useMemo(() => frame && !snapshot.viewHidden
     ? snapshot.drawings.flatMap(item => projectDrawing(item, frame.project, frame.model.geometry, frame.drawingContext) ?? [])
     : [], [frame, snapshot.drawings, snapshot.viewHidden])
+  const regions = useMemo(() => drawingRegions(geometries.find(g => g.id === snapshot.selectedId)), [geometries, snapshot.selectedId])
   const draft = drag.current
   const preview = draft && frame ? projectDrawing({ ...draft.original, anchors: draft.anchors }, frame.project, frame.model.geometry, frame.drawingContext) : null
   function anchorAt (p: DrawingPoint) {
-    return frame && contains(frame.model.geometry, p) ? frame.unproject(p.x, p.y) : null
+    if (!frame || !contains(frame.model.geometry, p)) return null
+    if (props.drawingMagnet !== false && ((tool && tool !== 'brush' && tool !== 'highlighter') || drag.current?.index != null)) {
+      const snap = nearestOHLC(frame, p)
+      if (snap) return { timestamp: snap.timestamp, price: snap.price }
+    }
+    return frame.unproject(p.x, p.y)
   }
   function commit (points: readonly DrawingAnchor[]) {
     if (!tool) return
@@ -163,11 +174,11 @@ export function useDrawingInteraction (frame: EngineFrame | null, props: NativeD
   const stroke = tool === 'brush' || tool === 'highlighter'
   const placementColor = props.drawingColor ?? ink
   const nodes = <G>
-    {geometries.map(g => <DrawingShape key={g.id} geometry={preview?.id === g.id ? preview : g} selected={snapshot.selectedId === g.id} ink={ink} surface={surface} precision={frame?.pricePrecision ?? 2} />)}
+    {geometries.map(g => <DrawingShape key={g.id} geometry={preview?.id === g.id ? preview : g} selected={snapshot.selectedId === g.id} ink={ink} surface={surface} locale={props.locale} precision={props.precision ?? frame?.pricePrecision ?? 2} />)}
     {points.length > 0 && <G>
       {points.length > 1 && <Path d={linePath(points)} fill="none" stroke={placementColor} strokeWidth={tool === 'highlighter' ? 12 : 2} opacity={tool === 'highlighter' ? 0.4 : 1} strokeDasharray={stroke ? undefined : [4, 3]} strokeLinejoin="round" strokeLinecap="round" />}
       {(stroke ? points.slice(-1) : points).map((point, i) => <Circle key={i} cx={point.x} cy={point.y} r={4} fill={surface} stroke={placementColor} strokeWidth={2} />)}
     </G>}
   </G>
-  return { nodes, tap, begin, move, end, cancel, finishPath }
+  return { nodes, tap, begin, move, end, cancel, finishPath, regions, editingHandle: () => drag.current?.index != null }
 }

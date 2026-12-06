@@ -2,6 +2,7 @@ import {
   BUILT_IN_ANNOTATION_TEMPLATES, clipDrawingLine, type AnnotationFigure, type AnnotationParams,
   type AnnotationTone, type DrawingBounds, type DrawingPoint, type EngineFrame, type ProjectedAnchor
 } from '@supersolutions/super-chart-core'
+import { formatPrice } from './labels'
 
 export interface NativeAnnotation {
   readonly key: string
@@ -36,59 +37,35 @@ export function contains (bounds: DrawingBounds, p: DrawingPoint): boolean {
   return p.x >= bounds.left && p.x <= bounds.right && p.y >= bounds.top && p.y <= bounds.bottom
 }
 
-/** At most one bubble per finger-sized column. All source records remain available to the details sheet. */
-export function clusterMarkers (frame: EngineFrame, markers: readonly NativeChartMarker[]): MarkerCluster[] {
-  const bounds = frame.model.geometry
-  const width = bounds.right - bounds.left, height = bounds.bottom - bounds.top
-  if (width < 32 || height < 32) return []
-  const columns = Math.max(1, Math.floor(width / 48)), step = width / columns
-  const buckets = new Map<number, MarkerCluster>()
-  for (const marker of markers) {
-    if (!Number.isFinite(marker.time) || !Number.isFinite(marker.price)) continue
-    const anchor = frame.project(marker.time, marker.price)
-    if (!anchor || !contains(bounds, anchor)) continue
-    const slot = Math.min(columns - 1, Math.floor((anchor.x - bounds.left) / step))
-    const existing = buckets.get(slot)
-    if (existing) {
-      existing.members.push(marker)
-      // Prefer an actual portrait, then the most recent call. Keep the complete list in source order.
-      const previous = existing.representative
-      const sameAvatarStatus = Boolean(marker.avatarUri) === Boolean(previous.avatarUri)
-      if (sameAvatarStatus ? previous.time >= marker.time : !marker.avatarUri) continue
-    }
-    const x = bounds.left + (slot + 0.5) * step
-    const preferredY = anchor.y < bounds.top + 48 ? anchor.y + 25 : anchor.y - 24
-    const y = Math.min(bounds.bottom - 16, Math.max(bounds.top + 20, preferredY))
-    buckets.set(slot, { slot, x, y, anchor, representative: marker, members: existing?.members ?? [marker] })
-  }
-  return [...buckets.values()]
-}
-
 const templates = new Map(BUILT_IN_ANNOTATION_TEMPLATES.map(t => [t.name, t]))
 export interface ProjectedAnnotation { spec: NativeAnnotation, figures: readonly AnnotationFigure[], color: string }
 
 interface LabelBounds { left: number, right: number, top: number, bottom: number }
-function labelBounds (f: Extract<AnnotationFigure, { type: 'text' }>): LabelBounds {
+function labelBounds (f: Extract<AnnotationFigure, { type: 'text' }>, scale: number): LabelBounds {
   // Account for full-width CJK labels before choosing which words can fit between the candles.
   const chars = Array.from(f.text)
   const text = chars.length > 26 ? [...chars.slice(0, 25), '…'] : chars
-  const width = text.reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 10 : 6), 0)
+  const width = text.reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 10 : 6), 0) * scale
   const left = f.x - (f.align === 'right' ? width : f.align === 'center' ? width / 2 : 0)
-  return { left, right: left + width, top: f.y - 10, bottom: f.y + 2 }
+  return { left, right: left + width, top: f.y - 10 * scale, bottom: f.y + 2 * scale }
 }
 
 /** Keep the first legible caption at each location. Every underlying price/shape remains tappable. */
-export function layoutAnnotationLabels (annotations: ProjectedAnnotation[], bounds: DrawingBounds): ProjectedAnnotation[] {
+export function layoutAnnotationLabels (annotations: ProjectedAnnotation[], bounds: DrawingBounds, fontScale = 1) {
+  const hidden = new Map<string, NativeAnnotation>()
   const rows = new Map<number, LabelBounds[]>()
-  return annotations.map(entry => ({
+  const visible = annotations.map(entry => ({
     ...entry,
     figures: entry.figures.filter(f => {
       if (f.type !== 'text') return true
-      const box = labelBounds(f)
+      const box = labelBounds(f, fontScale)
       if (box.left > bounds.right || box.right < bounds.left || box.top > bounds.bottom || box.bottom < bounds.top) return false
       const first = Math.floor((box.top - 2) / 16), last = Math.floor((box.bottom + 2) / 16)
       for (let i = first; i <= last; i++) {
-        if (rows.get(i)?.some(other => box.left < other.right + 3 && box.right + 3 > other.left && box.top < other.bottom + 2 && box.bottom + 2 > other.top)) return false
+        if (rows.get(i)?.some(other => box.left < other.right + 3 && box.right + 3 > other.left && box.top < other.bottom + 2 && box.bottom + 2 > other.top)) {
+          hidden.set(entry.spec.key, entry.spec)
+          return false
+        }
       }
       for (let i = first; i <= last; i++) {
         const row = rows.get(i)
@@ -98,12 +75,13 @@ export function layoutAnnotationLabels (annotations: ProjectedAnnotation[], boun
       return true
     })
   }))
+  return { visible, hidden: [...hidden.values()] }
 }
 
 export function projectAnnotation (
-  frame: EngineFrame, spec: NativeAnnotation, palette: Readonly<Record<AnnotationTone, string>>
+  frame: EngineFrame, spec: NativeAnnotation, palette: Readonly<Record<AnnotationTone, string>>,
+  locale?: string, bounds: DrawingBounds = frame.model.geometry, precision = frame.pricePrecision ?? 2
 ): ProjectedAnnotation | null {
-  const bounds = frame.model.geometry
   const tone = spec.tone ?? 'accent', color = spec.color ?? palette[tone]
   const template = templates.get(spec.kind)
   const count = template?.anchors ?? (spec.kind === 'zone' ? 2 : 1)
@@ -120,7 +98,7 @@ export function projectAnnotation (
   const [a, b] = anchors
   let figures: readonly AnnotationFigure[]
   if (template) {
-    figures = template.create({ anchors, bounds, tone, color, text: spec.text, params: spec.params ?? {}, project: frame.project, formatPrice: p => p.toFixed(frame.pricePrecision ?? 2) })
+    figures = template.create({ anchors, bounds, tone, color, text: spec.text, params: spec.params ?? {}, project: frame.project, formatPrice: p => formatPrice(p, precision, locale) })
   } else {
     const result: AnnotationFigure[] = []
     let label: DrawingPoint
@@ -159,7 +137,7 @@ function segmentDistance (p: DrawingPoint, a: DrawingPoint, b: DrawingPoint): nu
 }
 
 /** Mobile paint and picking share the same clipped figures, including plan bands and fibonacci levels. */
-export function hitsAnnotation (annotation: ProjectedAnnotation, p: DrawingPoint): boolean {
+export function hitsAnnotation (annotation: ProjectedAnnotation, p: DrawingPoint, fontScale = 1): boolean {
   return annotation.figures.some(f => {
     switch (f.type) {
       case 'line': return segmentDistance(p, f.from, f.to) < 12
@@ -167,9 +145,29 @@ export function hitsAnnotation (annotation: ProjectedAnnotation, p: DrawingPoint
       case 'marker': return Math.hypot(p.x - f.x, p.y - f.y) <= 20
       case 'rect': return p.x >= f.x - 5 && p.x <= f.x + f.width + 5 && p.y >= f.y - 5 && p.y <= f.y + f.height + 5
       case 'text': {
-        const box = labelBounds(f)
+        const box = labelBounds(f, fontScale)
         return p.x >= box.left - 4 && p.x <= box.right + 4 && p.y >= box.top - 4 && p.y <= box.bottom + 4
       }
     }
   })
+}
+
+/** One focus position per on-screen annotation. */
+export function annotationPosition (entry: ProjectedAnnotation, bounds: DrawingBounds): DrawingPoint | null {
+  const center = (x: number, y: number) => ({ x: Math.max(bounds.left, Math.min(x, bounds.right)), y: Math.max(bounds.top, Math.min(y, bounds.bottom)) })
+  for (const f of entry.figures) {
+    if ((f.type === 'text' || f.type === 'marker') && contains(bounds, f)) return center(f.x, f.y)
+    if (f.type === 'line') return center((f.from.x + f.to.x) / 2, (f.from.y + f.to.y) / 2)
+    if (f.type === 'rect' && f.x <= bounds.right && f.x + f.width >= bounds.left && f.y <= bounds.bottom && f.y + f.height >= bounds.top) {
+      return center((Math.max(f.x, bounds.left) + Math.min(f.x + f.width, bounds.right)) / 2,
+        (Math.max(f.y, bounds.top) + Math.min(f.y + f.height, bounds.bottom)) / 2)
+    }
+    if (f.type === 'polyline') {
+      for (let i = 1; i < f.points.length; i++) {
+        const clipped = clipDrawingLine(f.points[i - 1], f.points[i], bounds)
+        if (clipped) return center((clipped.from.x + clipped.to.x) / 2, (clipped.from.y + clipped.to.y) / 2)
+      }
+    }
+  }
+  return null
 }

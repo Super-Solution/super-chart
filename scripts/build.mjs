@@ -21,9 +21,18 @@ for (const pkg of PACKAGES) {
   if (!existsSync(join(dir, 'src'))) continue
   rmSync(join(dir, 'dist'), { recursive: true, force: true })
   const entryPoints = Object.fromEntries(Object.values(pkg.entries).map(([src, out]) => [out, join(dir, src)]))
+  // Keep the most common chart imports in independent ESM chunks. Otherwise their shared chunk
+  // also initializes the optional TA/annotation catalogs even for a consumer of a single price helper.
+  const moduleEntries = pkg.dir === 'core' ? {
+    ...entryPoints,
+    'internal/precision': join(dir, 'src/precision.ts'),
+    'internal/registry': join(dir, 'src/model/indicators.ts'),
+    'internal/frame': join(dir, 'src/model/frame.ts')
+  } : entryPoints
   await build({
-    entryPoints, jsx: pkg.dir === 'react-native' ? 'automatic' : undefined, outdir: join(dir, 'dist'), bundle: true, splitting: true, format: 'esm', platform: 'neutral',
-    target: 'es2022', mainFields: ['module', 'main'], external: [`${pkg.name.split('/')[0]}/*`, ...(pkg.external ?? []), ...Object.keys(pkg.peers ?? {})], logLevel: 'warning', sourcemap: false
+    entryPoints: moduleEntries, jsx: pkg.dir === 'react-native' ? 'automatic' : undefined, outdir: join(dir, 'dist'), bundle: true, splitting: true, format: 'esm', platform: 'neutral',
+    target: 'es2022', mainFields: ['module', 'main'], minifySyntax: pkg.dir === 'core', minifyWhitespace: pkg.dir === 'core',
+    external: [`${pkg.name.split('/')[0]}/*`, ...(pkg.external ?? []), ...Object.keys(pkg.peers ?? {})], logLevel: 'warning', sourcemap: false
   })
   console.log(`js   ${pkg.name}: ${Object.keys(entryPoints).join(', ')}`)
   // The self-contained scripts read the workspace packages from source, not from their built chunks: a chunk keeps every

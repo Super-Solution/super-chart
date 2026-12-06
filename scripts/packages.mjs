@@ -42,7 +42,7 @@ export const PACKAGES = [
     dir: 'react-native', path: 'packages/bindings/react-native', name: `${SCOPE}/super-chart-react-native`,
     description: 'Native financial charts and touch interaction for iOS and Android.',
     deps: ['core'],
-    peers: { react: '>=19', 'react-native': '>=0.81 <1', 'react-native-svg': '>=15 <16' },
+    peers: { react: '>=19', 'react-native': '>=0.81 <1', 'react-native-svg': '>=15 <16', 'react-native-gesture-handler': '>=3.3 <4', 'react-native-reanimated': '>=4.7 <5', 'react-native-worklets': '>=0.13 <1' },
     entries: { '.': ['src/index.ts', 'index'] }
   },
   {
