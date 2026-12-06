@@ -34,7 +34,7 @@ vi.mock('react-native-reanimated', () => ({
     scheduler.translate = () => read().transform[0].translateX
     return {}
   },
-  withDecay: (config: { velocity: number }) => { scheduler.decay(config); return 0 }
+  withDecay: (config: { velocity: number }, complete: (finished: boolean) => void) => { scheduler.decay(config, complete); return 0 }
 }))
 
 afterEach(() => { vi.restoreAllMocks(); scheduler.rn.length = 0; scheduler.decay.mockClear() })
@@ -44,12 +44,13 @@ it('keeps a drag on the UI runtime across 120 pointer samples with JS paused, re
   const view = { i0: 300, i1: 359 }
   const frame = buildEngineFrame(snapshotForWindow(bars, view, 'candles'), bars, [], 390, 600)
   const commit = vi.fn()
+  const navigation = vi.fn()
   const input = createChartGestures(() => ({ frame, mode: 'chart', drawing: false, layers: {
     begin: () => false, tap: () => false, move: vi.fn(), end: vi.fn(), cancel: vi.fn(), finishPath: vi.fn()
   }, inspect: vi.fn(), reset: vi.fn(), changeViewport: commit }))
   const extra = frame.model.geometry.plotWidth
   const { gesture } = useChartMotion({ frame, input, mode: 'chart', drawing: false, regions: [],
-    extra, commit, axisStart: vi.fn(), axisMove: vi.fn(), axisTap: vi.fn() })
+    extra, commit, navigation, axisStart: vi.fn(), axisMove: vi.fn(), axisTap: vi.fn() })
   const event = (x: number) => {
     const finger = { x, y: 110, id: 1 }
     return { handlerTag: 1, allTouches: [finger], changedTouches: [finger] }
@@ -73,4 +74,11 @@ it('keeps a drag on the UI runtime across 120 pointer samples with JS paused, re
   const release = scheduler.decay.mock.calls[0][0]
   expect(release.velocity).toBeCloseTo(-250)
   expect(release.velocityFactor).toBeCloseTo(59 / extra)
+  // Resuming JS during a coast may refill the buffer but must not unfreeze the live inputs.
+  for (const queued of scheduler.rn.splice(0)) queued()
+  expect(navigation.mock.calls).toEqual([[true]])
+  scheduler.decay.mock.calls[0][1](true)
+  for (const queued of scheduler.rn.splice(0)) queued()
+  expect(navigation.mock.calls).toEqual([[true], [false]])
+  expect(commit).toHaveBeenCalledTimes(2)
 })

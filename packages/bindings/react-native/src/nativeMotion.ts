@@ -18,6 +18,7 @@ interface Options {
   regions: ReturnType<typeof drawingRegions>
   extra: number
   commit: (viewport: Viewport) => void
+  navigation?: (active: boolean) => void
   axisStart: (y: number) => void
   axisMove: (dy: number) => void
   axisTap: () => void
@@ -81,7 +82,15 @@ export function useChartMotion (options: Options) {
     } else if (step === 'move') input.handlers.onTouchMove(event)
     else input.handlers.onTouchEnd(event)
   }, [finger, claimed])
-  const nativePan = React.useCallback(() => latest.current.input.nativePan(), [])
+  const nativePan = React.useCallback(() => {
+    latest.current.navigation?.(true)
+    latest.current.input.nativePan()
+  }, [])
+  const finishPan = React.useCallback((left: number) => {
+    // Commit against the held history first; resume with the newest props in the same RN turn.
+    commitStart(left)
+    latest.current.navigation?.(false)
+  }, [commitStart])
   const cancel = React.useCallback(() => latest.current.input.cancel(), [])
   const axis = React.useCallback((stage: 'start' | 'move' | 'reset', v: number) => {
     if (stage === 'start') latest.current.axisStart(v)
@@ -108,6 +117,10 @@ export function useChartMotion (options: Options) {
       const p = e.changedTouches[0]
       if (!p) return
       if (e.allTouches.length > 1) {
+        if (phase.value === 'pan' || phase.value === 'fling') {
+          cancelAnimation(camera)
+          scheduleOnRN(finishPan, camera.value)
+        }
         phase.value = 'pinch'
         GestureStateManager.activate(e.handlerTag)
         scheduleOnRN(dispatch, 'start', e.allTouches.map(t => ({ x: t.x, y: t.y })), { x: p.x, y: p.y }, camera.value, finger.value)
@@ -115,7 +128,7 @@ export function useChartMotion (options: Options) {
       }
       if (phase.value === 'fling') {
         cancelAnimation(camera)
-        scheduleOnRN(commitStart, camera.value)
+        scheduleOnRN(finishPan, camera.value)
       }
       finger.value++
       downX.value = lastX.value = p.x
@@ -202,9 +215,9 @@ export function useChartMotion (options: Options) {
           phase.value = 'fling'
           camera.value = withDecay({ velocity: -v, velocityFactor: 1 / pitch, deceleration: 0.995, clamp: [0, maxStart] }, finished => {
             'worklet'
-            if (finished) { phase.value = 'idle'; scheduleOnRN(commitStart, camera.value) }
+            if (finished) { phase.value = 'idle'; scheduleOnRN(finishPan, camera.value) }
           })
-        } else scheduleOnRN(commitStart, camera.value)
+        } else scheduleOnRN(finishPan, camera.value)
       } else if (previous === 'pending' || previous === 'special') {
         scheduleOnRN(dispatch, 'end', [], { x: p.x, y: p.y }, origin.value, finger.value)
       }
@@ -213,20 +226,21 @@ export function useChartMotion (options: Options) {
     },
     onTouchesCancel: () => {
       'worklet'
-      if (phase.value === 'pan') scheduleOnRN(commitStart, camera.value)
+      if (phase.value === 'pan' || phase.value === 'fling') { cancelAnimation(camera); scheduleOnRN(finishPan, camera.value) }
       phase.value = 'idle'
       scheduleOnRN(cancel)
     },
     onFinalize: e => {
       'worklet'
-      if (!e.canceled || phase.value === 'idle' || phase.value === 'fling') return
-      if (phase.value === 'pan') scheduleOnRN(commitStart, camera.value)
+      if (!e.canceled || phase.value === 'idle') return
+      if (phase.value === 'pan' || phase.value === 'fling') { cancelAnimation(camera); scheduleOnRN(finishPan, camera.value) }
       phase.value = 'idle'
       scheduleOnRN(cancel)
     }
   })
   React.useEffect(() => () => { cancelAnimation(camera); cancel() }, [camera, cancel])
   const stop = React.useCallback(() => {
+    latest.current.navigation?.(false)
     scheduleOnUI(() => {
       'worklet'
       cancelAnimation(camera)

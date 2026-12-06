@@ -62,13 +62,26 @@ export interface SuperChartHandle {
 
 const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(function NativeSurface (props, ref) {
   const {
-    bars, period, symbol, indicators = DEFAULT_STUDIES, indicatorDefinitions, mode = 'candles', showVolume = true,
+    period, symbol, indicators = DEFAULT_STUDIES, indicatorDefinitions, mode = 'candles', showVolume = true,
     showLegend = true, priceScale, onInspect, onChartPress, renderOverlay, locale, timeZone, symbolTimezone,
     interactionMode = 'chart', style, testID
   } = props
   const scheme = useColorScheme()
   const { fontScale } = useWindowDimensions()
   const theme = React.useMemo(() => ({ ...(scheme === 'dark' ? DARK_THEME : LIGHT_THEME), ...props.theme }), [scheme, props.theme])
+  // Keep the image being moved stable across feed ticks. Holding these immutable inputs also
+  // preserves the time anchor if older history is prepended before inertia finishes.
+  type MarketInputs = Pick<SuperChartProps, 'bars' | 'markers' | 'annotations'>
+  const committedInputs = React.useRef<MarketInputs>(props)
+  React.useLayoutEffect(() => { committedInputs.current = props }, [props])
+  const [heldInputs, holdInputs] = React.useState<MarketInputs | null>(null)
+  const navigation = React.useCallback((active: boolean) => {
+    if (!active) { holdInputs(null); return }
+    const { bars, markers, annotations } = committedInputs.current
+    holdInputs(previous => previous ?? { bars, markers, annotations })
+  }, [])
+  const market = heldInputs ?? props
+  const { bars } = market
   const [size, setSize] = React.useState({ width: 0, height: 0 })
   const onLayout = React.useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout
@@ -100,7 +113,7 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   const buffer = React.useMemo(() => frame && interactionMode !== 'none'
     ? bufferedFrame(frame, size.width, size.height, raw, display, studies, layout)
     : { frame, extra: 0, width: size.width }, [frame, size, raw, display, studies, layout, interactionMode])
-  const layers = useNativeLayers(buffer.frame, { ...props, layerColors }, frame && buffer.extra ? {
+  const layers = useNativeLayers(buffer.frame, { ...props, markers: market.markers, annotations: market.annotations, layerColors }, frame && buffer.extra ? {
     left: frame.model.geometry.left + buffer.extra, right: frame.model.geometry.right + buffer.extra, offsetX: -buffer.extra
   } : undefined)
   const widePoint = (p: DrawingPoint) => ({ x: p.x + buffer.extra, y: p.y })
@@ -131,7 +144,7 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   const gesture = useChartGestures({ frame, mode: interactionMode, drawing: !!props.drawingTool, layers: hits, inspect, changeViewport, reset, onPress: onChartPress, aim })
   const axisDrag = React.useRef<{ range: readonly [number, number], fraction: number, height: number } | null>(null)
   const motion = useChartMotion({ frame, mode: interactionMode, input: gesture, drawing: !!props.drawingTool, regions: layers.regions,
-    extra: buffer.extra, commit: changeViewport,
+    extra: buffer.extra, commit: changeViewport, navigation,
     axisStart: y => {
       if (!frame) return
       const g = frame.model.geometry, scale = frame.panes[0].scale
@@ -144,6 +157,15 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
     },
     axisTap: () => setManualRange(null)
   })
+  const previousMode = React.useRef({ mode, interactionMode, tool: props.drawingTool })
+  React.useLayoutEffect(() => {
+    const previous = previousMode.current
+    if (previous.mode !== mode || previous.interactionMode !== interactionMode || previous.tool !== props.drawingTool) {
+      motion.stop()
+      gesture.cancel()
+      previousMode.current = { mode, interactionMode, tool: props.drawingTool }
+    }
+  }, [mode, interactionMode, props.drawingTool, motion.stop, gesture])
   React.useImperativeHandle(ref, () => ({ resetViewport: () => { motion.stop(); reset() }, zoom: factor => { motion.stop(); zoom(factor) },
     finishPath: layers.finishPath, clearInspection: () => inspect(null) }))
   const inspectCallback = React.useRef(onInspect)
