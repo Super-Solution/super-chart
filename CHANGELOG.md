@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.17.0
+
+- **New package `@supersolutions/super-chart-react-native`: interactive native charts for iOS and Android.** It renders candles, indicators, drawings, agent annotations and time-stamped community events with `react-native-svg`, and shares one model with the web chart through the core. A horizontal drag pans (on the UI thread, through Gesture Handler and Reanimated), a two-finger pinch zooms around the midpoint, a long press inspects a candle, and dragging the price axis scales around the finger (double-tap restores automatic scale). Community portraits cluster by candle index so a pan does not reshuffle them, and every record stays selectable through its cluster. Peers: `react` >= 19, `react-native` >= 0.81, `react-native-svg` 15, `react-native-gesture-handler` 3.3+, `react-native-reanimated` 4.7+, `react-native-worklets` 0.13+. Device evidence so far is Android (emulator and a signed-in host); iOS has Hermes export checks only.
+- **The core now carries the annotation templates and a smaller, faster shared engine.** The annotation templates moved from the web package into `@supersolutions/super-chart-core` so the native chart draws the same marks; the web exports are unchanged. Live tail updates reuse the indicator engine's checkpoints (last-bar update on 25,000 bars with seven built-ins: 1.61 ms median, was 33.46 ms), and the minified core is 349 kB (was 475 kB).
+- The release is now six packages, all at 0.17.0.
+
 ## 0.16.3
 
 - **A host can set the colours of the indicator lines and how opaque the volume bars are.** Two new render options, for `chart.render` and `setRenderOptions`: `indicatorColors` (one to three CSS colours for the lines that have none of their own, in drawing order: MA, EMA, ...; the theme's for any not given) and `barOpacity` (0.1 to 1, the opacity of the volume and histogram bars in the colour of the candle or sign). Until now both came only from the theme, so a host with its own palette had candles in its colours and a moving average in the engine's blue. Both are checked like the other render options and are not saved in a workspace document (the host sets them). Nothing changes for a host that does not pass them.
