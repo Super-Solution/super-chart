@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.18.0 (unreleased)
+## 0.18.0
 
 - **Navigation and the price axis move instead of jumping.** The latest-bar button, the range buttons, go-to-date and a new bar sliding in glide to their place; the automatic price range eases to fit and still only widens while you drag, then fits on release; wheel zoom is a little smoother. One small motion module in the core (`resolveMotion`, `approachShare`, time constants `zoomTau`, `coastTau`, `navTau`, `priceTau`) drives them frame-rate independently. `chart: { animation: false }` or the system's reduced-motion setting turns the new motion off; `chart: { motion: { ... } }` tunes it. Menus, the search panel and the dialog fade in.
 - **Double-click the plot to open chart settings, grouped in tabs.** Symbol, Status line, Scales and lines and Canvas, with live preview, Ok and Cancel, in English and Traditional Chinese. Also under Chart → More settings…, in the command palette and as `workspace.openSettings()`.
