@@ -12,25 +12,55 @@ import { colors, CANVAS_LABEL_FONT, type ThemeName } from './tokens'
  * Layers paint above the candles, so both are translucent.
  */
 
+/** A colour ramp from faint to strong: two to sixteen `[red, green, blue]` stops, each channel 0 to 255. */
+export type HeatmapRamp = ReadonlyArray<readonly [number, number, number]>
+export type HeatmapPaletteName = 'viridis' | 'magma' | 'ice' | 'lava'
+
 export interface DepthOverlayRenderOptions {
   /** Picks the default colours for labels and the liquidation bars. */
   theme?: ThemeName
   up?: string
   down?: string
+  /** Heatmap colours: a named ramp, or your own stops. Viridis (the default) keeps its order of brightness for the common forms of colour-vision deficiency. */
+  palette?: HeatmapPaletteName | HeatmapRamp
+  /** Blend neighbouring cells (a smooth surface) instead of drawing each as a block. @default false */
+  smooth?: boolean
 }
 
-/** Viridis, which keeps its order of brightness for the common forms of colour-vision deficiency. */
-const RAMP: ReadonlyArray<readonly [number, number, number]> = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]]
-const LOOKUP = (() => {
+const RAMPS: Readonly<Record<HeatmapPaletteName, HeatmapRamp>> = {
+  viridis: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]],
+  magma: [[0, 0, 4], [81, 18, 124], [183, 55, 121], [252, 137, 97], [252, 253, 191]],
+  ice: [[7, 20, 60], [30, 80, 160], [60, 150, 220], [150, 215, 245], [245, 252, 255]],
+  lava: [[20, 0, 0], [120, 10, 10], [220, 70, 20], [250, 170, 30], [255, 250, 200]]
+}
+const lookups = new Map<string, Uint8ClampedArray>()
+
+/** 256 colours from the ramp; faint cells stay faint so the candles underneath remain readable, strong cells reach about 80 % opacity. */
+function lookupFor (palette: DepthOverlayRenderOptions['palette']): Uint8ClampedArray {
+  const choice = palette ?? 'viridis'
+  let ramp: HeatmapRamp
+  if (typeof choice === 'string') {
+    if (!Object.prototype.hasOwnProperty.call(RAMPS, choice)) throw new RangeError(`Heatmap palette must be one of ${Object.keys(RAMPS).join(', ')}, or a list of colour stops`)
+    ramp = RAMPS[choice]
+  } else {
+    if (!Array.isArray(choice) || choice.length < 2 || choice.length > 16 || choice.some(stop => !Array.isArray(stop) || stop.length !== 3 || stop.some(v => !Number.isFinite(v) || v < 0 || v > 255))) {
+      throw new RangeError('Heatmap palette stops must be 2 to 16 colours of [red, green, blue] from 0 to 255')
+    }
+    ramp = choice
+  }
+  const key = typeof choice === 'string' ? choice : JSON.stringify(choice)
+  const cached = lookups.get(key)
+  if (cached !== undefined) return cached
   const table = new Uint8ClampedArray(256 * 4)
   for (let i = 0; i < 256; i++) {
-    const position = i / 255 * (RAMP.length - 1), k = Math.min(RAMP.length - 2, Math.floor(position)), f = position - k
-    for (let c = 0; c < 3; c++) table[i * 4 + c] = RAMP[k][c] + (RAMP[k + 1][c] - RAMP[k][c]) * f
-    // Faint cells stay faint so the candles underneath remain readable; strong cells reach about 80 % opacity.
+    const position = i / 255 * (ramp.length - 1), k = Math.min(ramp.length - 2, Math.floor(position)), f = position - k
+    for (let c = 0; c < 3; c++) table[i * 4 + c] = ramp[k][c] + (ramp[k + 1][c] - ramp[k][c]) * f
     table[i * 4 + 3] = i === 0 ? 0 : Math.min(204, 20 + i * 0.75)
   }
+  if (lookups.size >= 16) lookups.clear()
+  lookups.set(key, table)
   return table
-})()
+}
 
 function note (context: CanvasRenderingContext2D, text: string, bounds: DepthHeatmapFrame['bounds'], theme: ThemeName | undefined): void {
   context.save()
@@ -41,7 +71,7 @@ function note (context: CanvasRenderingContext2D, text: string, bounds: DepthHea
 }
 
 /** The heatmap is drawn as a small image (one pixel per cell) scaled up over the plot, so a frame costs one draw call. */
-function paintHeatmap (context: CanvasRenderingContext2D, frame: DepthHeatmapFrame): void {
+function paintHeatmap (context: CanvasRenderingContext2D, frame: DepthHeatmapFrame, lookup: Uint8ClampedArray, smooth: boolean): void {
   const { bounds, columns, rows, intensity } = frame
   const canvas = context.canvas as HTMLCanvasElement | undefined
   const doc = canvas?.ownerDocument
@@ -53,13 +83,13 @@ function paintHeatmap (context: CanvasRenderingContext2D, frame: DepthHeatmapFra
   const pixels = target.createImageData(columns, rows)
   for (let i = 0; i < intensity.length; i++) {
     const level = Math.max(0, Math.min(255, Math.round(intensity[i] * 255)))
-    pixels.data.set(LOOKUP.subarray(level * 4, level * 4 + 4), i * 4)
+    pixels.data.set(lookup.subarray(level * 4, level * 4 + 4), i * 4)
   }
   target.putImageData(pixels, 0, 0)
   context.save()
   try {
     context.beginPath(); context.rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top); context.clip()
-    context.imageSmoothingEnabled = false
+    context.imageSmoothingEnabled = smooth
     context.drawImage(image, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top)
   } finally { context.restore() }
 }
@@ -68,6 +98,7 @@ export function createDepthHeatmapLayer (
   options: DepthHeatmapOptions = {}, render: DepthOverlayRenderOptions = {}
 ): EngineLayer & { setSnapshots: (snapshots: readonly DepthSnapshot[]) => void, getSnapshot: () => DepthHeatmapFrame | null } {
   const settings = { ...options }
+  const lookup = lookupFor(render.palette) // checked now, so a bad palette fails at creation and not in the middle of a paint
   let snapshots: readonly DepthSnapshot[] = []
   let revision = 0, computedFor: { frame: unknown, revision: number } | null = null
   let latest: { frame: Parameters<EngineLayer['update']>[0], bars: Parameters<EngineLayer['update']>[1] } | null = null
@@ -86,7 +117,7 @@ export function createDepthHeatmapLayer (
     paint: context => {
       const result = project()
       if (result === null) return
-      if (result.status === 'ready') paintHeatmap(context, result)
+      if (result.status === 'ready') paintHeatmap(context, result, lookup, render.smooth === true)
       else if (result.status === 'invalid-data') note(context, 'Depth data invalid: not drawn', result.bounds, render.theme)
     },
     getSnapshot: () => project(),

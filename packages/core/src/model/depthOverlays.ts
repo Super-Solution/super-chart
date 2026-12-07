@@ -29,6 +29,14 @@ export interface DepthHeatmapOptions {
   maxColumns?: number
   /** Snapshots older than this (milliseconds) are not carried forward into later columns. Default: carried until replaced. */
   maxAgeMs?: number
+  /**
+   * Cells smaller than this (in the snapshots' size unit) are not drawn. Default: none. Together with `ceiling` this is
+   * an explicit intensity window; unlike `clip` it does not move with the data on screen, so two charts, or two moments,
+   * can be compared on one scale.
+   */
+  floor?: number
+  /** The size that reads as full brightness. Default: the `clip` share of the non-empty cells. When given, `clip` is not used. Must exceed `floor`. */
+  ceiling?: number
 }
 
 export interface DepthHeatmapFrame {
@@ -43,6 +51,13 @@ export interface DepthHeatmapFrame {
   readonly peakSize: number
   /** Number of snapshots that fed at least one cell. */
   readonly snapshotsUsed: number
+  /** The size of each cell in the snapshots' own unit (same layout as `intensity`), after `floor` and before clipping. Length is `rows * columns`. */
+  readonly sizes: Float32Array
+  /** Start time (ms) of each column, then the end time of the last: length `columns + 1`. Empty when `status` is not `ready`. */
+  readonly columnTimes: Float64Array
+  /** Price band of each row, row 0 at the top: lower and upper bound. Length `rows`. */
+  readonly rowLow: Float64Array
+  readonly rowHigh: Float64Array
   readonly status: DepthOverlayStatus
 }
 
@@ -85,7 +100,8 @@ function integerIn (value: number, min: number, max: number, label: string): num
 }
 
 function emptyHeatmap (bounds: DepthHeatmapFrame['bounds'], status: DepthOverlayStatus): DepthHeatmapFrame {
-  return Object.freeze({ bounds, columns: 0, rows: 0, intensity: new Float32Array(0), saturationSize: 0, peakSize: 0, snapshotsUsed: 0, status })
+  const none = new Float32Array(0), noTimes = new Float64Array(0)
+  return Object.freeze({ bounds, columns: 0, rows: 0, intensity: none, saturationSize: 0, peakSize: 0, snapshotsUsed: 0, sizes: none, columnTimes: noTimes, rowLow: noTimes, rowHigh: noTimes, status })
 }
 
 /** Snapshots checked and sampled per column: more would only repeat the same shape at a growing cost. */
@@ -112,6 +128,9 @@ export function projectDepthHeatmap (frame: EngineFrame, rawBars: readonly Marke
   if (!Number.isFinite(clip) || clip < 0.5 || clip > 1) throw new RangeError('Heatmap clip must be from 0.5 to 1')
   const maxRows = integerIn(options.maxRows ?? 120, 1, 400, 'Heatmap rows')
   const maxColumns = integerIn(options.maxColumns ?? 300, 1, 1000, 'Heatmap columns')
+  const floor = options.floor ?? 0
+  if (!Number.isFinite(floor) || floor < 0) throw new RangeError('Heatmap floor must be a finite size of 0 or more')
+  if (options.ceiling !== undefined && !(Number.isFinite(options.ceiling) && options.ceiling > floor)) throw new RangeError('Heatmap ceiling must be a finite size above the floor')
   if (options.maxAgeMs !== undefined && !(Number.isFinite(options.maxAgeMs) && options.maxAgeMs > 0)) throw new RangeError('Heatmap maxAgeMs must be a positive finite number of milliseconds')
   if (rawBars.length === 0 || snapshots.length === 0 || !(g.right > g.left) || !(g.bottom > g.top)) return emptyHeatmap(bounds, 'empty')
   const view = frame.snapshot.viewport, span = view.i1 - view.i0
@@ -174,17 +193,131 @@ export function projectDepthHeatmap (frame: EngineFrame, rawBars: readonly Marke
       }
     }
   }
+  // The floor hides small cells; the peak is then the largest cell that is still drawn.
+  if (floor > 0) {
+    peak = 0
+    for (let i = 0; i < cells.length; i++) { if (cells[i] < floor) cells[i] = 0; else if (cells[i] > peak) peak = cells[i] }
+  }
   if (!(peak > 0)) return emptyHeatmap(bounds, 'empty')
-  // The brightest `1 - clip` of the non-empty cells saturate, so one huge wall does not wash the rest out.
-  const filled: number[] = []
-  const stride = Math.max(1, Math.floor(cells.length / CLIP_SAMPLE))
-  for (let i = 0; i < cells.length; i += stride) if (cells[i] > 0) filled.push(cells[i])
-  filled.sort((a, b) => a - b)
-  const saturation = filled.length === 0 ? peak : Math.max(filled[Math.min(filled.length - 1, Math.floor(clip * filled.length))], Number.MIN_VALUE)
+  // Full brightness is `ceiling` when the host gave one; otherwise the brightest `1 - clip` of the non-empty cells
+  // saturate, so one huge wall does not wash the rest out.
+  let saturation: number
+  if (options.ceiling !== undefined) saturation = options.ceiling
+  else {
+    const filled: number[] = []
+    const stride = Math.max(1, Math.floor(cells.length / CLIP_SAMPLE))
+    for (let i = 0; i < cells.length; i += stride) if (cells[i] > 0) filled.push(cells[i])
+    filled.sort((a, b) => a - b)
+    saturation = filled.length === 0 ? peak : Math.max(filled[Math.min(filled.length - 1, Math.floor(clip * filled.length))], Number.MIN_VALUE)
+  }
   const out = new Float32Array(cells.length)
   const shape = (ratio: number): number => intensity === 'linear' ? ratio : intensity === 'sqrt' ? Math.sqrt(ratio) : Math.log1p(ratio * 99) / Math.log(100)
   for (let i = 0; i < cells.length; i++) if (cells[i] > 0) out[i] = shape(Math.min(1, cells[i] / saturation))
-  return Object.freeze({ bounds, columns, rows, intensity: out, saturationSize: saturation, peakSize: peak, snapshotsUsed: used.size, status: 'ready' as const })
+  const columnTimes = new Float64Array(columns + 1)
+  for (let c = 0; c <= columns; c++) columnTimes[c] = timeAt(view.i0 + c * span / columns)
+  const rowLow = new Float64Array(rows), rowHigh = new Float64Array(rows)
+  for (let r = 0; r < rows; r++) { rowLow[r] = bandLow[r]; rowHigh[r] = bandHigh[r] }
+  return Object.freeze({ bounds, columns, rows, intensity: out, saturationSize: saturation, peakSize: peak, snapshotsUsed: used.size, sizes: cells, columnTimes, rowLow, rowHigh, status: 'ready' as const })
+}
+
+export interface DepthHeatmapCell {
+  readonly column: number
+  readonly row: number
+  /** Size in this cell; 0 when nothing (or less than the floor) rests there. */
+  readonly size: number
+  readonly priceLow: number
+  readonly priceHigh: number
+  readonly timeStart: number
+  readonly timeEnd: number
+}
+export interface DepthHeatmapInspection extends DepthHeatmapCell {
+  /**
+   * The cells around this one: `(2 * radius + 1)` rows of `(2 * radius + 1)` cells, earlier columns to the left and
+   * higher prices at the top; a position outside the plot is `null`. The middle one is this cell.
+   */
+  readonly neighbourhood: ReadonlyArray<ReadonlyArray<DepthHeatmapCell | null>>
+  /** Sum of the sizes in `neighbourhood`. */
+  readonly neighbourhoodTotal: number
+}
+
+/**
+ * Reads the heatmap at a plot position (the same pixel space as `frame.bounds`), for a tooltip or a magnifier. Pure: it
+ * only reads the projected frame, so it costs nothing per paint and agrees exactly with what is drawn. Returns null
+ * outside the plot or when the heatmap is not `ready`.
+ */
+export function inspectDepthHeatmap (frame: DepthHeatmapFrame, x: number, y: number, radius = 1): DepthHeatmapInspection | null {
+  if (frame.status !== 'ready' || !Number.isFinite(x) || !Number.isFinite(y)) return null
+  if (!Number.isInteger(radius) || radius < 0 || radius > 10) throw new RangeError('Inspection radius must be an integer from 0 to 10')
+  const { bounds, columns, rows } = frame
+  if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return null
+  const column = Math.min(columns - 1, Math.floor((x - bounds.left) / (bounds.right - bounds.left) * columns))
+  const row = Math.min(rows - 1, Math.floor((y - bounds.top) / (bounds.bottom - bounds.top) * rows))
+  const cellAt = (c: number, r: number): DepthHeatmapCell | null => {
+    if (c < 0 || c >= columns || r < 0 || r >= rows) return null
+    return Object.freeze({ column: c, row: r, size: frame.sizes[r * columns + c], priceLow: frame.rowLow[r], priceHigh: frame.rowHigh[r], timeStart: frame.columnTimes[c], timeEnd: frame.columnTimes[c + 1] })
+  }
+  const around: Array<ReadonlyArray<DepthHeatmapCell | null>> = []
+  let total = 0
+  for (let r = row - radius; r <= row + radius; r++) {
+    const line: Array<DepthHeatmapCell | null> = []
+    for (let c = column - radius; c <= column + radius; c++) { const cell = cellAt(c, r); line.push(cell); if (cell !== null) total += cell.size }
+    around.push(Object.freeze(line))
+  }
+  const centre = cellAt(column, row) as DepthHeatmapCell
+  return Object.freeze({ ...centre, neighbourhood: Object.freeze(around), neighbourhoodTotal: total })
+}
+
+export interface DepthWallOptions {
+  /** The price that splits the walls into those above and those below it. Default: the middle of the plot's price range. */
+  reference?: number
+  /** Most walls to return on each side, from 1 to 20. @default 4 */
+  count?: number
+  /** Cells smaller than this are not walls. Default: none. */
+  minSize?: number
+}
+export interface DepthWall {
+  readonly side: 'above' | 'below'
+  readonly priceLow: number
+  readonly priceHigh: number
+  /** Middle of the row's price band. */
+  readonly price: number
+  readonly size: number
+  /** `(price - reference) / reference`; positive above the reference. */
+  readonly distance: number
+}
+
+/**
+ * The largest cells of the newest column that holds anything, nearest-largest first on each side of `reference`: the
+ * "key levels" of a liquidation heatmap, or the largest walls of an order book. A wall is a cell of the projected grid,
+ * so its price is as coarse as the rows (zoom in for finer prices). Pure and deterministic; equal sizes keep the
+ * price nearer the reference first.
+ */
+export function findDepthWalls (frame: DepthHeatmapFrame, options: DepthWallOptions = {}): readonly DepthWall[] {
+  if (frame.status !== 'ready') return Object.freeze([])
+  const count = integerIn(options.count ?? 4, 1, 20, 'Wall count')
+  const minSize = options.minSize ?? 0
+  if (!Number.isFinite(minSize) || minSize < 0) throw new RangeError('Wall minimum size must be a finite size of 0 or more')
+  const { columns, rows } = frame
+  let column = columns - 1
+  while (column >= 0) {
+    let any = false
+    for (let r = 0; r < rows && !any; r++) any = frame.sizes[r * columns + column] > 0
+    if (any) break
+    column--
+  }
+  if (column < 0) return Object.freeze([])
+  const reference = options.reference ?? (frame.rowLow[rows - 1] + frame.rowHigh[0]) / 2
+  if (!Number.isFinite(reference) || !(reference > 0)) throw new RangeError('Wall reference must be a positive price')
+  const above: DepthWall[] = [], below: DepthWall[] = []
+  for (let r = 0; r < rows; r++) {
+    const size = frame.sizes[r * columns + column]
+    if (!(size > 0) || size < minSize) continue
+    const price = (frame.rowLow[r] + frame.rowHigh[r]) / 2
+    const wall: DepthWall = Object.freeze({ side: price >= reference ? 'above' : 'below', priceLow: frame.rowLow[r], priceHigh: frame.rowHigh[r], price, size, distance: (price - reference) / reference })
+    ;(wall.side === 'above' ? above : below).push(wall)
+  }
+  const rank = (a: DepthWall, b: DepthWall): number => b.size - a.size || Math.abs(a.distance) - Math.abs(b.distance)
+  return Object.freeze([...above.sort(rank).slice(0, count), ...below.sort(rank).slice(0, count)])
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
