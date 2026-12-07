@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -147,8 +147,8 @@ export class EngineChart {
   private frameId = 0
   /** What each automatic price scale settled on, kept between frames so the axis holds still (see core `holdEnvelope`). */
   private scaleHeld: ScaleEnvelopes = new Map()
-  /** A pointer is down on the chart, or a wheel turn or navigation key just happened: automatic scales may only grow. */
-  private gesturing = false
+  /** The host gave no `count`: the opening bar count follows the plot width. */
+  private readonly openingCountFromWidth: boolean
   /** What the automatic price scales drew last frame, so the next one can ease from it. */
   private scaleShown: ScaleEnvelopes = new Map()
   private readonly motion: Readonly<Required<MotionOptions>>
@@ -157,7 +157,6 @@ export class EngineChart {
   private animating = false
   private frameDt = 1000 / 60
   private priceMoving = false
-  private gestureTimer: ReturnType<typeof setTimeout> | null = null
   private readonly speech: ReturnType<typeof attachChartSpeech>
   private readonly descriptions: ChartDescriptions
   private descriptionTimer: ReturnType<typeof setTimeout> | null = null
@@ -179,6 +178,9 @@ export class EngineChart {
   private lastCaption = ''
   private lockedSpan: number | null = null
   private resizing = false
+  /** The price range a drag on the plot set (not one the host or the price axis set), and the view it was last checked against; see `releaseStrayRange`. */
+  private panRange: readonly [number, number] | null = null
+  private panViewKey = ''
   private pricePan: { scale: { value: (y: number) => number }, top: number, bottom: number } | null = null
   private disposed = false
   private readonly invalidateDrawings = (): void => { if (!this.disposed) { this.drawingDirty = true; this.schedule() } }
@@ -211,6 +213,7 @@ export class EngineChart {
     this.renderOptions = { ...options.render }
     this.validateRender(this.renderOptions)
     for (const spec of options.indicators ?? [{ name: 'MA', params: [20] }, { name: 'EMA', params: [21] }]) this.indicators.add(spec)
+    this.openingCountFromWidth = options.count === undefined
     this.view = new RealtimeView(this.series, { count: options.count, mode: options.mode, continuous: true, limits: this.viewportOptions, prefetchBars: options.prefetchBars })
     this.view.animation = this.animates(); this.view.glideTau = this.motion.navTau
     this.onInspect = options.onInspect
@@ -238,13 +241,6 @@ export class EngineChart {
     this.descriptions = options.descriptions ?? {}
     this.speech = attachChartSpeech(this.root)
     this.root.addEventListener('keydown', event => { this.keyboardInspect(event) }, { signal: this.abort.signal })
-    // While a hand is on the chart the price range may only grow; when it lets go the range is fitted again. Capture
-    // phase, so the gesture is noted before the pane interaction consumes the event.
-    const gesture = { signal: this.abort.signal, capture: true } as const
-    this.root.addEventListener('pointerdown', () => { this.holdScales(null) }, gesture)
-    for (const type of ['pointerup', 'pointercancel'] as const) this.win.addEventListener(type, () => { this.holdScales(160) }, gesture)
-    this.root.addEventListener('wheel', () => { this.holdScales(260) }, { signal: this.abort.signal, capture: true, passive: true })
-    this.root.addEventListener('keydown', event => { if (/^(Arrow|Page|Home$|End$|[-+=_]$)/.test(event.key)) this.holdScales(320) }, gesture)
     host.append(this.root)
     this.unsubscribers.push(this.series.subscribe(change => {
       this.indicators.invalidate(change)
@@ -329,18 +325,6 @@ export class EngineChart {
 
   /** Animation is on unless the host turned it off or the system asks for less movement; read when each frame is built, so a change in the setting applies at once. */
   private animates (): boolean { return this.animationWanted && !prefersReducedMotion(this.win) }
-
-  /** `null`: until released. A number: for that many milliseconds. Afterwards the range is fitted to what is in view. */
-  private holdScales (settleAfter: number | null): void {
-    if (this.disposed) return
-    this.gesturing = true
-    if (this.gestureTimer !== null) clearTimeout(this.gestureTimer)
-    this.gestureTimer = settleAfter === null ? null : setTimeout(() => {
-      this.gestureTimer = null; this.gesturing = false
-      if (this.disposed) return
-      this.geometryDirty = true; this.schedule()
-    }, settleAfter)
-  }
 
   /** Millisecond OHLC input is normalized once at the data boundary. */
   setData (bars: unknown, more = false): void {
@@ -607,7 +591,38 @@ export class EngineChart {
     const a = base.scale.value(base.top - dy), b = base.scale.value(base.bottom - dy)
     if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return
     if (this.layout.priceScale?.mode === 'log' && Math.min(a, b) <= 0) return
-    this.setLayout({ priceScale: { ...this.layout.priceScale, range: [Math.min(a, b), Math.max(a, b)] } })
+    const range: [number, number] = [Math.min(a, b), Math.max(a, b)]
+    this.setLayout({ priceScale: { ...this.layout.priceScale, range } })
+    this.panRange = range; this.panViewKey = this.viewKey()
+  }
+
+  private viewKey (): string {
+    const view = this.frame?.snapshot.viewport
+    return view === undefined ? '' : `${view.i0}:${view.i1}`
+  }
+
+  /**
+   * A drag on the plot that wandered up or down fixes the price range, and a later zoom or pan in time would leave the candles
+   * lost in it. So once the bars in view fill under a quarter of that range, or mostly lie outside it, the range is let go and the
+   * axis fits the bars again (easing from where it was). Only a range this drag set is let go: one from the host, the price axis
+   * or the zoom box is deliberate and stays, and nothing changes while the drag is still going.
+   */
+  private releaseStrayRange (): void {
+    const hand = this.panRange, frame = this.frame
+    if (hand === null || frame === null) return
+    const range = this.layout.priceScale?.range
+    if (range === undefined || range[0] !== hand[0] || range[1] !== hand[1]) { this.panRange = null; return }
+    const key = this.viewKey()
+    if (this.pricePan !== null || key === this.panViewKey) { this.panViewKey = key; return }
+    this.panViewKey = key
+    let lo = Infinity, hi = -Infinity
+    for (const bar of frame.snapshot.bars) { if (bar.low < lo) lo = bar.low; if (bar.high > hi) hi = bar.high }
+    if (!(hi > lo) || !(range[1] > range[0])) return
+    const inside = Math.max(0, Math.min(hi, range[1]) - Math.max(lo, range[0]))
+    if ((hi - lo) / (range[1] - range[0]) >= 0.25 && inside >= 0.5 * (hi - lo)) return
+    this.panRange = null
+    this.setLayout({ priceScale: { ...this.layout.priceScale, range: undefined } })
+    if (this.animates()) this.scaleShown = new Map(this.scaleShown).set('price', range)
   }
 
   /** Text for a small tag under the last-price tag (the workspace puts the bar-close countdown there); an empty string removes it. */
@@ -963,7 +978,6 @@ export class EngineChart {
     if (this.disposed) return
     this.disposed = true
     if (this.descriptionTimer !== null) clearTimeout(this.descriptionTimer)
-    if (this.gestureTimer !== null) clearTimeout(this.gestureTimer)
     this.speech.dispose()
     this.abort.abort(); this.resizeObserver.disconnect(); this.unsubscribers.forEach(fn => fn())
     this.drawingInput.dispose(); this.badge.dispose(); this.drawingImages.dispose(); this.stopGestures(); this.view.dispose()
@@ -1118,6 +1132,8 @@ export class EngineChart {
       // A wider or narrower plot shows more or fewer bars at the same candle width.
       // The candle width stays, so the price-to-bar ratio does too: a resize is not a zoom for `lockBarRatio`.
       if (previousWidth > 0) { this.resizing = true; try { this.view.resize(plotWidth / previousWidth) } finally { this.resizing = false } }
+      // No `count` from the host: open at a candle width that suits the plot (about 8 px a bar, 60 to 400 bars), not at a fixed 160 bars that is huge on a wide screen.
+      else if (this.openingCountFromWidth) this.view.setOpeningCount(openingBarsForWidth(plotWidth))
     }
     const sizeChanged = rect.width !== this.width || rect.height !== this.height
     if (sizeChanged || ratio !== this.ratio) {
@@ -1148,10 +1164,11 @@ export class EngineChart {
       })
       const snapshot = this.view.getSnapshot(), from = snapshot.dataStart ?? snapshot.viewport.i0
       const previousClose = from > 0 ? this.series.snapshot(from - 1, from, snapshot.mode).bars[0]?.close : undefined
-      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, interacting: this.gesturing, ...(animate ? { shown: this.scaleShown, dt: this.frameDt, tau: this.motion.priceTau } : {}) })
+      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, ...(animate ? { shown: this.scaleShown, dt: this.frameDt, tau: this.motion.priceTau } : {}) })
       this.scaleHeld = this.frame.envelopes
       this.scaleShown = this.frame.shown ?? new Map()
       this.priceMoving = this.frame.moving === true
+      this.releaseStrayRange()
       // A range still sliding needs a fresh frame next tick.
       if (this.priceMoving) this.geometryDirty = true
       for (const layer of this.layers) layer.update(this.frame, bars)

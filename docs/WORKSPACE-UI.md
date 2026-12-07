@@ -198,7 +198,7 @@ The settings are the render options `candleParts` (`{ body?, border?, wick? }`, 
 
 ## Motion
 
-Navigation moves rather than jumps. A jump to the latest bar, a range button, a date, and a new bar sliding in glide there (time constant `motion.navTau`, 160 ms); the automatic price range eases to the range the visible bars need (`motion.priceTau`, 90 ms), still widening only while a hand is on the chart and fitting on release; wheel zoom eases on a log scale (`motion.zoomTau`, 60 ms) and touch coasts after release (`motion.coastTau`, 220 ms). Menus, the search panel and the settings dialog fade in. `chart: { animation: false }` turns the glide and the price easing off, and the system's reduced-motion preference turns all of it off. While a glide runs, the view snapshot (and so the range the chart reports) is the range as drawn, which settles within about half a second.
+Navigation moves rather than jumps. A jump to the latest bar, a range button, a date, and a new bar sliding in glide there (time constant `motion.navTau`, 160 ms); the automatic price range eases to the range the visible bars need (`motion.priceTau`, 90 ms), in both directions, also under the hand; wheel zoom eases on a log scale (`motion.zoomTau`, 60 ms) and touch coasts after release (`motion.coastTau`, 220 ms). Menus, the search panel and the settings dialog fade in. `chart: { animation: false }` turns the glide and the price easing off, and the system's reduced-motion preference turns all of it off. While a glide runs, the view snapshot (and so the range the chart reports) is the range as drawn, which settles within about half a second.
 
 ## Navigation defaults
 
@@ -247,13 +247,16 @@ request at a time), so a pan rarely reaches the end of the data. Tune with
   editable per chart.
 - Band indicators (Bollinger, Keltner, Donchian, ATR Bands) shade between the upper and lower line, under the lines. A
   definition asks for it with `fillTo` on a line figure (the key of another line of the same indicator).
-- An automatic price axis (the price pane's and each indicator pane's) holds still under a gesture: while a pointer is down,
-  the wheel turns or an arrow, Page, Home, End, `+` or `-` key is pressed, its range may only grow, so no candle is
-  clipped; a moment after the hand lets go it fits to what is in view. At rest it keeps its range while the data still
-  fills it (live ticks do not make it breathe) and fits again when it is more than 15% looser than the data. A hand-set
+- An automatic price axis (the price pane's and each indicator pane's) follows the bars in view, in both directions, under the
+  hand too (eased by `motion.priceTau`, so it does not jump). It keeps its range while the data still fills it (live ticks do not
+  make it breathe) and fits again when the range is more than 4% looser than the data; data outside the range extends it at
+  once. A hand-set
   range (price-axis drag or wheel, `priceScale.range`) is not touched; the footer's Auto button or a double-click on the
   axis returns to automatic, and changing the data, the indicators, the scale mode or the range starts a fresh fit. A hand-set range also returns to automatic when the symbol or the interval changes and when a footer range
-  button (1D … all) is pressed; panning or zooming the time axis alone keeps it.
+  button (1D … all) is pressed; panning or zooming the time axis alone keeps it, except for a range a drag on the plot left
+  (the drag must be at least 20 px up or down and more vertical than sideways): once zooming or panning leaves the bars in view
+  filling under a quarter of that range, or mostly outside it, the range is let go and the axis fits the bars again. A range
+  set on the price axis, by the zoom box or by the host is never let go this way.
 - All drawing types remain available, grouped into lines, shapes, channels,
   Fibonacci/Gann, patterns, measurement/risk, annotations, studies and freehand.
   Lock state is exposed as a pressed button; a locked drawing cannot be deleted.

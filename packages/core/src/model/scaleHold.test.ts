@@ -25,7 +25,7 @@ describe('holdEnvelope', () => {
 
   it('keeps a held range that still holds the data, however the data moved inside it', () => {
     expect(holdEnvelope([10, 20], [0, 30], true)).toEqual([0, 30])
-    expect(holdEnvelope([11, 28], [10, 30], false)).toEqual([10, 30])
+    expect(holdEnvelope([10.5, 29.5], [10, 30], false)).toEqual([10, 30])
   })
 
   it('extends the range at once for data outside it, whether or not a hand is on the chart', () => {
@@ -34,10 +34,10 @@ describe('holdEnvelope', () => {
     expect(holdEnvelope([10, 35], [10, 30], true)).toEqual([10, 35])
   })
 
-  it('only shrinks once nothing is moving and the range has become much looser than the data', () => {
-    expect(holdEnvelope([40, 60], [0, 100], true)).toEqual([0, 100])
+  it('fits the data again once the range has become more than a little looser than it', () => {
     expect(holdEnvelope([40, 60], [0, 100], false)).toEqual([40, 60])
-    expect(holdEnvelope([2, 98], [0, 100], false)).toEqual([0, 100])
+    expect(holdEnvelope([11, 28], [10, 30], false)).toEqual([11, 28])
+    expect(holdEnvelope([3, 97], [0, 100], false)).toEqual([0, 100])
   })
 
   it('ignores a held range that is not a range', () => {
@@ -67,13 +67,14 @@ describe('an automatic scale holds still between frames', () => {
     expect(beyond.panes[0].scale.max).toBeGreaterThanOrEqual(141)
   })
 
-  it('a hand on the chart lets the range grow but never shrink; letting go fits it again', () => {
+  it('follows the bars in view in both directions, a hand on the chart or not', () => {
     const wide = frameOf(160, { held: new Map(), interacting: false })
     const held = wide.envelopes
-    const during = frameOf(103, { held, interacting: true })
-    expect(during.panes[0].scale.max).toBe(wide.panes[0].scale.max)
-    const settled = frameOf(103, { held, interacting: false })
-    expect(settled.panes[0].scale.max).toBeLessThan(wide.panes[0].scale.max)
+    for (const interacting of [true, false]) {
+      const narrower = frameOf(103, { held, interacting })
+      expect(narrower.panes[0].scale.max).toBeLessThan(wide.panes[0].scale.max)
+      expect(narrower.panes[0].scale.max).toBeGreaterThanOrEqual(104)
+    }
   })
 
   it('holds an indicator pane steady too, with its reference levels still inside', () => {

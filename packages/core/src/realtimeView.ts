@@ -43,7 +43,7 @@ export class RealtimeView {
   private readonly _listeners = new Set<() => void>()
   private readonly _continuous: boolean
   private _limits: Readonly<Required<ViewportLimits>>
-  private readonly _openingCount: number
+  private _openingCount: number
   private readonly _historyLimit: number
   private readonly _prefetchBars: number | undefined
   private readonly _past: NavigationState[] = []
@@ -208,6 +208,20 @@ export class RealtimeView {
     if (Math.abs(goal.i0 - from.i0) < 1e-6 && Math.abs(goal.i1 - from.i1) < 1e-6) return
     this._glide = { ...goal }
     this._viewport = this._clamp(from)
+  }
+
+  /**
+   * Choose the opening density once the width is known (a host that gave no `count`). A view still following the newest
+   * candle takes it at once, with no glide and no history entry; a view the reader has already moved only has its reset target changed.
+   */
+  setOpeningCount (count: number): void {
+    if (this._disposed) return
+    const size = this._validCount(count)
+    this._openingCount = size
+    if (!this._following || this._glide !== null) return
+    this._count = size
+    this._viewport = this._default(size)
+    this._publish()
   }
 
   /** Return to the host's opening density and follow the newest real candle. */

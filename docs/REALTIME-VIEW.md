@@ -35,7 +35,7 @@ viewport helpers if desired. There are no new gesture listeners or UI widgets.
 `requestMore()` forwards the pagination request to the series/loader; it does not
 fetch automatically on pan. Existing loader status/replay subscriptions remain separate.
 
-- Default follows the latest 160 bars. Count must be positive and finite; the existing
+- Default follows the latest 160 bars in the core. The web chart, given no `count`, opens on about 8 px a bar instead (`openingBarsForWidth(plotWidth)`: the plot width / 8, from 60 to 400 bars), chosen once the plot is measured with `view.setOpeningCount`; a host `count` is always kept. Count must be positive and finite; the existing
   minimum of 12 bars applies when enough data exists. Panning/zooming an empty series
   is a no-op, so the desired initial window is retained.
 - `setViewport({i0, i1})` uses inclusive indexes and pins the view; pan/zoom also pin.

@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.19.0 (unreleased)
+
+- **The chart opens, and zooms, at a scale like other charts.** With no `count`, the web chart opens at about 8 px a bar (the plot width / 8, 60 to 400 bars) instead of a fixed 160, which made candles huge on a wide screen. A wheel notch (100 px) now zooms by about 10% (was 22%), and one event can zoom at most as much as 120 px of wheel (was 400 px, more than 2x), so a fast spin or a large trackpad delta cannot leap across the range; trackpad pinch is unchanged. Core: `openingBarsForWidth(plotWidth)`, `RealtimeView.setOpeningCount(count)`.
+- **The automatic price axis follows the bars in view both ways.** It used to widen while you dragged or zoomed and tighten only after you let go, and only when it had become 15% too loose, so it looked as if it only ever grew. It now tightens as well as widens under the hand (eased, not jumping), and fits again at 4% looseness. `ScaleHold.interacting` is ignored.
+- **A drag on the plot no longer fixes the price range by accident, and a range it fixed lets go.** The drag must now be at least 20 px up or down and more vertical than sideways (was 10 px and half as vertical as sideways). Once zooming or panning in time leaves the bars in view filling under a quarter of a range such a drag set, or mostly outside it, the range is let go and the axis fits the bars again. A range from the price axis, the zoom box or the host is never let go this way.
+
 ## 0.18.0
 
 - **Navigation and the price axis move instead of jumping.** The latest-bar button, the range buttons, go-to-date and a new bar sliding in glide to their place; the automatic price range eases to fit and still only widens while you drag, then fits on release; wheel zoom is a little smoother. One small motion module in the core (`resolveMotion`, `approachShare`, time constants `zoomTau`, `coastTau`, `navTau`, `priceTau`) drives them frame-rate independently. `chart: { animation: false }` or the system's reduced-motion setting turns the new motion off; `chart: { motion: { ... } }` tunes it. Menus, the search panel and the dialog fade in.
