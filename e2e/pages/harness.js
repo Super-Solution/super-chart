@@ -58,8 +58,9 @@ function mount (options = {}) {
     period: { multiplier: 1, timespan: 'hour', text: '1H' },
     periods: [{ multiplier: 1, timespan: 'hour', text: '1H' }, { multiplier: 1, timespan: 'day', text: 'D' }],
     datafeed: feed.datafeed,
-    chart: { indicators: [{ name: 'VOL' }] },
-    ...workspace
+    ...workspace,
+    // The cases read the view and the price range straight after an action, so motion is off unless a case asks for it.
+    chart: { animation: false, indicators: [{ name: 'VOL' }], ...workspace.chart }
   })
   return { pro, container, feed }
 }

@@ -1,4 +1,4 @@
-import { viewportSpan, clampContinuousViewport as clampViewport, zoomContinuousViewport as zoomViewport, type RealtimeView, type Viewport } from '@supersolutions/super-chart-core'
+import { viewportSpan, approachShare, resolveMotion, type MotionOptions, clampContinuousViewport as clampViewport, zoomContinuousViewport as zoomViewport, type RealtimeView, type Viewport } from '@supersolutions/super-chart-core'
 
 interface Geometry { left: number, plotWidth: number }
 interface Point { x: number, y: number }
@@ -20,6 +20,8 @@ export function attachEngineGestures (
     inertia?: boolean
     /** Also glide after a mouse drag; touch and pen glide whenever `inertia` is on. */
     mouseInertia?: boolean
+    /** Time constants for wheel zoom and the touch glide (see core `MotionOptions`). */
+    motion?: MotionOptions
     reducedMotion?: boolean
     /** Dragging the plot up or down moves the price range. `begin` may refuse (return false); `move` gets the distance since the start of the drag. */
     verticalPan?: { begin: (x: number, y: number) => boolean, move: (dy: number) => void, end: () => void }
@@ -37,6 +39,7 @@ export function attachEngineGestures (
     request: (callback: (time: number) => void) => win.requestAnimationFrame(callback),
     cancel: (id: number) => win.cancelAnimationFrame(id)
   }
+  const { zoomTau, coastTau } = resolveMotion(options.motion)
   const abort = new win.AbortController(), pointers = new Map<number, Point>()
   const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)')
   const oldTouchAction = element.style.touchAction
@@ -96,8 +99,8 @@ export function attachEngineGestures (
         if (!valid(coast.frame) || reduced?.matches === true || options.reducedMotion === true) coast = null
         else {
           // Absolute elapsed time avoids extending momentum after a long foreground frame.
-          const elapsed = Math.max(0, time - coast.started), decay = Math.exp(-elapsed / 220)
-          const distance = coast.velocity * 220 * (1 - decay)
+          const elapsed = Math.max(0, time - coast.started), decay = Math.exp(-elapsed / coastTau)
+          const distance = coast.velocity * coastTau * (1 - decay)
           const delta = -distance / coast.frame.width * Math.max(0, viewportSpan(coast.start) - 1)
           const proposed = { i0: coast.start.i0 + delta, i1: coast.start.i1 + delta }
           const next = clampViewport(proposed, coast.frame.length, view.getLimits())
@@ -112,7 +115,7 @@ export function attachEngineGestures (
           const current = view.getSnapshot().viewport, target = wheel.target
           const dt = Math.max(0, time - wheel.time)
           wheel.time = time
-          const alpha = options.reducedMotion === true || reduced?.matches === true ? 1 : 1 - Math.exp(-dt / 40)
+          const alpha = options.reducedMotion === true || reduced?.matches === true ? 1 : approachShare(dt, zoomTau)
           const span = viewportSpan(current), targetSpan = viewportSpan(target)
           const nextSpan = span * Math.exp(Math.log(targetSpan / span) * alpha)
           const blend = Math.abs(targetSpan - span) > 1e-9 ? (nextSpan - span) / (targetSpan - span) : alpha

@@ -9,6 +9,9 @@ import type { TradingSession } from './tradingSession'
 export type EngineRenderTheme = 'light' | 'dark' | 'light-colorblind' | 'dark-colorblind'
 export const ENGINE_RENDER_THEMES: readonly EngineRenderTheme[] = Object.freeze(['light', 'dark', 'light-colorblind', 'dark-colorblind'] as const)
 
+/** A rising and a falling colour, as CSS colours; one left out takes the chart's `up` or `down`. */
+export interface CandlePartColors { readonly up?: string, readonly down?: string }
+
 /** Web renderer settings. Geometry, data ownership and native drawing stay in their own layers. */
 export const ENGINE_CHART_TYPES = [
   'candles', 'hollow-candles', 'outline-candles', 'hollow-down-candles',
@@ -39,6 +42,18 @@ export interface EngineRenderOptions {
   highLowLines?: boolean
   /** A dashed line and axis tag at the average close of the visible bars (TradingView's average close price line). Default off. */
   averageLine?: boolean
+  /** The highest high and lowest low of the visible bars as a small label sitting on the bar itself, with a dot at the extreme (Coinglass Legend's style). Default off. */
+  highLowPins?: boolean
+  /**
+   * Each part of a candle on its own: the body, the border around it and the wick, with a colour for rising and one for
+   * falling, or `false` to leave the part out (TradingView's Body, Borders and Wick). A part left unset takes `up` and `down`.
+   * Candle chart types and bars only; the hollow types keep their own look.
+   */
+  candleParts?: { readonly body?: CandlePartColors | false, readonly border?: CandlePartColors | false, readonly wick?: CandlePartColors | false }
+  /** Colour a candle by its close against the previous close instead of against its own open (TradingView's "Color bars based on previous close"). Default off. */
+  colorByPreviousClose?: boolean
+  /** The crosshair lines. Default: the theme's. */
+  crosshair?: string
   text?: string
   up?: string
   down?: string

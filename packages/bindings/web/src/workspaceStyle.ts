@@ -14,6 +14,7 @@ export const WORKSPACE_STYLE = `
 .sc-workspace [hidden]{display:none!important}
 .sc-workspace button,.sc-workspace select,.sc-workspace input,.sc-workspace summary{text-transform:none;letter-spacing:normal;word-spacing:normal;text-indent:0;text-shadow:none;font-style:normal;font-family:inherit;-webkit-appearance:none;appearance:none}
 .sc-workspace select{-webkit-appearance:auto;appearance:auto}
+.sc-workspace input[type=checkbox]{-webkit-appearance:auto;appearance:auto}
 .sc-workspace .sc-icon{width:var(--sc-icon-size,18px);height:var(--sc-icon-size,18px);flex:none}
 .sc-workspace .sc-row{display:flex;align-items:center;gap:2px;min-width:0;padding:4px 8px;flex-shrink:0;border-bottom:1px solid var(--sc-border,${DARK.divider});background:var(--sc-toolbar-background,${DARK.toolbar})}
 .sc-workspace .sc-marketbar{flex-wrap:wrap;min-height:var(--sc-bar-height,44px)}
@@ -292,6 +293,37 @@ export const WORKSPACE_STYLE = `
 .sc-workspace .sc-legend-actions[hidden]{display:none}
 .sc-workspace .sc-legend-actions .sc-button{min-width:22px;min-height:20px;padding:0;border-color:transparent;background:transparent}
 .sc-workspace .sc-legend-actions .sc-button .sc-icon{display:block;width:13px;height:13px}
+.sc-workspace .sc-dialog-backdrop{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.45)}
+.sc-workspace .sc-dialog{display:flex;flex-direction:column;width:min(560px,100%);max-height:100%;border:1px solid var(--sc-panel-border,${DARK.panelBorder});border-radius:var(--sc-panel-radius,6px);background:var(--sc-panel-background,${DARK.panel});color:var(--sc-text,${DARK.text});box-shadow:var(--sc-panel-shadow,${DARK.panelShadow});outline:none}
+.sc-workspace .sc-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--sc-border,${DARK.divider})}
+.sc-workspace .sc-dialog-title{font:inherit;font-size:16px;font-weight:650;margin:0}
+.sc-workspace .sc-dialog-close{font-size:20px;line-height:1;min-width:32px;padding:0 8px}
+.sc-workspace .sc-dialog-body{display:flex;min-height:200px;overflow:hidden}
+.sc-workspace .sc-dialog-tabs{display:flex;flex-direction:column;gap:2px;flex:none;width:150px;padding:8px;border-right:1px solid var(--sc-border,${DARK.divider})}
+.sc-workspace .sc-dialog-tab{font:inherit;text-align:left;padding:8px 10px;border:0;border-radius:var(--sc-radius,4px);background:transparent;color:var(--sc-muted,${DARK.muted});cursor:pointer}
+.sc-workspace .sc-dialog-tab:hover{background:var(--sc-hover-background,${DARK.hover});color:var(--sc-text,${DARK.text})}
+.sc-workspace .sc-dialog-tab[aria-selected=true]{background:var(--sc-active-background,${DARK.active});color:var(--sc-accent,${DARK.accent});font-weight:600}
+.sc-workspace .sc-dialog-tab:focus-visible{outline:2px solid var(--sc-focus,${DARK.focus});outline-offset:-2px}
+.sc-workspace .sc-dialog-panel{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.sc-workspace .sc-dialog-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.sc-workspace .sc-dialog-label{font-size:13px}
+.sc-workspace .sc-dialog-controls{display:inline-flex;align-items:center;gap:8px}
+.sc-workspace .sc-dialog-controls .sc-color{width:44px}
+.sc-workspace .sc-dialog-controls .sc-select{min-width:140px}
+.sc-workspace .sc-dialog-check{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px}
+.sc-workspace .sc-dialog-check input,.sc-workspace .sc-dialog-controls input[type=checkbox]{accent-color:var(--sc-accent,${DARK.accent});width:16px;height:16px;margin:0}
+.sc-workspace .sc-dialog-note{margin:0;font-size:11px;color:var(--sc-muted,${DARK.muted})}
+.sc-workspace .sc-dialog-footer{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--sc-border,${DARK.divider})}
+.sc-workspace .sc-dialog-spacer{flex:1}
+@media(max-width:480px){.sc-workspace .sc-dialog-body{flex-direction:column}.sc-workspace .sc-dialog-tabs{flex-direction:row;flex-wrap:wrap;width:auto;border-right:0;border-bottom:1px solid var(--sc-border,${DARK.divider})}}
+/* Panels, menus and the dialog fade in rather than snap; reduced motion keeps them instant. */
+@keyframes sc-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes sc-rise-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+.sc-workspace .sc-menu[open]>.sc-menu-panel,.sc-workspace .sc-search:not([hidden]){animation:sc-rise-in .14s ease-out}
+.sc-workspace .sc-dialog-backdrop:not([hidden]){animation:sc-fade-in .14s ease-out}
+.sc-workspace .sc-dialog-backdrop:not([hidden])>.sc-dialog{animation:sc-rise-in .16s ease-out}
+}
 /* A short window keeps every rail tool in reach: the buttons shrink before the rail has to scroll. */
 @media(max-height:860px) and (pointer:fine){.sc-workspace{--sc-rail-button:34px;--sc-rail-icon-size:20px}}
 @media(max-height:800px) and (pointer:fine){.sc-workspace{--sc-rail-button:30px;--sc-rail-icon-size:18px}}
