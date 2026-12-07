@@ -3,6 +3,7 @@ import type { MarketBar } from './types'
 import { resolveViewportLimits, clampViewport, defaultViewport, panViewport, viewportSpan, zoomViewport, type Viewport, type ViewportLimits } from './viewport'
 import { nearestBarIndex } from './series'
 import { clampContinuousViewport, zoomContinuousViewport } from './continuousViewport'
+import { approachShare, DEFAULT_MOTION } from './motion'
 
 interface NavigationState { viewport: Viewport, count: number, following: boolean }
 
@@ -48,6 +49,12 @@ export class RealtimeView {
   private readonly _past: NavigationState[] = []
   private readonly _future: NavigationState[] = []
   private _navigationStart: NavigationState | null = null
+  /** Where an animated navigation is heading; `_viewport` is where it is now. */
+  private _glide: Viewport | null = null
+  /** Let programmatic navigation (latest bar, a range, a date, a new bar) glide there instead of jumping. Needs `continuous`. Default off. */
+  animation = false
+  /** Time constant of that glide, milliseconds. */
+  glideTau: number = DEFAULT_MOTION.navTau
 
   constructor (private readonly _series: RealtimeSeries, options: {
     count?: number, mode?: CandleMode, continuous?: boolean, limits?: ViewportLimits, navigationHistory?: number
@@ -98,6 +105,7 @@ export class RealtimeView {
   }
 
   setViewport (viewport: Viewport): void {
+    this._glide = null
     if (this._disposed || this._length === 0 || !Number.isFinite(viewport.i0) || !Number.isFinite(viewport.i1)) return
     const next = this._clamp(viewport)
     if (!this._following && next.i0 === this._viewport.i0 && next.i1 === this._viewport.i1) return
@@ -126,6 +134,7 @@ export class RealtimeView {
    * leaves the undo history alone. A view that follows the latest bar keeps following.
    */
   resize (ratio: number): void {
+    this._glide = null
     if (this._disposed || this._length === 0 || !Number.isFinite(ratio) || ratio <= 0 || ratio === 1) return
     const count = this._validCount((viewportSpan(this._viewport) - 1) * ratio + 1)
     if (this._following) {
@@ -144,13 +153,61 @@ export class RealtimeView {
     if (this._disposed) return
     const size = this._validCount(count)
     const next = this._default(size)
-    if (this._following && size === this._count && next.i0 === this._viewport.i0 && next.i1 === this._viewport.i1) return
+    if (this._following && this._glide === null && size === this._count && next.i0 === this._viewport.i0 && next.i1 === this._viewport.i1) return
     const before = this._navigationStart === null ? this._navigationState() : null
+    const from = this._viewport
+    this._glide = null
     this._count = size
     this._following = true
     this._viewport = next
     if (before !== null) this._recordNavigation(before)
+    this._startGlide(from)
     this._publish()
+  }
+
+  /** True while an animated navigation is still moving. Call `stepGlide` each frame until it is false. */
+  get gliding (): boolean { return this._glide !== null }
+
+  /**
+   * Advance an animated navigation by `dt` milliseconds. Position and zoom close the gap together, the span along a log
+   * scale, so a jump from a close view to a far one reads as one movement. Returns whether the view changed.
+   */
+  stepGlide (dt: number): boolean {
+    const goal = this._glide
+    if (this._disposed || goal === null) return false
+    const share = approachShare(dt, this.glideTau)
+    const span = viewportSpan(this._viewport), goalSpan = viewportSpan(goal)
+    const nextSpan = span * Math.exp(Math.log(goalSpan / span) * share)
+    const i1 = this._viewport.i1 + (goal.i1 - this._viewport.i1) * share
+    const next = { i0: i1 - (nextSpan - 1), i1 }
+    const done = Math.abs(goal.i1 - i1) < 0.02 && Math.abs(Math.log(goalSpan / nextSpan)) < 0.002
+    if (done) { this._glide = null; this._viewport = goal } else this._viewport = this._clamp(next)
+    this._publish()
+    return true
+  }
+
+  /** Stop an animated navigation where it is. */
+  cancelGlide (): void { this._glide = null }
+
+  /** Finish an animated navigation at once. */
+  finishGlide (): void {
+    const goal = this._glide
+    if (this._disposed || goal === null) return
+    this._glide = null
+    this._viewport = goal
+    this._publish()
+  }
+
+  /**
+   * Turn the move that was just made (the viewport is already at its goal) into a glide from `from`. The goal state,
+   * follow flag and count are already final, so a host reading them mid-glide sees where the view is going.
+   */
+  private _startGlide (from: Viewport): void {
+    if (!this.animation || !this._continuous || this._length === 0) return
+    const goal = this._viewport
+    if (Math.abs(goal.i0 - from.i0) < 1e-6 && Math.abs(goal.i1 - from.i1) < 1e-6) return
+    this._glide = { ...goal }
+    this._viewport = this._clamp(from)
   }
 
   /** Return to the host's opening density and follow the newest real candle. */
@@ -212,7 +269,10 @@ export class RealtimeView {
     const span = viewportSpan(this._viewport)
     const offset = Math.max(0, Math.min(1, anchor)) * (span - 1)
     const start = index - (this._continuous ? offset : Math.round(offset))
+    const from = this._viewport
     this.setViewport({ i0: start, i1: start + span - 1 })
+    this._startGlide(from)
+    if (this._glide !== null) this._publish()
     return true
   }
 
@@ -248,6 +308,7 @@ export class RealtimeView {
   }
 
   private _restoreNavigation (state: NavigationState): void {
+    this._glide = null
     this._following = state.following
     this._count = this._validCount(state.count)
     this._viewport = this._following ? this._default(this._count) : this._clamp(state.viewport)
@@ -281,6 +342,8 @@ export class RealtimeView {
         state.viewport = { i0: state.viewport.i0 + added, i1: state.viewport.i1 + added }
       }
     }
+    const shown = this._viewport, gliding = this._glide
+    this._glide = null
     if (this._following) {
       this._viewport = this._default(this._count)
     } else if (change.kind === 'prepend') {
@@ -297,6 +360,11 @@ export class RealtimeView {
     } else {
       this._viewport = this._clamp(this._viewport)
     }
+    // A new bar slides in: the view eases to where it now belongs instead of jumping a bar.
+    if (gliding !== null && this._length === oldLength && change.kind !== 'reset' && change.kind !== 'truncate' && change.kind !== 'prepend') {
+      // A live tick or a page of availability news must not cut a glide short.
+      this._glide = gliding; this._viewport = shown
+    } else if (change.kind === 'tail' && this._length > oldLength && oldLength > 0) this._startGlide(shown)
     // An offscreen replacement cannot affect earlier candles or indicator values.
     // Appends still notify because the range rail and total length changed.
     const lastSample = this._continuous ? Math.ceil(this._viewport.i1) : this._viewport.i1

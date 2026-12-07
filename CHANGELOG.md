@@ -3,6 +3,12 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.18.0 (unreleased)
+
+- **Navigation and the price axis move instead of jumping.** The latest-bar button, the range buttons, go-to-date and a new bar sliding in glide to their place; the automatic price range eases to fit and still only widens while you drag, then fits on release; wheel zoom is a little smoother. One small motion module in the core (`resolveMotion`, `approachShare`, time constants `zoomTau`, `coastTau`, `navTau`, `priceTau`) drives them frame-rate independently. `chart: { animation: false }` or the system's reduced-motion setting turns the new motion off; `chart: { motion: { ... } }` tunes it. Menus, the search panel and the dialog fade in.
+- **Double-click the plot to open chart settings, grouped in tabs.** Symbol, Status line, Scales and lines and Canvas, with live preview, Ok and Cancel, in English and Traditional Chinese. Also under Chart → More settings…, in the command palette and as `workspace.openSettings()`.
+- **Candle parts and colours.** New render options `candleParts` (body, border and wick, each with a rising and a falling colour or off), `colorByPreviousClose` (TradingView's "Color bars based on previous close"), `highLowPins` (the high and low labelled on the bars themselves) and `crosshair` (the crosshair colour). All are saved in the workspace document.
+
 ## 0.17.0
 
 - **New package `@supersolutions/super-chart-react-native`: interactive native charts for iOS and Android.** It renders candles, indicators, drawings, agent annotations and time-stamped community events with `react-native-svg`, and shares one model with the web chart through the core. A horizontal drag pans (on the UI thread, through Gesture Handler and Reanimated), a two-finger pinch zooms around the midpoint, a long press inspects a candle, and dragging the price axis scales around the finger (double-tap restores automatic scale). Community portraits cluster by candle index so a pan does not reshuffle them, and every record stays selectable through its cluster. Peers: `react` >= 19, `react-native` >= 0.81, `react-native-svg` 15, `react-native-gesture-handler` 3.3+, `react-native-reanimated` 4.7+, `react-native-worklets` 0.13+. Device evidence so far is Android (emulator and a signed-in host); iOS has Hermes export checks only.

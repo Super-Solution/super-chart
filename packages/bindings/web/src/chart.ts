@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -36,6 +36,13 @@ export interface EngineChartOptions {
   inertia?: boolean
   /** Also glide after a mouse drag (default false: desk charts stop where the pointer lets go). */
   mouseInertia?: boolean
+  /**
+   * Animate what moves: the automatic price range sliding to fit, a jump to the latest bar, a range, a date, and a new bar
+   * sliding in. Default true; always off when the system asks for reduced motion. Wheel zoom and touch glide have their own switch (`inertia`).
+   */
+  animation?: boolean
+  /** Time constants of those animations (see `MotionOptions`). */
+  motion?: MotionOptions
   /** The pointer over the plot: `cross` (default; the crosshair cursor), `dot` (a small dot) or `arrow`. The crosshair lines follow either way. */
   cursor?: CursorMode
   onInspect?: (inspection: EngineInspection | null) => void
@@ -142,6 +149,14 @@ export class EngineChart {
   private scaleHeld: ScaleEnvelopes = new Map()
   /** A pointer is down on the chart, or a wheel turn or navigation key just happened: automatic scales may only grow. */
   private gesturing = false
+  /** What the automatic price scales drew last frame, so the next one can ease from it. */
+  private scaleShown: ScaleEnvelopes = new Map()
+  private readonly motion: Readonly<Required<MotionOptions>>
+  private readonly animationWanted: boolean
+  private lastTick = 0
+  private animating = false
+  private frameDt = 1000 / 60
+  private priceMoving = false
   private gestureTimer: ReturnType<typeof setTimeout> | null = null
   private readonly speech: ReturnType<typeof attachChartSpeech>
   private readonly descriptions: ChartDescriptions
@@ -181,6 +196,8 @@ export class EngineChart {
     this.win = this.doc.defaultView as Window & typeof globalThis
     this.drawingImages = new DrawingImageRenderer(async blob => await this.win.createImageBitmap(blob))
     this.abort = new this.win.AbortController()
+    this.motion = resolveMotion(options.motion)
+    this.animationWanted = options.animation !== false
     this.layout = copyLayout(options.layout ?? {})
     validateEngineLayout(this.layout)
     validatePriceScale(this.layout.priceScale ?? {})
@@ -195,6 +212,7 @@ export class EngineChart {
     this.validateRender(this.renderOptions)
     for (const spec of options.indicators ?? [{ name: 'MA', params: [20] }, { name: 'EMA', params: [21] }]) this.indicators.add(spec)
     this.view = new RealtimeView(this.series, { count: options.count, mode: options.mode, continuous: true, limits: this.viewportOptions, prefetchBars: options.prefetchBars })
+    this.view.animation = this.animates(); this.view.glideTau = this.motion.navTau
     this.onInspect = options.onInspect
     this.root = this.doc.createElement('div')
     this.root.style.cssText = 'position:relative;width:100%;height:100%;min-height:0;overflow:hidden;touch-action:none;'
@@ -285,6 +303,7 @@ export class EngineChart {
     this.stopGestures = attachEngineGestures(this.root, this.view, () => this.frame?.model.geometry ?? null, (x, y) => { this.moveCursor(x, y ?? null) }, {
       inertia: options.inertia !== false,
       mouseInertia: options.mouseInertia === true,
+      motion: this.motion,
       verticalPan: {
         begin: (x, y) => this.beginPricePan(x, y),
         move: dy => { this.movePricePan(dy) },
@@ -308,6 +327,9 @@ export class EngineChart {
     this.schedule()
   }
 
+  /** Animation is on unless the host turned it off or the system asks for less movement; read when each frame is built, so a change in the setting applies at once. */
+  private animates (): boolean { return this.animationWanted && !prefersReducedMotion(this.win) }
+
   /** `null`: until released. A number: for that many milliseconds. Afterwards the range is fitted to what is in view. */
   private holdScales (settleAfter: number | null): void {
     if (this.disposed) return
@@ -324,7 +346,7 @@ export class EngineChart {
   setData (bars: unknown, more = false): void {
     this.assertLive()
     const normalized = normalizeBars(bars, 1).bars
-    this.validateBars(normalized, this.layout, normalized[0]?.close); this.scaleHeld = new Map(); this.series.applyNewData(normalized, more)
+    this.validateBars(normalized, this.layout, normalized[0]?.close); this.scaleHeld = new Map(); if (!more) this.scaleShown = new Map(); this.series.applyNewData(normalized, more)
   }
 
   update (bar: unknown): void {
@@ -741,6 +763,19 @@ export class EngineChart {
     return hit === null ? null : { id: hit.id, anchorIndex: hit.anchorIndex }
   }
 
+  /** Whether a client position is over a pane's plot (not an axis, the time strip or a divider), and no drawing tool is armed. */
+  plotAt (clientX: number, clientY: number): boolean {
+    this.assertLive()
+    const frame = this.frame
+    if (frame === null || this.activeTool !== null) return false
+    const rect = this.root.getBoundingClientRect(), x = clientX - rect.left, y = clientY - rect.top
+    for (const pane of frame.panes) {
+      const g = pane.frame.model.geometry, local = y - pane.top
+      if (x >= g.left && x <= g.right && local >= g.top + 5 && local <= g.bottom) return true
+    }
+    return false
+  }
+
   getMetrics (): Readonly<typeof this.counters> { return { ...this.counters } }
   /** Copy only the requested tail; the feed/render hot path keeps its owned array. */
   getBars (options: { limit?: number } = {}): MarketBar[] {
@@ -1001,7 +1036,7 @@ export class EngineChart {
     if (options.pointFigureBox !== undefined && !(Number.isFinite(options.pointFigureBox) && options.pointFigureBox > 0)) throw new RangeError('Point and figure box must be a positive finite price distance')
     if (options.gridLines !== undefined && !['horizontal', 'vertical', 'both', 'none'].includes(options.gridLines)) throw new RangeError('gridLines must be "horizontal", "vertical", "both" or "none"')
     if (options.lastPrice !== undefined && !['label-line', 'label', 'none'].includes(options.lastPrice)) throw new RangeError('lastPrice must be "label-line", "label" or "none"')
-    for (const key of ['highLowLines', 'averageLine', 'legend', 'legendCollapsed', 'showTimeAxis'] as const) {
+    for (const key of ['highLowLines', 'highLowPins', 'colorByPreviousClose', 'averageLine', 'legend', 'legendCollapsed', 'showTimeAxis'] as const) {
       if (options[key] !== undefined && typeof options[key] !== 'boolean') throw new TypeError(`${key} must be true or false`)
     }
     if (options.barOpacity !== undefined && !(Number.isFinite(options.barOpacity) && options.barOpacity >= 0.1 && options.barOpacity <= 1)) throw new RangeError('barOpacity must be a number from 0.1 to 1')
@@ -1010,11 +1045,16 @@ export class EngineChart {
     if (options.locale !== undefined && new Intl.NumberFormat(options.locale).resolvedOptions().locale.length === 0) throw new RangeError('locale must be a BCP 47 tag') // the constructor itself throws for a malformed tag
     const css = (this.win as Window & { CSS?: { supports?: (property: string, value: string) => boolean } }).CSS
     if (css?.supports !== undefined) {
-      for (const key of ['background', 'grid', 'text', 'up', 'down', 'line'] as const) {
+      for (const key of ['background', 'grid', 'text', 'up', 'down', 'line', 'crosshair'] as const) {
         const value = options[key]
         if (value !== undefined && !(typeof value === 'string' && css.supports('color', value))) throw new RangeError(`${key} must be a CSS colour`)
       }
       for (const value of options.indicatorColors ?? []) if (!(typeof value === 'string' && css.supports('color', value))) throw new RangeError('indicatorColors must be CSS colours')
+      for (const part of ['body', 'border', 'wick'] as const) {
+        const colors = options.candleParts?.[part]
+        if (colors === undefined || colors === false) continue
+        for (const value of [colors.up, colors.down]) if (value !== undefined && !(typeof value === 'string' && css.supports('color', value))) throw new RangeError(`candleParts.${part} must be CSS colours`)
+      }
     }
   }
 
@@ -1033,14 +1073,20 @@ export class EngineChart {
   private renderTick (time: number): void {
     this.draining = true
     let rendered = false
+    // The time since the last frame, for easing. After a pause the first frame of a movement counts as one 60 Hz frame.
+    const dt = this.animating ? Math.min(100, Math.max(1, time - this.lastTick)) : 1000 / 60
+    this.lastTick = time; this.frameDt = dt
     try {
       const pending = [...this.inputs.entries()]
       for (const [id, callback] of pending) { if (this.inputs.delete(id)) callback(time) }
+      this.view.animation = this.animates()
+      if (this.view.gliding) { if (this.view.animation) this.view.stepGlide(dt); else this.view.finishGlide() }
       this.flush()
       rendered = true
     } finally {
       this.draining = false
-      if (rendered && (this.inputs.size > 0 || (this.width > 0 && this.height > 0 && (this.geometryDirty || this.paintDirty || this.drawingDirty || this.cursorDirty)))) this.schedule()
+      this.animating = rendered && (this.view.gliding || this.priceMoving)
+      if (rendered && (this.animating || this.inputs.size > 0 || (this.width > 0 && this.height > 0 && (this.geometryDirty || this.paintDirty || this.drawingDirty || this.cursorDirty)))) this.schedule()
     }
   }
 
@@ -1089,6 +1135,7 @@ export class EngineChart {
     }
     let repainted = false
     if (this.geometryDirty || this.frame === null) {
+      const animate = this.animates()
       const bars = this.series.getDataList()
       const instances = new Map(this.indicators.list().map(instance => [instance.id, instance]))
       const indicators = this.indicators.compute(bars).map(result => {
@@ -1101,8 +1148,12 @@ export class EngineChart {
       })
       const snapshot = this.view.getSnapshot(), from = snapshot.dataStart ?? snapshot.viewport.i0
       const previousClose = from > 0 ? this.series.snapshot(from - 1, from, snapshot.mode).bars[0]?.close : undefined
-      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, interacting: this.gesturing })
+      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, interacting: this.gesturing, ...(animate ? { shown: this.scaleShown, dt: this.frameDt, tau: this.motion.priceTau } : {}) })
       this.scaleHeld = this.frame.envelopes
+      this.scaleShown = this.frame.shown ?? new Map()
+      this.priceMoving = this.frame.moving === true
+      // A range still sliding needs a fresh frame next tick.
+      if (this.priceMoving) this.geometryDirty = true
       for (const layer of this.layers) layer.update(this.frame, bars)
       if (this.disposed) return
       this.geometryDirty = false; this.paintDirty = true; this.drawingDirty = true; this.cursorDirty = true

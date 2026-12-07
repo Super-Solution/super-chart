@@ -7,6 +7,7 @@ import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText,
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
 import { EngineAnnotations, attachAnnotationIntents, type AnnotationIntentEvent, type EngineAnnotationTheme } from './annotations'
 import { themeName, colors as themeColors } from './tokens'
+import { createSettingsDialog, type SettingsDialog } from './settingsDialog'
 import type { HoldDrawEvent } from './holdDraw'
 import { AUTO_THEME, WORKSPACE_CHROME_VARS, followColorScheme, getWorkspaceTheme, listWorkspaceThemes, resolveThemeName, type WorkspaceChromeKey, type WorkspaceThemeName } from './theme'
 import { createTranslator, localizedMessage, resolveLocale, type Translator } from './i18n'
@@ -322,6 +323,7 @@ export class ChartWorkspace {
   private readonly syncChartTypeMenu: (type: string) => void
   private readonly typeMenuRoot: HTMLDetailsElement
   private readonly searchPanel: HTMLDivElement
+  private settingsDialog!: SettingsDialog
   private readonly searchInput: HTMLInputElement
   private readonly searchResults: HTMLUListElement
   private readonly searchStatus: HTMLDivElement
@@ -592,6 +594,7 @@ export class ChartWorkspace {
       return input
     }
     this.upColorInput = colorInput('up'); this.downColorInput = colorInput('down')
+    presentation.panel.append(this.control('settings.open', () => { presentation.root.open = false; this.openSettings() }, { title: 'settings.open.title' }))
     presentation.panel.append(this.field('gridLines', grid), this.watermarkToggle, this.legendToggle, this.field('candleColor.up', this.upColorInput), this.field('candleColor.down', this.downColorInput), this.lastPriceToggle, this.highLowToggle, this.averageToggle)
     this.syncAppearance = () => {
       const render = this.chart.getRenderOptions()
@@ -957,7 +960,15 @@ export class ChartWorkspace {
     this.replayControls.append(this.replayButtons.back, this.replayButtons.next, this.replayButtons.play, this.field('replay.speed', this.replaySpeed), this.replayButtons.exit, this.replayInfo)
     toolbar.insertBefore(this.replayButtons.start, objects.root)
     footer.append(this.slots.get('footer-start')!, this.rangeBar, this.statusNode, countdownNode, this.scaleBar, this.olderButton, this.retryButton, this.slots.get('footer-end')!)
-    this.root.append(toolbar, drawingBar, this.notice, this.holdNote, body, this.replayControls, footer, this.searchPanel, this.palette.panel, this.contextMenu.element)
+    this.settingsDialog = createSettingsDialog({
+      doc: this.doc,
+      t: (key, params) => this.t(key, params),
+      render: () => this.chart.getRenderOptions(),
+      patch: options => this.run(() => { this.chart.setRenderOptions(options); this.syncAppearance() }),
+      setWatermark: visible => { this.run(() => { this.setWatermarkVisible(visible) }) },
+      reset: () => { this.run(() => { this.resetAppearance() }) }
+    })
+    this.root.append(toolbar, drawingBar, this.notice, this.holdNote, body, this.replayControls, footer, this.searchPanel, this.palette.panel, this.contextMenu.element, this.settingsDialog.element)
     host.append(this.root)
     this.startClock()
     try {
@@ -1033,6 +1044,13 @@ export class ChartWorkspace {
       })
       this.listen(this.chartHost, 'pointermove', event => { const e = event as PointerEvent; if (e.pointerType === 'mouse') this.lastPointer = { x: e.clientX, y: e.clientY } })
       this.listen(this.chartHost, 'pointerleave', () => { this.lastPointer = null; this.scheduleLegendHide() })
+      // Double-clicking the plot opens the settings, as in TradingView; the axes, drawings and armed tools keep their own double-click.
+      this.listen(this.chartHost, 'dblclick', event => {
+        const e = event as MouseEvent
+        if (e.defaultPrevented || this.ui.headless || this.disposed) return
+        if (!this.chart.plotAt(e.clientX, e.clientY) || this.chart.drawingAt(e.clientX, e.clientY) !== null) return
+        e.preventDefault(); this.openSettings()
+      })
       this.unsubscribe.push(attachAnnotationIntents(this.chartHost, this.annotations, event => { for (const listener of [...this.intentListeners]) listener(event) }))
       this.marks = new DatafeedMarks({
         feed: this.datafeed,
@@ -1468,6 +1486,28 @@ export class ChartWorkspace {
     this.chart.setRenderOptions(next); this.syncAppearance()
   }
 
+  /** Opens the settings dialog (tabs Symbol, Status line, Scales and lines, Canvas); Ok keeps the changes, Cancel or Escape puts them back. */
+  openSettings (tab?: 'symbol' | 'status' | 'scales' | 'canvas'): void {
+    this.assertLive()
+    this.settingsDialog.open(tab)
+  }
+
+  /** Closes the settings dialog; `keep` false (the default) puts the settings back as they were when it opened. */
+  closeSettings (keep = false): void {
+    this.assertLive()
+    this.settingsDialog.close(keep)
+  }
+
+  /** Whether the settings dialog is open. */
+  isSettingsOpen (): boolean { return !this.disposed && this.settingsDialog.isOpen }
+
+  /** The theme's own colours, and the default switches, back in place of every appearance setting the dialog edits. */
+  private resetAppearance (): void {
+    this.applyTheme()
+    this.chart.setRenderOptions({ candleParts: undefined, colorByPreviousClose: undefined, highLowPins: undefined, highLowLines: undefined, averageLine: undefined, lastPrice: 'label-line', legend: true, gridLines: 'horizontal', crosshair: undefined, text: undefined })
+    this.setWatermarkVisible(true); this.syncAppearance()
+  }
+
   /** TradingView's "Lock price to bar ratio": zooming the time axis rescales the price range with it, so candles keep their shape. Turns automatic fitting off while on. */
   setLockBarRatio (locked: boolean): void {
     this.assertLive()
@@ -1532,7 +1572,7 @@ export class ChartWorkspace {
     this.stopFollowingScheme?.(); this.stopFollowingScheme = null
     if (this.clockTimer !== null) { this.win.clearInterval(this.clockTimer); this.clockTimer = null }
     this.timedReplay.dispose(); this.countdown.dispose(); this.resizeObserver?.disconnect(); this.resizeObserver = null
-    this.commandRegistry.clear(); this.bindings.length = 0
+    this.commandRegistry.clear(); this.bindings.length = 0; this.settingsDialog.dispose()
     this.loads.dispose(); this.events.clear()
     this.unsubscribe.forEach(fn => { fn(); }); this.loaderUnsubscribe.splice(0).forEach(fn => { fn(); }); this.loader.dispose()
     for (const [timer, url] of this.downloads) { this.win.clearTimeout(timer); this.win.URL.revokeObjectURL(url) }
@@ -2016,7 +2056,7 @@ export class ChartWorkspace {
     for (const apply of this.bindings) apply()
     this.buildToolOptions(); this.syncPeriodControls(); this.refreshIndicatorsUi(); this.updateDrawingControls(); this.syncPresentation()
     this.fullscreenSync(); this.objectsDirty = true; this.renderObjects(); this.palette.applyText(); this.contextMenu.close(false)
-    this.chart.setAriaLabel(this.t('chart.label')); this.syncLegendFold(); this.reportedStatusUI = ''; this.updateStatus(); this.countdown.refresh()
+    this.settingsDialog.refresh(); this.chart.setAriaLabel(this.t('chart.label')); this.syncLegendFold(); this.reportedStatusUI = ''; this.updateStatus(); this.countdown.refresh()
   }
 
   /** The chrome size class in effect (`regular`, `compact` or `narrow`), after resolving `auto` against the width. */
@@ -2611,6 +2651,7 @@ export class ChartWorkspace {
     for (const mode of ['cross', 'dot', 'arrow'] as const) add(`view.cursor.${mode}`, t('palette.cursor', { name: t(`cursor.${mode}`) }), 'palette.group.view', () => { this.chart.setCursorMode(mode) }, { keywords: ['cursor', 'pointer', 'crosshair', mode], when: () => this.chart.getCursorMode() !== mode })
     add('view.gridLines', t('palette.gridLines'), 'palette.group.view', () => { this.run(() => { const next = GRID_MODES[(GRID_MODES.indexOf(this.chart.getRenderOptions().gridLines ?? 'horizontal') + 1) % GRID_MODES.length]; this.chart.setRenderOptions({ gridLines: next }); this.syncAppearance() }) }, { keywords: ['grid', 'lines', 'vertical', 'horizontal'] })
     add('chart.lockRatio', t('priceScale.lockRatio'), 'palette.group.chart', () => { this.setLockBarRatio(this.chart.getLayoutOptions().priceScale?.lockBarRatio !== true) }, { keywords: ['lock', 'ratio', 'aspect', 'bar', 'price', 'scale'] })
+    add('view.settings', t('palette.settings'), 'palette.group.view', () => { this.openSettings() }, { keywords: ['settings', 'preferences', 'colours', 'colors', 'candles', 'canvas', 'appearance'] })
     add('view.highLowLines', t('palette.highLowLines'), 'palette.group.view', () => { this.setHighLowLinesVisible(this.chart.getRenderOptions().highLowLines !== true) }, { keywords: ['high', 'low', 'extreme', 'range', 'top', 'bottom', 'lines'] })
     add('view.averageLine', t('palette.averageLine'), 'palette.group.view', () => { this.setAverageLineVisible(this.chart.getRenderOptions().averageLine !== true) }, { keywords: ['average', 'mean', 'close', 'line'] })
     add('view.lastPrice', t('palette.lastPrice'), 'palette.group.view', () => { this.setLastPriceVisible(this.chart.getRenderOptions().lastPrice === 'none') }, { keywords: ['last', 'price', 'line', 'label', 'countdown', 'tag'] })

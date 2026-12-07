@@ -44,7 +44,7 @@ function palette (options: EngineRenderOptions): Palette {
     font: options.font ?? CANVAS_FONT,
     upBar: options.barOpacity !== undefined ? withAlpha(up, options.barOpacity) : options.up === undefined ? c.upBar : withAlpha(up, 0.42),
     downBar: options.barOpacity !== undefined ? withAlpha(down, options.barOpacity) : options.down === undefined ? c.downBar : withAlpha(down, 0.42),
-    crosshair: c.lineStrong,
+    crosshair: options.crosshair ?? c.lineStrong,
     tagFill: c.ink,
     tagText: background,
     onMarket: c.onMarket,
@@ -199,6 +199,47 @@ function candleEnvelope (m: FinancialChartModel): readonly ChartCandlePoint[] {
   envelopes.set(m, result)
   return result
 }
+/** The close of the bar before each visible candle, by candle index, only when colouring by the previous close. */
+function previousCloses (frame: EngineRenderFrame, options: EngineRenderOptions): ReadonlyMap<number, number> | undefined {
+  if (options.colorByPreviousClose !== true) return undefined
+  const bars = frame.snapshot.bars, map = new Map<number, number>()
+  for (let i = 0; i < bars.length; i++) {
+    const before = i === 0 ? frame.previousClose : bars[i - 1].close
+    if (before !== undefined) map.set(i, before)
+  }
+  return map
+}
+/**
+ * The highest high and the lowest low on screen as a small label next to the bar that made it, with a dot on the extreme
+ * itself. The label sits on the side with more room, so it never runs off the plot.
+ */
+function paintHighLowPins (ctx: CanvasRenderingContext2D, m: FinancialChartModel, p: Palette, options: EngineRenderOptions, digits: number): void {
+  const candles = m.plottedCandles, g = m.geometry
+  if (candles.length === 0) return
+  let hi = candles[0], lo = candles[0]
+  for (const candle of candles) { if (candle.h > hi.h) hi = candle; if (candle.l < lo.l) lo = candle }
+  const pins = hi === lo || hi.h === lo.l ? [{ candle: hi, price: hi.h }] : [{ candle: hi, price: hi.h }, { candle: lo, price: lo.l }]
+  ctx.save()
+  try {
+    ctx.setLineDash([]); ctx.lineWidth = 1; ctx.font = p.font; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
+    for (const { candle, price } of pins) {
+      const y = m.y(price)
+      if (!Number.isFinite(y) || !Number.isFinite(candle.x) || y < g.top || y > g.bottom) continue
+      const label = options.formatPrice?.(price, digits) ?? price.toFixed(digits)
+      const width = Math.ceil(ctx.measureText(label).width) + 12, height = 18, gap = 8
+      const room = candle.x - g.left > g.right - candle.x
+      const x0 = room ? candle.x - gap - width : candle.x + gap
+      const top = Math.min(g.bottom - height, Math.max(g.top, y - height / 2))
+      ctx.strokeStyle = p.inkMuted
+      ctx.beginPath(); ctx.moveTo(candle.x + (room ? -3 : 3), y); ctx.lineTo(room ? x0 + width : x0, y); ctx.stroke()
+      ctx.fillStyle = p.background; ctx.beginPath(); ctx.arc(candle.x, y, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      ctx.beginPath(); if (typeof ctx.roundRect === 'function') ctx.roundRect(x0 + 0.5, top + 0.5, width, height, 4); else ctx.rect(x0 + 0.5, top + 0.5, width, height)
+      ctx.fillStyle = p.background; ctx.fill(); ctx.stroke()
+      ctx.fillStyle = p.text; ctx.fillText(label, x0 + 6, top + height / 2 + 0.5)
+    }
+  } finally { ctx.restore() }
+}
+
 /** +1 up, -1 down, 0 flat: the close against the open. */
 function direction (open: number, close: number): number {
   return close > open ? 1 : close < open ? -1 : 0
@@ -208,32 +249,60 @@ function direction (open: number, close: number): number {
  * Solid bodies, up and down, one line when flat; the hollow looks are chart types of their own
  * (`hollow-candles`, `hollow-down-candles`, `outline-candles`). A path per group, not a stroke per bar.
  */
-function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, candles: readonly ChartCandlePoint[], half: number, type: 'candles' | 'ohlc', p: Palette): void {
+function paintCandles (ctx: CanvasRenderingContext2D, m: FinancialChartModel, candles: readonly ChartCandlePoint[], half: number, type: 'candles' | 'ohlc', p: Palette, options: EngineRenderOptions = {}, closes?: ReadonlyMap<number, number>): void {
   const bodies = type === 'candles', spacing = meanSpacing(candles.map(candle => candle.x))
+  const parts = options.candleParts
+  // One colour per part and direction; a part set to `false` is left out, one not set takes the chart's up/down.
+  const partColor = (part: 'body' | 'border' | 'wick', group: number): string | null => {
+    const setting = parts?.[part]
+    if (setting === false) return null
+    const own = group > 0 ? setting?.up : group < 0 ? setting?.down : undefined
+    return own ?? (group > 0 ? p.up : group < 0 ? p.down : p.flat)
+  }
+  // The direction a candle is coloured by: its close against its open, or against the previous bar's close.
+  const dir = (candle: ChartCandlePoint): number => {
+    if (options.colorByPreviousClose === true) {
+      const before = closes?.get(candle.index)
+      if (before !== undefined && Number.isFinite(before)) return candle.c > before ? 1 : candle.c < before ? -1 : 0
+    }
+    return direction(candle.o, candle.c)
+  }
   ctx.lineWidth = 1
   for (const group of [1, -1, 0]) {
-    const color = group > 0 ? p.up : group < 0 ? p.down : p.flat
-    ctx.fillStyle = ctx.strokeStyle = color
-    ctx.beginPath()
-    for (const candle of candles) {
-      if (direction(candle.o, candle.c) !== group) continue
-      ctx.moveTo(candle.x, candle.wickTop); ctx.lineTo(candle.x, candle.wickBottom)
-      if (type === 'ohlc') {
-        const openY = m.y(candle.o), closeY = m.y(candle.c)
-        ctx.moveTo(candle.x - half, openY); ctx.lineTo(candle.x, openY)
-        ctx.moveTo(candle.x, closeY); ctx.lineTo(candle.x + half, closeY)
-      } else if (group === 0) {
-        ctx.moveTo(candle.x - half, candle.bodyTop); ctx.lineTo(candle.x + half, candle.bodyTop)
+    const wick = partColor('wick', group), border = partColor('border', group), body = partColor('body', group)
+    if (wick !== null) {
+      ctx.strokeStyle = wick
+      ctx.beginPath()
+      for (const candle of candles) {
+        if (dir(candle) !== group) continue
+        ctx.moveTo(candle.x, candle.wickTop); ctx.lineTo(candle.x, candle.wickBottom)
+        if (type === 'ohlc') {
+          const openY = m.y(candle.o), closeY = m.y(candle.c)
+          ctx.moveTo(candle.x - half, openY); ctx.lineTo(candle.x, openY)
+          ctx.moveTo(candle.x, closeY); ctx.lineTo(candle.x + half, closeY)
+        } else if (group === 0 || (dir(candle) !== direction(candle.o, candle.c) && candle.o === candle.c)) {
+          ctx.moveTo(candle.x - half, candle.bodyTop); ctx.lineTo(candle.x + half, candle.bodyTop)
+        }
       }
+      ctx.stroke()
     }
-    ctx.stroke()
-    if (!bodies || group === 0) continue
-    const body = rectPainter(ctx, 'fill', 2 * half, spacing)
-    for (const candle of candles) {
-      if (direction(candle.o, candle.c) !== group) continue
-      body.add(candle.x - half, candle.bodyTop, 2 * half, Math.max(1, candle.bodyBottom - candle.bodyTop))
+    if (!bodies) continue
+    // A flat candle has no body; with colour by previous close a candle that did move still has one.
+    const solid = candles.filter(candle => dir(candle) === group && (candle.bodyBottom - candle.bodyTop > 0 || group !== 0))
+    if (solid.length === 0) continue
+    if (body !== null) {
+      ctx.fillStyle = body
+      const fill = rectPainter(ctx, 'fill', 2 * half, spacing)
+      for (const candle of solid) fill.add(candle.x - half, candle.bodyTop, 2 * half, Math.max(1, candle.bodyBottom - candle.bodyTop))
+      fill.end()
     }
-    body.end()
+    // The border only shows once it differs from the body, and needs room: a body a few pixels wide is all border.
+    if (border !== null && (border !== body || parts?.border !== undefined) && half >= 2) {
+      ctx.strokeStyle = border
+      ctx.beginPath()
+      for (const candle of solid) ctx.rect(candle.x - half + 0.5, candle.bodyTop + 0.5, 2 * half - 1, Math.max(1, candle.bodyBottom - candle.bodyTop) - 1)
+      ctx.stroke()
+    }
   }
 }
 
@@ -547,7 +616,7 @@ export function paintEngineFrame (
       } else {
         // Density changes only the paint list; raw data, inspection and indicator rows remain exact.
         const candles = options.candleDensity === 'pixel-envelope' ? candleEnvelope(m) : m.plottedCandles
-        paintCandles(ctx, m, candles, half, type === 'ohlc' ? 'ohlc' : 'candles', p)
+        paintCandles(ctx, m, candles, half, type === 'ohlc' ? 'ohlc' : 'candles', p, options, previousCloses(frame, options))
       }
 
       paintSeries(m.plottedSeries.filter(series => series.zeroY === undefined))
@@ -558,6 +627,7 @@ export function paintEngineFrame (
         ctx.strokeStyle = lastColor; ctx.lineWidth = 1; ctx.setLineDash([2, 3])
         ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke(); ctx.setLineDash([])
       }
+      if (options.highLowPins === true && frame.indicatorPane !== true) paintHighLowPins(ctx, m, p, options, digits)
       for (const extreme of extremes) {
         const y = Math.round(extreme.y) + 0.5
         ctx.strokeStyle = p.inkMuted; ctx.lineWidth = 1; ctx.setLineDash([4, 4])

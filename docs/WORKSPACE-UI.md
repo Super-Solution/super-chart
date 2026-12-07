@@ -190,6 +190,16 @@ The stable styling hooks are `.sc-marketbar`, `.sc-drawingbar`, `.sc-menu-panel`
 workspace root. A custom stylesheet can qualify them with the host's root class;
 multiple workspaces can have different variables without sharing application state.
 
+## Chart settings dialog
+
+Double-clicking the plot (not an axis, a drawing, the time strip or while a drawing tool is armed) opens the settings dialog, as in TradingView; so do **Chart → More settings…**, the command palette entry "Open chart settings" and `workspace.openSettings(tab?)`. It has four tabs: **Symbol** (candle body, borders and wick, each with a rising and a falling colour or off; colour bars by the previous close; high and low labels on the bars), **Status line** (legend, symbol watermark), **Scales and lines** (last price: label and line, label only or hidden; high and low lines; average close line) and **Canvas** (grid lines, background, grid, crosshair and axis text colours). Changes show on the chart while the dialog is open; **Ok** (or Enter) keeps them, **Cancel**, the close button, Escape or a click outside puts every setting back as it was, and **Reset settings** returns the theme's own colours and the default switches. `closeSettings(keep?)` and `isSettingsOpen()` are the programmatic side.
+
+The settings are the render options `candleParts` (`{ body?, border?, wick? }`, each `{ up?, down? }` or `false`), `colorByPreviousClose`, `highLowPins` (a label and dot on the bar at the highest high and lowest low in view), `crosshair` and the existing `up`, `down`, `background`, `grid`, `text`, `lastPrice`, `highLowLines`, `averageLine`, `gridLines` and `legend`; all are saved in the workspace document. Parts apply to the candle and bar types; the hollow types keep their own look.
+
+## Motion
+
+Navigation moves rather than jumps. A jump to the latest bar, a range button, a date, and a new bar sliding in glide there (time constant `motion.navTau`, 160 ms); the automatic price range eases to the range the visible bars need (`motion.priceTau`, 90 ms), still widening only while a hand is on the chart and fitting on release; wheel zoom eases on a log scale (`motion.zoomTau`, 60 ms) and touch coasts after release (`motion.coastTau`, 220 ms). Menus, the search panel and the settings dialog fade in. `chart: { animation: false }` turns the glide and the price easing off, and the system's reduced-motion preference turns all of it off. While a glide runs, the view snapshot (and so the range the chart reports) is the range as drawn, which settles within about half a second.
+
 ## Navigation defaults
 
 Web charts limit the viewport to 5–5000 visible candles (short histories remain usable), with at least 0.25px
