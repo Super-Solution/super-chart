@@ -7,7 +7,11 @@ interface Frame { length: number, left: number, width: number, observed: Readonl
 const AXIS_SNAP = 0.4142
 interface Drag extends Frame { start: Viewport, x: number, y: number, distance: number }
 /** How far, in pixels, a drag must travel vertically before it also moves the price range, so a slightly tilted pan stays a pan. */
-const VERTICAL_START = 10
+const VERTICAL_START = 20
+/** One wheel event zooms by at most this much (the same as 120 px of wheel travel): a fast spin or a large trackpad delta cannot leap across the range. */
+const ZOOM_EVENT_LIMIT = 120
+/** Wheel gain: a 100 px notch changes the visible bar count by about 10% (e^0.1), as other charts do. */
+const WHEEL_GAIN = 0.001
 
 /** Browser input for the owned engine. Native hosts retain their native gestures. */
 export function attachEngineGestures (
@@ -219,7 +223,7 @@ export function attachEngineGestures (
     pending = { next: { i0: zoomed.i0 + delta, i1: zoomed.i1 + delta }, frame: drag }
     if (pointers.size === 1 && options.verticalPan !== undefined && vertical !== 'refused') {
       const dy = p.y - drag.y
-      if (vertical === 'idle' && Math.abs(dy) >= VERTICAL_START && Math.abs(dy) > Math.abs(p.x - drag.x) * 0.5) vertical = options.verticalPan.begin(drag.x, drag.y) ? 'active' : 'refused'
+      if (vertical === 'idle' && Math.abs(dy) >= VERTICAL_START && Math.abs(dy) > Math.abs(p.x - drag.x)) vertical = options.verticalPan.begin(drag.x, drag.y) ? 'active' : 'refused'
       if (vertical === 'active') options.verticalPan.move(dy)
     }
     const elapsed = now - sample.time
@@ -284,7 +288,7 @@ export function attachEngineGestures (
     if (e.ctrlKey) panInput = 0
     const major = Math.max(Math.abs(panInput), Math.abs(zoomInput)), minor = Math.min(Math.abs(panInput), Math.abs(zoomInput))
     if (minor < major * AXIS_SNAP) { if (Math.abs(panInput) < Math.abs(zoomInput)) panInput = 0; else zoomInput = 0 }
-    const pan = Math.max(-400, Math.min(400, panInput)), zoom = Math.max(-400, Math.min(400, zoomInput))
+    const pan = Math.max(-400, Math.min(400, panInput)), zoom = Math.max(-ZOOM_EVENT_LIMIT, Math.min(ZOOM_EVENT_LIMIT, zoomInput))
     if (!Number.isFinite(pan) || !Number.isFinite(zoom) || (pan === 0 && zoom === 0)) return
     e.preventDefault()
     if (coast !== null) { flush(); view.endNavigation() }
@@ -301,7 +305,7 @@ export function attachEngineGestures (
     const x = e.clientX - bounds().left
     // A trackpad pinch arrives as ctrl+wheel with small deltas (a few pixels each); a mouse wheel with ctrl held sends notches of
     // 50 or more. The pinch gets five times the gain so two fingers can cross the whole zoom range in one stroke.
-    const gain = e.ctrlKey && Math.abs(zoom) < 50 ? 0.01 : 0.002
+    const gain = e.ctrlKey && Math.abs(zoom) < 50 ? 0.01 : WHEEL_GAIN
     if (zoom !== 0) wheel.target = zoomViewport(wheel.target, frame.length, Math.exp(-zoom * gain), (x - frame.left) / frame.width, view.getLimits())
     if (pan !== 0) {
       const bars = pan / frame.width * Math.max(0, viewportSpan(wheel.target) - 1)

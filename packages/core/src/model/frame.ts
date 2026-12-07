@@ -57,7 +57,7 @@ export type ScaleEnvelopes = ReadonlyMap<string, readonly [number, number]>
 export interface ScaleHold {
   /** What the previous frame settled on. Absent for a pane means "fit it fresh". */
   held?: ScaleEnvelopes
-  /** A pan, zoom or drag is under way: the range may only grow until it ends, so the axis does not slide under the hand. */
+  /** Ignored since 0.19: the automatic range follows the visible bars in both directions, under the hand too. */
   interacting?: boolean
   /**
    * What the previous frame drew. Present means the automatic range slides toward the range its bars need instead of
@@ -67,13 +67,13 @@ export interface ScaleHold {
   dt?: number
   tau?: number
 }
-/** How far the held range may exceed the data, as a share of the held range, before an idle chart fits it again. */
-const HOLD_SLACK = 0.15
+/** How far the held range may exceed the data, as a share of the held range, before it is fitted again: small, so the axis follows what is in view. */
+const HOLD_SLACK = 0.04
 
 /**
  * The raw range an automatic scale should cover. A range that still holds the data is kept (stable axis, no breathing
- * with every tick or step of a pan); data outside it extends it at once so nothing is ever clipped; and once nothing is
- * moving, a range that has become much looser than the data is fitted again.
+ * with every tick or step of a pan); data outside it extends it at once so nothing is ever clipped; and a range that has become
+ * more than a little looser than the data is fitted again, whether or not a hand is on the chart.
  */
 export function holdEnvelope (values: readonly number[], held: readonly [number, number] | undefined, interacting: boolean, mode: 'linear' | 'log' | 'percentage' = 'linear'): readonly [number, number] | null {
   let lo = Infinity, hi = -Infinity
@@ -372,7 +372,7 @@ export function buildEngineFrame (
     const scaleOptions = primary ? layout.priceScale ?? {} : layout.paneScales?.[id] ?? {}, base = rawBars[0]?.close ?? 1
     if (scaleOptions.range === undefined && hold !== undefined) {
       // Automatic: cover the data, but keep the range steady while it still does (see holdEnvelope).
-      const envelope = holdEnvelope(values, hold.held?.get(id), hold.interacting === true, primary ? layout.priceScale?.mode : 'linear')
+      const envelope = holdEnvelope(values, hold.held?.get(id), false, primary ? layout.priceScale?.mode : 'linear')
       if (envelope !== null) {
         envelopes.set(id, envelope)
         let drawn = envelope
@@ -380,8 +380,6 @@ export function buildEngineFrame (
           const before = hold.shown.get(id)
           if (before !== undefined) {
             drawn = approachRange(before, envelope, hold.dt ?? 16, hold.tau ?? DEFAULT_MOTION.priceTau)
-            // Under the hand the axis may only widen, as it does without animation; a range still shrinking from before waits for the release.
-            if (hold.interacting === true && drawn !== envelope) drawn = [Math.min(before[0], drawn[0]), Math.max(before[1], drawn[1])]
           }
           shownRanges.set(id, drawn)
           if (drawn[0] !== envelope[0] || drawn[1] !== envelope[1]) moving = true
