@@ -125,3 +125,15 @@ export function viewportLimitsForWidth(plotWidth: number, options: ViewportLimit
   const minBars = Math.min(maxBars, Math.max(bounds.minBars, Math.ceil(plotWidth / maximum) + 1));
   return { ...bounds, minBars, maxBars };
 }
+
+/** The candle spacing, in CSS pixels, a chart opens at when the host did not ask for a bar count. */
+export const OPENING_CANDLE_SPACING = 8;
+
+/**
+ * How many bars a chart of this plot width opens on when the host gave no count: about `OPENING_CANDLE_SPACING` pixels a bar,
+ * between 60 and 400, so a wide screen shows more history instead of a few huge candles.
+ */
+export function openingBarsForWidth(plotWidth: number): number {
+  if (!Number.isFinite(plotWidth) || plotWidth <= 0) return 160;
+  return Math.max(60, Math.min(400, Math.round(plotWidth / OPENING_CANDLE_SPACING)));
+}

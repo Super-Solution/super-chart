@@ -272,7 +272,7 @@ These change what a workspace looks like with no options. Each has an option tha
 | Mouse drag release | glided with inertia | stops where released (touch and pen still glide) | `mouseInertia: true` |
 | Plot cursor | arrow | crosshair | `cursor: 'arrow'` |
 | Last-price line and tag | the last visible bar | the newest bar | none |
-| Pinch (`ctrlKey` wheel) | 0.002 per delta | 0.01 per delta | none |
+| Pinch (`ctrlKey` wheel) | 0.001 per delta (0.002 before 0.19) | 0.01 per delta | none |
 | "Reset chart view" | viewport only | viewport, price range and indicator ranges | none |
 
 New host API: `chart.armZoomBox()`, `disarmZoomBox()`, `isZoomBoxArmed()`, `onZoomBoxChanged(listener)`, `setCursorMode(mode)`, `getCursorMode()`, `getNavigationState()`, `layout.paneScales`, `workspace.resetView()`, `view.resize(ratio)`, viewport limit `overscrollBars`.
