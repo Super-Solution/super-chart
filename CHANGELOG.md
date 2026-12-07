@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.19.0 (unreleased)
+## 0.19.0
 
 - **The chart opens, and zooms, at a scale like other charts.** With no `count`, the web chart opens at about 8 px a bar (the plot width / 8, 60 to 400 bars) instead of a fixed 160, which made candles huge on a wide screen. A wheel notch (100 px) now zooms by about 10% (was 22%), and one event can zoom at most as much as 120 px of wheel (was 400 px, more than 2x), so a fast spin or a large trackpad delta cannot leap across the range; trackpad pinch is unchanged. Core: `openingBarsForWidth(plotWidth)`, `RealtimeView.setOpeningCount(count)`.
 - **The automatic price axis follows the bars in view both ways.** It used to widen while you dragged or zoomed and tighten only after you let go, and only when it had become 15% too loose, so it looked as if it only ever grew. It now tightens as well as widens under the hand (eased, not jumping), and fits again at 4% looseness. `ScaleHold.interacting` is ignored.
