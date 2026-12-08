@@ -105,7 +105,13 @@ toggleLayer('sessions', 'Volume profile per day', async () => {
 })
 toggleLayer('depth', 'Order-book heatmap (synthetic book)', async () => {
   const { createDepthHeatmapLayer } = await import('@supersolutions/super-chart-web/overlays')
-  const layer = createDepthHeatmapLayer()
+  // ?palette=magma|ice|lava|viridis, ?smooth=1 and ?floor=<size> / ?ceiling=<size> try the render and intensity options.
+  const query = new URLSearchParams(location.search), palette = query.get('palette') as 'viridis' | 'magma' | 'ice' | 'lava' | null
+  const floor = query.get('floor'), ceiling = query.get('ceiling')
+  const layer = createDepthHeatmapLayer(
+    { ...(floor !== null ? { floor: Number(floor) } : {}), ...(ceiling !== null ? { ceiling: Number(ceiling) } : {}) },
+    { ...(palette !== null ? { palette } : {}), smooth: query.get('smooth') === '1' }
+  )
   // A synthetic book every 20 minutes of the last 3000 minutes: thin liquidity near the price, a few persistent walls.
   const last = 1700000000000 + 99999 * 60000
   layer.setSnapshots(Array.from({ length: 150 }, (_, i) => {

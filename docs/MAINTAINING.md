@@ -35,3 +35,5 @@ The owner has authorized an owned replacement of both the Pro shell and the unde
 The owner's testing preference persists: ask before adding test cases, test assertions, fixtures or snapshot baselines. Run relevant existing validation and use bounded manual observations for changed behavior. Do not add CI workflows for this rewrite.
 
 See docs/TRADE-HEADS.md for the planned trade-heads layer (avatars on the candles where people traded): designed, not implemented.
+
+See docs/LIQUIDATION-HEATMAP-STUDY.md for the study of Coinglass-style liquidation and order-book heatmaps, what the first step added, and the plan.

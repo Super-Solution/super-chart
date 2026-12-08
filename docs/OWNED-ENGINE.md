@@ -149,6 +149,9 @@ timestamps, at most 50,000). The order-book heatmap (`createDepthHeatmapLayer`) 
 (`createLiquidationMapLayer`) take ascending depth snapshots and liquidation levels from the host; nothing is fetched or
 invented, malformed input is reported as `invalid-data` and not drawn, and layers paint above the candles so both are
 translucent. Call `chart.requestPaint()` after `setSnapshots` or `setLevels`.
+The heatmap also takes an explicit intensity window (`floor`, `ceiling`), render options `palette` and `smooth`, and its frame
+can be read with `inspectDepthHeatmap` (a cell and its neighbours) and `findDepthWalls` (the largest levels above and below a
+price); see [LIQUIDATION-HEATMAP-STUDY.md](LIQUIDATION-HEATMAP-STUDY.md).
 Volume is distributed across candle price ranges, not derived from trade prints.
 FVG and OB retain their documented window, confirmation and fill/mitigation
 semantics. Zone scans wider than 5,000 bars report `too-wide` and the Web layer
