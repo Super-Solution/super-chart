@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { RealtimeSeries } from '../realtimeSeries'
 import { RealtimeView } from '../realtimeView'
 import { buildEngineFrame } from './frame'
-import { projectDepthHeatmap, projectLiquidationMap, type DepthSnapshot } from './depthOverlays'
+import { findDepthWalls, inspectDepthHeatmap, projectDepthHeatmap, projectLiquidationMap, type DepthSnapshot } from './depthOverlays'
 import type { MarketBar } from '../types'
 
 const MINUTE = 60_000, T0 = Date.UTC(2026, 0, 5)
@@ -99,6 +99,93 @@ describe('order-book heatmap', () => {
     expect(out.rows).toBeLessThanOrEqual(120)
     // Not a timing assertion on a fast machine, only a guard against work that grows with the number of snapshots.
     expect(performance.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('heatmap intensity window', () => {
+  it('hides cells under the floor and lets the ceiling set full brightness, independent of the data on screen', () => {
+    const frame = frameOf(), list = bars()
+    const book = [snap(0, [[103.5, 1000], [101, 50], [106, 5]])]
+    const out = projectDepthHeatmap(frame, list, book, { intensity: 'linear', floor: 10, ceiling: 100 })
+    expect(out.status).toBe('ready')
+    expect(out.saturationSize).toBe(100)
+    const wall = rowOf(frame, out.rows, 103.5), mid = rowOf(frame, out.rows, 101), thin = rowOf(frame, out.rows, 106)
+    expect(out.intensity[wall * out.columns]).toBe(1)
+    expect(out.intensity[mid * out.columns]).toBeCloseTo(0.5, 6)
+    expect(out.intensity[thin * out.columns]).toBe(0)
+    expect(out.sizes[thin * out.columns]).toBe(0)
+    // The same window on a book with a bigger wall gives the same brightness for the same size.
+    const bigger = projectDepthHeatmap(frame, list, [snap(0, [[103.5, 9000], [101, 50]])], { intensity: 'linear', floor: 10, ceiling: 100 })
+    expect(bigger.intensity[rowOf(frame, bigger.rows, 101) * bigger.columns]).toBeCloseTo(0.5, 6)
+  })
+
+  it('refuses a floor or ceiling that makes no sense', () => {
+    const frame = frameOf(), list = bars(), book = [snap(0, [[103.5, 10]])]
+    for (const options of [{ floor: -1 }, { floor: Number.NaN }, { ceiling: 0 }, { floor: 10, ceiling: 10 }, { floor: 10, ceiling: 5 }, { ceiling: Number.POSITIVE_INFINITY }]) {
+      expect(() => projectDepthHeatmap(frame, list, book, options)).toThrow(RangeError)
+    }
+  })
+})
+
+describe('inspecting the heatmap', () => {
+  const book = [snap(0, [[103.5, 1000], [101, 50], [101.5, 20]])]
+  it('reads the cell under a position and agrees with the projected sizes', () => {
+    const frame = frameOf(), list = bars()
+    const out = projectDepthHeatmap(frame, list, book, { intensity: 'linear' })
+    const row = rowOf(frame, out.rows, 103.5), g = out.bounds
+    const x = g.left + (g.right - g.left) * (10.5 / out.columns), y = g.top + (g.bottom - g.top) * ((row + 0.5) / out.rows)
+    const cell = inspectDepthHeatmap(out, x, y, 1)
+    expect(cell).not.toBeNull()
+    expect(cell?.column).toBe(10)
+    expect(cell?.row).toBe(row)
+    expect(cell?.size).toBe(out.sizes[row * out.columns + 10])
+    expect(cell?.size).toBe(1000)
+    expect(cell?.priceLow).toBeLessThanOrEqual(103.5)
+    expect(cell?.priceHigh).toBeGreaterThan(103.5)
+    expect(cell?.timeEnd).toBeGreaterThan(cell?.timeStart ?? Infinity)
+    expect(cell?.neighbourhood.length).toBe(3)
+    expect(cell?.neighbourhood[1][1]?.size).toBe(1000)
+    expect(cell?.neighbourhoodTotal).toBeGreaterThanOrEqual(1000)
+  })
+
+  it('returns null outside the plot, null cells at the edges, and refuses a bad radius', () => {
+    const out = projectDepthHeatmap(frameOf(), bars(), book)
+    const { left, top } = out.bounds
+    expect(inspectDepthHeatmap(out, left - 1, top + 1)).toBeNull()
+    expect(inspectDepthHeatmap(out, Number.NaN, top + 1)).toBeNull()
+    const corner = inspectDepthHeatmap(out, left + 0.1, top + 0.1, 2)
+    expect(corner?.neighbourhood.length).toBe(5)
+    expect(corner?.neighbourhood[0][0]).toBeNull()
+    expect(corner?.neighbourhood[2][2]?.column).toBe(0)
+    expect(() => inspectDepthHeatmap(out, left + 1, top + 1, 11)).toThrow(RangeError)
+    expect(() => inspectDepthHeatmap(out, left + 1, top + 1, 0.5)).toThrow(RangeError)
+    expect(inspectDepthHeatmap(projectDepthHeatmap(frameOf(), bars(), []), left + 1, top + 1)).toBeNull()
+  })
+})
+
+describe('depth walls', () => {
+  it('ranks the largest cells of the newest column on each side of the reference', () => {
+    const frame = frameOf(), list = bars()
+    const out = projectDepthHeatmap(frame, list, [snap(0, [[104.5, 300], [106, 800], [102, 500], [100.8, 100]])], { intensity: 'linear' })
+    const walls = findDepthWalls(out, { reference: 103.5, count: 2 })
+    expect(walls.map(w => w.side)).toEqual(['above', 'above', 'below', 'below'])
+    expect(walls.map(w => w.size)).toEqual([800, 300, 500, 100])
+    expect(walls[0].distance).toBeGreaterThan(0)
+    expect(walls[2].distance).toBeLessThan(0)
+    expect(walls[0].price).toBeGreaterThan(walls[0].priceLow - 1e-9)
+    expect(walls[0].price).toBeLessThan(walls[0].priceHigh + 1e-9)
+    expect(findDepthWalls(out, { reference: 103.5, count: 1, minSize: 400 }).map(w => w.size)).toEqual([800, 500])
+  })
+
+  it('uses the newest column that holds anything, and is empty when there is nothing or the heatmap is not ready', () => {
+    const frame = frameOf(), list = bars()
+    // Snapshot rests only up to minute 30, so later columns are empty; the walls come from the last non-empty column.
+    const stale = projectDepthHeatmap(frame, list, [snap(0, [[103.5, 70]])], { intensity: 'linear', maxAgeMs: 30 * MINUTE })
+    expect(findDepthWalls(stale, { reference: 103.5 }).map(w => w.size)).toEqual([70])
+    expect(findDepthWalls(projectDepthHeatmap(frame, list, []))).toEqual([])
+    expect(() => findDepthWalls(stale, { count: 0 })).toThrow(RangeError)
+    expect(() => findDepthWalls(stale, { reference: -5 })).toThrow(RangeError)
+    expect(() => findDepthWalls(stale, { minSize: -1 })).toThrow(RangeError)
   })
 })
 
