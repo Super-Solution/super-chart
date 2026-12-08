@@ -3,6 +3,13 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.20.0
+
+- **The depth heatmap has an explicit intensity window.** `DepthHeatmapOptions.floor` hides cells below a size and `ceiling` sets the size that reads as full brightness, both in the snapshots' own unit. Unlike `clip` they do not move with the data on screen, so two charts, or two moments, can be compared on one scale. `DepthHeatmapFrame` now also carries `sizes`, `columnTimes`, `rowLow` and `rowHigh`.
+- **Heatmap colours and smoothing.** New render options `palette` (`viridis` by default, `magma`, `ice`, `lava`, or your own two to sixteen `[r, g, b]` stops; a bad palette fails when the layer is created) and `smooth` (blend neighbouring cells instead of drawing blocks). Faint cells stay faint so the candles underneath stay readable.
+- **Read the heatmap at a point, and find its walls.** `inspectDepthHeatmap(frame, x, y, radius)` returns the cell under a plot position and its neighbourhood (for a tooltip or magnifier), and `findDepthWalls(frame, options)` returns the largest levels above and below a reference price in the newest column that holds anything. Both are pure functions of the projected frame.
+- `docs/LIQUIDATION-HEATMAP-STUDY.md`: study of Coinglass-style liquidation and order-book heatmaps, what belongs in this library, and the plan for data. The heatmap is still an engine layer fed by the host; nothing in the workspace UI or any data source ships with this release.
+
 ## 0.19.0
 
 - **The chart opens, and zooms, at a scale like other charts.** With no `count`, the web chart opens at about 8 px a bar (the plot width / 8, 60 to 400 bars) instead of a fixed 160, which made candles huge on a wide screen. A wheel notch (100 px) now zooms by about 10% (was 22%), and one event can zoom at most as much as 120 px of wheel (was 400 px, more than 2x), so a fast spin or a large trackpad delta cannot leap across the range; trackpad pinch is unchanged. Core: `openingBarsForWidth(plotWidth)`, `RealtimeView.setOpeningCount(count)`.
