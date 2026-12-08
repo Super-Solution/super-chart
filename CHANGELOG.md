@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.20.0
+
+- **The depth heatmap gets an intensity window, palettes and cell inspection.** `DepthHeatmapOptions.floor` and `.ceiling` set the colour window in the snapshots' own unit (cells under `floor` are not drawn; `ceiling` replaces the percentile clip), so two moments stay comparable while you pan. Render options `palette` (`viridis` by default, `magma`, `ice`, `lava`, or your own 2 to 16 RGB stops) and `smooth` (blend cells; the default stays blocks). `DepthHeatmapFrame` now also carries `sizes`, `columnTimes`, `rowLow` and `rowHigh`; the new pure functions `inspectDepthHeatmap(frame, x, y, radius)` (the cell under a plot position and its neighbourhood with the total) and `findDepthWalls(frame, { reference, count, minSize })` (the largest levels of the newest column above and below a reference price) let a host build its own tooltip and key levels from exactly what is drawn. All additive: nothing changes unless an option is passed. The heatmap layers still take host data only; Super Chart fetches and estimates nothing. A study of Coinglass-style liquidation and order-book heatmaps and the plan that follows from it is `docs/LIQUIDATION-HEATMAP-STUDY.md`.
+
 ## 0.19.0
 
 - **The chart opens, and zooms, at a scale like other charts.** With no `count`, the web chart opens at about 8 px a bar (the plot width / 8, 60 to 400 bars) instead of a fixed 160, which made candles huge on a wide screen. A wheel notch (100 px) now zooms by about 10% (was 22%), and one event can zoom at most as much as 120 px of wheel (was 400 px, more than 2x), so a fast spin or a large trackpad delta cannot leap across the range; trackpad pinch is unchanged. Core: `openingBarsForWidth(plotWidth)`, `RealtimeView.setOpeningCount(count)`.
