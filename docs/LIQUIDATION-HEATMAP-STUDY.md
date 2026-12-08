@@ -12,11 +12,10 @@ library, what it means for FirstFa's crypto derivatives page, and where the data
 
 - Coinglass's own web pages were used the way a visitor uses them: roughly 50 rounds of choosing coins, ranges, models,
   lenses, colours, layouts, intervals and venues, hovering, measuring, zooming and opening each settings panel.
-- **The browser was not signed in.** The Legend (paid) terminal was used in its "not logged in" mode, which allows one
-  indicator per chart. So what is written here about paid features comes from the Legend landing page's own description
-  and from the settings panels that were reachable, not from using them. Two things are therefore **not yet checked**:
-  the paid ranges and venues of the liquidation heatmap, and the Prime layouts. This file is to be updated after a
-  signed-in pass.
+- **Two passes.** The first pass was signed out (Legend in its "not logged in" mode, one indicator per chart). A
+  second, shorter pass was made later in a signed-in browser on the free account; the findings are in section 2 under
+  "Signed-in findings". The account's own settings were not touched and nothing was bought. What is **still not seen**
+  is whatever sits behind the Prime plan (see the list below), because it is not on the free account.
 - Only features and design are recorded. No paid data, no screenshots and no wording of Coinglass pages are copied
   into the repository, and no Coinglass endpoint was called by anything but the page itself. Coinglass's data
   endpoint is private and its payload is encrypted; **nothing in this plan reads it**.
@@ -39,6 +38,33 @@ library, what it means for FirstFa's crypto derivatives page, and where the data
 | Measure | Drag a box: price range, change in dollars and percent, liquidation amount inside, share of the period, largest cluster, average per level; count the box's right edge or the whole box. Keyboard: Esc clears, S returns to pan. |
 | Side panel | Top four levels above and below with amount and distance; total open levels, long and short split, largest level, price step and column period. |
 | Chrome | Pan or Measure toggle, refresh with "updated" time, screenshot, layouts of 1, 2 or 4 charts (gated), URL parameters for model and mode, an explainer written beside the chart. |
+
+### Signed-in findings (free account)
+
+- **Ranges.** 3 days, 1 week, 1 month, 3 months, 6 months and 1 year all load for the free signed-in account; **2 years
+  is Prime only** ("this range is for Prime members"). So the signed-out gate at 3 days is a sign-in gate, and the
+  paid gate is at the longest range. The side panel lists more key levels as the range grows (four at 24 hours, up to
+  ten at 1 year), and the "liquidated in 24h" total appears with its long and short split.
+- **Layouts.** Two side by side, two stacked and the four-panel grid stay tagged Prime for the signed-in free account.
+- **Liquidation map page** (the "price against cumulative amount" chart): one chart per venue contract with a time
+  window of 1, 7, 30, 90, 180 days or 1 year; x is price, bars are stacked by leverage tier (10x, 25x, 50x, 100x),
+  two cumulative curves (short rising to the right of the price, long rising to the left) on a second axis, a dashed
+  line at the current price, a zoom slider under the plot, and a second chart that merges venues for one coin.
+- **Hyperliquid liquidation map is built from real positions, not from a model.** The page says it shows the liquidation
+  levels of whales holding positions over one million dollars, taken from on-chain data. It is a coin picker plus the
+  same two-curve chart. This is the one liquidation view in the set that is a measurement and not an estimate.
+- **Legend, signed in.** The indicator list is larger (127 entries; the signed-out landing page said 101) and the
+  heatmaps are listed as three: Liquidation Heatmap, Hyperliquid Liquidation Map, Liquidity Heatmap. **More than one
+  heatmap can sit on one chart**: a liquidation heatmap (purple bands) and a liquidity heatmap (bright order-book
+  lines) were stacked under the candles, with a profile pane of the current book at the right edge. Workspaces are
+  saved per account.
+- **Heatmap settings, extra detail.** The sensitivity block shows data minimum and data maximum as real amounts
+  next to typed threshold and ceiling values, with High, Medium and Low presets, and a **"screen range only"** switch:
+  with it on, the data maximum is the largest value inside the visible window and follows panning and zooming. That is
+  an adaptive normalisation; Super Chart's `ceiling` option is the fixed form of the same idea. The panel text says
+  levels under the threshold are hidden and levels at the ceiling get the brightest colour, which is the window
+  behaviour this study recommends. Display options are Values, Cell values and Magnifier, with magnifier sizes
+  Small, Medium, Large and Extra large. The 5 x 7 cell size of the magnifier was not opened.
 
 ### Order-book (liquidity) heatmap
 
@@ -200,7 +226,11 @@ calibration, shown on one coin internally; the recorder only after that, startin
 
 ## 8. Still to do
 
-- A signed-in pass over the paid parts (longer ranges, more venues, the Prime layouts, the 5 x 7 magnifier, the
-  Hyperliquid liquidation map, the liquidation-map page) and an update of sections 1 and 2.
+- Not seen because it needs the Prime plan: the 2-year range and the multi-chart layouts. Not opened on the free
+  account: the 5 x 7 magnifier size and Models 2 and 3 over long ranges.
+- Consider a "screen range only" mode for the intensity window in `createDepthHeatmapLayer` (adaptive peak taken from
+  the visible columns and rows). It is small, additive, and needs the owner's answer on tests like the rest of P1.
+- A Hyperliquid-style view (real positions) is the one liquidation view Data Bank could build without estimating,
+  if it ever records Hyperliquid account positions; this is not in Data Bank today.
 - Decide the tests question in section 5.
 - Decide whether P1's signed levels go in before or after FirstFa's page settles.
