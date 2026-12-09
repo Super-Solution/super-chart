@@ -1,7 +1,7 @@
 {
   "name": "super-chart-workspace",
   "private": true,
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Super Chart core, SuperScript, web, React and React Native bindings and the chat plugin.",
   "type": "module",
   "license": "GPL-3.0-or-later",

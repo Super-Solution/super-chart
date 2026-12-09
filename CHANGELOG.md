@@ -3,6 +3,9 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.21.0
+
+- **The native chart eases like the web chart.** In `@supersolutions/super-chart-react-native` the automatic price range now slides to fit the bars instead of jumping, after a pinch, a fling that comes to rest, a new bar or a different chart type, and it holds steady across small moves as on the web (4% slack). A range set by dragging the price axis still follows the finger; double-tapping the axis eases back to automatic. The `zoom` handle method and the return to the latest bar (`resetViewport` and a double tap on the plot) glide to their place; a drag or pinch interrupts them. New props `animation` (default true; off when the system asks for reduced motion) and `motion` (`zoomTau`, `navTau`, `priceTau`, the same time constants as the web chart). The glide after a flicked drag was already native and is unchanged.
 ## 0.20.0
 
 - **The depth heatmap has an explicit intensity window.** `DepthHeatmapOptions.floor` hides cells below a size and `ceiling` sets the size that reads as full brightness, both in the snapshots' own unit. Unlike `clip` they do not move with the data on screen, so two charts, or two moments, can be compared on one scale. `DepthHeatmapFrame` now also carries `sizes`, `columnTimes`, `rowLow` and `rowHigh`.
