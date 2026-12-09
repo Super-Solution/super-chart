@@ -6,7 +6,8 @@ type FrameArgs = Parameters<typeof buildEngineFrame>
 /**
  * The automatic price range eases toward what its bars need, as on the web chart (core `ScaleHold`). Each frame is built
  * from the ranges the last committed frame drew; while one is still sliding, the next animation frame builds again.
- * `animate` false: the range still holds steady across small moves but lands at once.
+ * `animate` false (also while a finger is down or a fling coasts): the range still holds steady across small moves but
+ * lands at once; the next slide starts from where it landed.
  */
 export function usePriceGlide (build: () => FrameArgs | null, deps: React.DependencyList, animate: boolean, tau: number, manual: readonly [number, number] | undefined): EngineFrame | null {
   const committed = React.useRef<{ held: ScaleEnvelopes, shown: ScaleEnvelopes, time: number }>({ held: new Map(), shown: new Map(), time: 0 })
@@ -25,7 +26,8 @@ export function usePriceGlide (build: () => FrameArgs | null, deps: React.Depend
   }, [...deps, tick, animate, tau, manual?.[0], manual?.[1]])
   React.useLayoutEffect(() => {
     if (frame === null) return
-    committed.current = { held: frame.envelopes ?? new Map(), shown: frame.shown ?? new Map(), time: frame.moving === true ? performance.now() : 0 }
+    // Without animation what is drawn is the fitted range itself, so a slide that starts later starts from it.
+    committed.current = { held: frame.envelopes, shown: frame.shown ?? frame.envelopes, time: frame.moving === true ? performance.now() : 0 }
     if (frame.moving !== true) return
     const id = requestAnimationFrame(() => setTick(value => value + 1))
     return () => cancelAnimationFrame(id)

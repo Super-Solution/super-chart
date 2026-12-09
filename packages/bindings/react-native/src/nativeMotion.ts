@@ -17,6 +17,8 @@ interface Options {
   drawing: boolean
   regions: ReturnType<typeof drawingRegions>
   extra: number
+  /** Width of the drawn strip (the plot plus one plot width each side), for scaling it about a finger midpoint. */
+  stripWidth: number
   commit: (viewport: Viewport) => void
   navigation?: (active: boolean) => void
   axisStart: (y: number) => void
@@ -40,13 +42,18 @@ export function useChartMotion (options: Options) {
   const right = frame?.model.geometry.right ?? 0, bottom = frame?.model.geometry.bottom ?? 0
   const pitch = width / span
   const maxStart = frame ? clampContinuousViewport({ i0: frame.snapshot.length, i1: frame.snapshot.length + span }, frame.snapshot.length, CHART_LIMITS).i0 : 0
-  const { mode, drawing, regions, extra } = options
+  const { mode, drawing, regions, extra, stripWidth } = options
   const camera = useSharedValue(start), base = useSharedValue(start)
   const phase = useSharedValue<Phase>('idle'), refilling = useSharedValue(false)
   const downX = useSharedValue(0), downY = useSharedValue(0), origin = useSharedValue(start)
   const lastX = useSharedValue(0), sampleTime = useSharedValue(0), velocity = useSharedValue(0)
   const downTime = useSharedValue(0), finger = useSharedValue(0), claimed = useSharedValue(0)
   const moved = useSharedValue(false), lastAxisTap = useSharedValue(-1000)
+  // Pinch on the UI thread: the drawn strip is scaled about the finger midpoint every frame, and JS redraws it only
+  // now and then (and once on release). landed* is the scale and midpoint the strip on screen was drawn for.
+  const pinchStart = useSharedValue(1), pinchScale = useSharedValue(1), pinchMid = useSharedValue(0)
+  const landedScale = useSharedValue(1), landedMid = useSharedValue(0), pinchCommitted = useSharedValue(0), pinchBusy = useSharedValue(false)
+  const pendingPinch = React.useRef<{ scale: number, mid: number } | null>(null)
 
   React.useLayoutEffect(() => {
     scheduleOnUI((rendered: number) => {
@@ -56,7 +63,15 @@ export function useChartMotion (options: Options) {
       if (phase.value !== 'pan' && phase.value !== 'fling' && phase.value !== 'pending') camera.value = rendered
     }, start)
   }, [start, span, width, base, camera, phase, refilling])
-
+  // A redraw asked for by the pinch has landed: from now on the scale on screen is measured from it.
+  React.useLayoutEffect(() => {
+    const landed = pendingPinch.current
+    if (landed === null) return
+    pendingPinch.current = null
+    landedScale.value = landed.scale
+    landedMid.value = landed.mid
+    pinchBusy.value = false
+  }, [frame, landedScale, landedMid, pinchBusy])
   const commitStart = React.useCallback((left: number) => {
     const opt = latest.current, view = opt.frame?.snapshot.viewport
     if (view) opt.commit({ i0: left, i1: left + view.i1 - view.i0 })
@@ -92,6 +107,13 @@ export function useChartMotion (options: Options) {
     latest.current.navigation?.(false)
   }, [commitStart])
   const cancel = React.useCallback(() => latest.current.input.cancel(), [])
+  const pinchDraw = React.useCallback((points: DrawingPoint[], scale: number, mid: number, left: number, id: number, final: boolean) => {
+    if (final) latest.current.navigation?.(true)
+    pendingPinch.current = { scale, mid }
+    dispatch('move', points, points[0], left, id)
+    if (final) { dispatch('end', [], points[0], left, id); latest.current.navigation?.(false) }
+  }, [dispatch])
+  const pinchBegin = React.useCallback(() => { latest.current.navigation?.(true) }, [])
   const axis = React.useCallback((stage: 'start' | 'move' | 'reset', v: number) => {
     if (stage === 'start') latest.current.axisStart(v)
     else if (stage === 'move') latest.current.axisMove(v)
@@ -107,8 +129,13 @@ export function useChartMotion (options: Options) {
   }, [span])
   const animatedStyle = useAnimatedStyle(() => {
     'worklet'
-    return { transform: [{ translateX: bufferTranslation(start, camera.value, pitch, extra) }] }
-  }, [start, pitch, extra])
+    const pan = bufferTranslation(start, camera.value, pitch, extra)
+    const ratio = pinchScale.value / landedScale.value
+    if (ratio === 1 && pinchMid.value === landedMid.value) return { transform: [{ translateX: pan }, { scaleX: 1 }] }
+    // x' = mid + (x - landedMid) * ratio, written as a translation and a scale about the strip's centre.
+    const centre = -extra + stripWidth / 2
+    return { transform: [{ translateX: ratio * pan + pinchMid.value - centre - ratio * (landedMid.value - centre) }, { scaleX: ratio }] }
+  }, [start, pitch, extra, stripWidth])
 
   const gesture = useManualGesture({
     enabled: !!frame && mode !== 'none', shouldCancelWhenOutside: false,
@@ -122,6 +149,12 @@ export function useChartMotion (options: Options) {
           scheduleOnRN(finishPan, camera.value)
         }
         phase.value = 'pinch'
+        const a = e.allTouches[0], b = e.allTouches[1]
+        const mid = (a.x + b.x) / 2
+        pinchStart.value = Math.max(2, Math.hypot(a.x - b.x, a.y - b.y))
+        pinchScale.value = 1; landedScale.value = 1; pinchMid.value = mid; landedMid.value = mid
+        pinchCommitted.value = performance.now(); pinchBusy.value = false
+        scheduleOnRN(pinchBegin)
         GestureStateManager.activate(e.handlerTag)
         scheduleOnRN(dispatch, 'start', e.allTouches.map(t => ({ x: t.x, y: t.y })), { x: p.x, y: p.y }, camera.value, finger.value)
         return
@@ -152,7 +185,19 @@ export function useChartMotion (options: Options) {
       if (!p || phase.value === 'ignore' || phase.value === 'idle') return
       const dx = p.x - downX.value, dy = p.y - downY.value
       if (phase.value === 'pinch') {
-        if (e.allTouches.length >= 2) scheduleOnRN(dispatch, 'move', e.allTouches.map(t => ({ x: t.x, y: t.y })), { x: p.x, y: p.y }, base.value, finger.value)
+        if (e.allTouches.length < 2) return
+        const a = e.allTouches[0], b = e.allTouches[1]
+        const bars = span + 1
+        const scale = Math.max(bars / CHART_LIMITS.maxBars, Math.min(bars / CHART_LIMITS.minBars, Math.hypot(a.x - b.x, a.y - b.y) / pinchStart.value))
+        pinchScale.value = scale
+        pinchMid.value = (a.x + b.x) / 2
+        // Redraw at most every 120 ms, and only once the picture has been stretched or squeezed noticeably.
+        const now = performance.now()
+        if (!pinchBusy.value && now - pinchCommitted.value > 120 && Math.abs(Math.log(scale / landedScale.value)) > 0.12) {
+          pinchBusy.value = true
+          pinchCommitted.value = now
+          scheduleOnRN(pinchDraw, e.allTouches.map(t => ({ x: t.x, y: t.y })), scale, pinchMid.value, base.value, finger.value, false)
+        }
         return
       }
       const now = performance.now()
@@ -200,8 +245,13 @@ export function useChartMotion (options: Options) {
       const remaining = e.allTouches.filter(t => !e.changedTouches.some(c => c.id === t.id))
       const previous = phase.value
       if (previous === 'pinch') {
-        scheduleOnRN(dispatch, 'end', remaining.map(t => ({ x: t.x, y: t.y })), { x: p.x, y: p.y }, base.value, finger.value)
-        if (remaining.length) return
+        // One redraw for where the fingers ended; the rest of the touch (a finger still down) is ignored.
+        const all = e.allTouches.length >= 2 ? e.allTouches : [p, ...remaining]
+        const points = all.slice(0, 2).map(t => ({ x: t.x, y: t.y }))
+        if (points.length < 2) points.push({ x: p.x, y: p.y })
+        pinchBusy.value = true
+        scheduleOnRN(pinchDraw, points, pinchScale.value, pinchMid.value, base.value, finger.value, true)
+        if (remaining.length) { phase.value = 'ignore'; return }
       } else if (previous === 'axis') {
         if (moved.value) scheduleOnRN(axis, 'move', p.y - downY.value)
         else {

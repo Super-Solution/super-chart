@@ -3,6 +3,13 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.21.1
+
+- **The native chart redraws far less while you pan and pinch.** A report from a Pixel 9a (120 Hz) showed 16% janky frames (p90 113 ms), nearly all with a slow UI thread and a slow bitmap upload: each React redraw re-rasterises the SVG strip (three plot widths wide) and uploads it.
+  - A pinch now scales the drawn strip on the UI thread. JS redraws it at most every 120 ms, once it has been stretched or squeezed by more than about 12%, and once when the fingers lift. Before, it redrew on every finger move.
+  - The price range no longer slides while a finger is down or a fling coasts, so a buffer refill during a pan is one redraw again, as in 0.20. It slides after release, and while it slides only the visible plot is drawn, not the strip three plot widths wide.
+  - The strip is a hardware layer on Android, so moving or scaling it reuses its GPU texture.
+  - Marker portraits (`markers` with `avatarUri`) are native images above the SVG instead of SVG images, which react-native-svg decoded again on every redraw.
 ## 0.21.0
 
 - **The native chart eases like the web chart.** In `@supersolutions/super-chart-react-native` the automatic price range now slides to fit the bars instead of jumping, after a pinch, a fling that comes to rest, a new bar or a different chart type, and it holds steady across small moves as on the web (4% slack). A range set by dragging the price axis still follows the finger; double-tapping the axis eases back to automatic. The `zoom` handle method and the return to the latest bar (`resetViewport` and a double tap on the plot) glide to their place; a drag or pinch interrupts them. New props `animation` (default true; off when the system asks for reduced motion) and `motion` (`zoomTau`, `navTau`, `priceTau`, the same time constants as the web chart). The glide after a flicked drag was already native and is unchanged.
