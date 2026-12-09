@@ -3,16 +3,17 @@ import {
   StyleSheet, Text, useColorScheme, useWindowDimensions, View,
   type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle
 } from 'react-native'
-import Animated from 'react-native-reanimated'
+import Animated, { useReducedMotion } from 'react-native-reanimated'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Svg, { G, Line, Rect, Text as SvgText } from 'react-native-svg'
 import {
-  buildEngineFrame, clampContinuousViewport, derivePrecision, normalizeBars, toHeikinAshi, viewportSpan, zoomContinuousViewport,
-  type DrawingPoint, type EngineFrame, type EngineIndicatorSpec, type IndicatorDefinition, type MarketBar,
+  clampContinuousViewport, derivePrecision, normalizeBars, resolveMotion, toHeikinAshi, viewportSpan, zoomContinuousViewport,
+  type DrawingPoint, type EngineFrame, type EngineIndicatorSpec, type IndicatorDefinition, type MarketBar, type MotionOptions,
   type PriceScaleOptions, type Timespan, type Viewport
 } from '@supersolutions/super-chart-core'
 import { bufferedFrame, dragPriceRange } from './camera'
 import { useChartMotion } from './nativeMotion'
+import { usePriceGlide, useViewportGlide } from './glide'
 import { drawingSight, nearestOHLC } from './precision'
 import { PrecisionGuide } from './PrecisionGuide'
 import { formatPrice } from './labels'
@@ -43,6 +44,15 @@ export interface SuperChartProps extends NativeLayerProps {
   timespan?: Timespan
   theme?: Partial<ChartTheme>
   interactionMode?: InteractionMode
+  /**
+   * Ease what moves: the automatic price range sliding to fit the bars, the zoom buttons and the return to the latest
+   * bar. Default true; always off when the system asks for reduced motion. The glide after a flicked drag is separate
+   * and always on.
+   */
+  animation?: boolean
+  /** Time constants of those animations: zoomTau, 
+avTau and priceTau (see core MotionOptions). */
+  motion?: MotionOptions
   style?: StyleProp<ViewStyle>
   accessibilityLabel?: string
   emptyLabel?: string
@@ -64,8 +74,11 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   const {
     period, symbol, indicators = DEFAULT_STUDIES, indicatorDefinitions, mode = 'candles', showVolume = true,
     showLegend = true, priceScale, onInspect, onChartPress, renderOverlay, locale, timeZone, symbolTimezone,
-    interactionMode = 'chart', style, testID
+    interactionMode = 'chart', style, testID, animation = true
   } = props
+  const reducedMotion = useReducedMotion()
+  const animate = animation && !reducedMotion
+  const { zoomTau, navTau, priceTau } = React.useMemo(() => resolveMotion(props.motion), [props.motion?.zoomTau, props.motion?.navTau, props.motion?.priceTau])
   const scheme = useColorScheme()
   const { fontScale } = useWindowDimensions()
   const theme = React.useMemo(() => ({ ...(scheme === 'dark' ? DARK_THEME : LIGHT_THEME), ...props.theme }), [scheme, props.theme])
@@ -103,9 +116,9 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   const layout = React.useMemo(() => ({ axisGutter: gutter, priceScale: manualRange ? { ...priceScale, range: manualRange } : priceScale }), [
     gutter, manualRange, priceScale?.mode, priceScale?.reversed, priceScale?.lockBarRatio, priceScale?.range?.[0], priceScale?.range?.[1]
   ])
-  const frame = React.useMemo(() => size.width >= 80 && size.height >= 60 && raw.length
-    ? buildEngineFrame(snapshot, raw, studies, size.width, size.height, layout, undefined, raw)
-    : null, [snapshot, raw, studies, size, layout])
+  const frame = usePriceGlide(() => size.width >= 80 && size.height >= 60 && raw.length
+    ? [snapshot, raw, studies, size.width, size.height, layout, undefined, raw]
+    : null, [snapshot, raw, studies, size, layout], animate, priceTau, manualRange ?? undefined)
   const layerColors = React.useMemo(() => ({
     bull: theme.up, bear: theme.down, accent: theme.accent, neutral: theme.muted, surface: theme.background,
     ...props.layerColors
@@ -138,9 +151,23 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
     setCursor(time)
     onInspect?.(next)
   }, [frame, onInspect])
-  const reset = React.useCallback(() => { setAnchor(null); setManualRange(null); inspect(null) }, [inspect])
-  const changeViewport = React.useCallback((next: Viewport) => { setAnchor(windowAnchor(raw, next)) }, [raw])
-  function zoom (factor: number) { inspect(null); changeViewport(zoomContinuousViewport(viewport, raw.length, factor, 0.5, CHART_LIMITS)) }
+  const setViewport = React.useCallback((next: Viewport) => { setAnchor(windowAnchor(raw, next)) }, [raw])
+  const glide = useViewportGlide(setViewport)
+  // Older history arriving shifts every index; a glide aimed at the old ones stops where it is.
+  const firstTime = raw[0]?.timestamp
+  React.useEffect(() => glide.stop, [firstTime, glide.stop])
+  const changeViewport = React.useCallback((next: Viewport) => { glide.stop(); setViewport(next) }, [glide.stop, setViewport])
+  const instantReset = React.useCallback(() => { glide.stop(); setAnchor(null); setManualRange(null); inspect(null) }, [glide.stop, inspect])
+  const reset = () => {
+    if (!animate) { instantReset(); return }
+    setManualRange(null); inspect(null)
+    glide.start(viewport, resolveWindow(raw, null, size.width - 62), navTau, () => setAnchor(null))
+  }
+  function zoom (factor: number) {
+    inspect(null)
+    const target = zoomContinuousViewport(viewport, raw.length, factor, 0.5, CHART_LIMITS)
+    if (animate) glide.start(viewport, target, zoomTau, () => setViewport(target)); else changeViewport(target)
+  }
   const gesture = useChartGestures({ frame, mode: interactionMode, drawing: !!props.drawingTool, layers: hits, inspect, changeViewport, reset, onPress: onChartPress, aim })
   const axisDrag = React.useRef<{ range: readonly [number, number], fraction: number, height: number } | null>(null)
   const motion = useChartMotion({ frame, mode: interactionMode, input: gesture, drawing: !!props.drawingTool, regions: layers.regions,
