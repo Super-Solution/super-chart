@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react'
-import { Image as NativeImage, useWindowDimensions } from 'react-native'
-import { Circle, ClipPath, Defs, G, Image, Line, Path, Rect, Text } from 'react-native-svg'
+import { Image as NativeImage, Text as NativeText, View, useWindowDimensions } from 'react-native'
+import { Circle, ClipPath, Defs, G, Line, Path, Rect, Text } from 'react-native-svg'
 import type { AnnotationFigure, AnnotationTone, DrawingBounds, DrawingPoint, EngineFrame } from '@supersolutions/super-chart-core'
 import { useDrawingInteraction, type NativeDrawingProps } from './drawings'
 import { linePath } from './drawingShapes'
@@ -53,24 +53,25 @@ function Figure ({ figure: f, color, palette, scale }: { figure: AnnotationFigur
   return <Path d={linePath(f.points) + (f.closed ? ' Z' : '')} fill={ink} fillOpacity={f.fillOpacity ?? 0} stroke={stroke} strokeWidth={f.width ?? 1.5} strokeDasharray={dash} />
 }
 
-function Bubble ({ cluster, prefix, surface, accent, scale }: { cluster: MarkerCluster, prefix: string, surface: string, accent: string, scale: number }) {
+function badgeOf (cluster: MarkerCluster, scale: number) {
+  const count = cluster.members.length
+  const text = count > 99 ? '99+' : String(count)
+  return { text, width: Math.max(13, text.length * 5.8 + 5) * scale }
+}
+
+function Bubble ({ cluster, surface, accent, scale }: { cluster: MarkerCluster, surface: string, accent: string, scale: number }) {
   const representative = cluster.representative
   const { x, y, anchor } = cluster, color = representative.color ?? accent
-  const clip = prefix + '-avatar-' + cluster.slot
   const count = cluster.members.length
-  const badge = count > 99 ? '99+' : String(count)
-  const badgeWidth = Math.max(13, badge.length * 5.8 + 5) * scale
+  const { text: badge, width: badgeWidth } = badgeOf(cluster, scale)
   const initials = Array.from(representative.label.trim())[0]?.toLocaleUpperCase() ?? '•'
   return <G>
     <Line x1={anchor.x} y1={anchor.y} x2={x} y2={y} stroke={color} strokeOpacity={0.65} />
     <Circle cx={anchor.x} cy={anchor.y} r={2} fill={color} />
     <Circle cx={x} cy={y} r={12.5} fill={surface} stroke={color} strokeWidth={2} />
     <Text x={x} y={y + 4 * scale} textAnchor="middle" fontSize={11 * scale} fontWeight="700" fill={color}>{initials}</Text>
-    {representative.avatarUri && <G>
-      <Defs><ClipPath id={clip}><Circle cx={x} cy={y} r={11} /></ClipPath></Defs>
-      <Image href={{ uri: representative.avatarUri }} x={x - 11} y={y - 11} width={22} height={22} preserveAspectRatio="xMidYMid slice" clipPath={'url(#' + clip + ')'} />
-    </G>}
-    {count > 1 && <G>
+    {/* A portrait is a native image above the SVG (see `photos`), so its badge goes there too. */}
+    {count > 1 && !representative.avatarUri && <G>
       <Rect x={x + 3} y={y - 5 - 13 * scale} width={badgeWidth} height={13 * scale} rx={6} fill={color} stroke={surface} strokeWidth={1} />
       <Text x={x + 3 + badgeWidth / 2} y={y - 5 - 3.4 * scale} fill={surface} fontSize={8 * scale} textAnchor="middle" fontWeight="700">{badge}</Text>
     </G>}
@@ -133,12 +134,25 @@ export function useNativeLayers (frame: EngineFrame | null, props: NativeLayerPr
   const annotationNodes = useMemo(() => layout.painted.map(({ spec, figures, color }) => <G key={spec.key}>
     {figures.map((f, i) => <Figure key={i} figure={f} color={color} palette={palette} scale={scale} />)}
   </G>), [layout, palette, scale])
-  const bubbleNodes = useMemo(() => buffered.map(c => <Bubble key={c.slot} cluster={c} prefix={id} surface={palette.surface} accent={palette.accent} scale={scale} />), [buffered, id, palette, scale])
+  const bubbleNodes = useMemo(() => buffered.map(c => <Bubble key={c.slot} cluster={c} surface={palette.surface} accent={palette.accent} scale={scale} />), [buffered, palette, scale])
+  // Portraits are native images, not SVG images: react-native-svg decodes an SVG image again every time it redraws,
+  // which on Android is every new frame of data. A native image is decoded once and composited.
+  const photos = useMemo(() => bounds ? buffered.filter(c => c.representative.avatarUri && c.y - 11 >= bounds.top && c.y + 11 <= bounds.bottom).map(c => {
+    const color = c.representative.color ?? palette.accent, badge = badgeOf(c, scale)
+    return <React.Fragment key={c.slot}>
+      <NativeImage source={{ uri: c.representative.avatarUri }} resizeMode="cover" fadeDuration={0}
+        style={{ position: 'absolute', left: c.x - 11, top: c.y - 11, width: 22, height: 22, borderRadius: 11 }} />
+      {c.members.length > 1 && <View style={{ position: 'absolute', left: c.x + 3, top: c.y - 5 - 13 * scale, width: badge.width, height: 13 * scale,
+        borderRadius: 6, backgroundColor: color, borderColor: palette.surface, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <NativeText allowFontScaling={false} style={{ color: palette.surface, fontSize: 8 * scale, fontWeight: '700' }}>{badge.text}</NativeText>
+      </View>}
+    </React.Fragment>
+  }) : null, [buffered, bounds, palette, scale])
   const controls = visible && props.interactionMode !== 'none' && (clusters.length > 0 || focus.length > 0) && <LayerControls
     bounds={visible} offsetX={window?.offsetX ?? 0} clusters={clusters} annotations={focus}
     hidden={layout.hidden} choices={choices} choose={choose} locale={props.locale} precision={props.precision ?? frame?.pricePrecision ?? 2}
     ink={palette.accent} surface={palette.surface} onMarkerPress={props.onMarkerPress} onAnnotationPress={props.onAnnotationPress} />
-  return { ...drawing, tap, controls, nodes: bounds && <G>
+  return { ...drawing, tap, controls, photos, nodes: bounds && <G>
     <Defs><ClipPath id={id}><Rect x={bounds.left} y={bounds.top} width={bounds.right - bounds.left} height={bounds.bottom - bounds.top} /></ClipPath></Defs>
     <G clipPath={'url(#' + id + ')'}>{annotationNodes}{drawing.nodes}{bubbleNodes}</G>
   </G> }

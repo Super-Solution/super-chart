@@ -118,12 +118,14 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   ])
   const frame = usePriceGlide(() => size.width >= 80 && size.height >= 60 && raw.length
     ? [snapshot, raw, studies, size.width, size.height, layout, undefined, raw]
-    : null, [snapshot, raw, studies, size, layout], animate, priceTau, manualRange ?? undefined)
+    : null, [snapshot, raw, studies, size, layout], animate && heldInputs === null, priceTau, manualRange ?? undefined)
   const layerColors = React.useMemo(() => ({
     bull: theme.up, bear: theme.down, accent: theme.accent, neutral: theme.muted, surface: theme.background,
     ...props.layerColors
   }), [theme, props.layerColors])
-  const buffer = React.useMemo(() => frame && interactionMode !== 'none'
+  // While the price range is still sliding, draw only the plot: each step is a full redraw, and the strip three plot
+  // widths wide is only needed once a finger is down (which stops the slide).
+  const buffer = React.useMemo(() => frame && interactionMode !== 'none' && frame.moving !== true
     ? bufferedFrame(frame, size.width, size.height, raw, display, studies, layout)
     : { frame, extra: 0, width: size.width }, [frame, size, raw, display, studies, layout, interactionMode])
   const layers = useNativeLayers(buffer.frame, { ...props, markers: market.markers, annotations: market.annotations, layerColors }, frame && buffer.extra ? {
@@ -171,7 +173,7 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   const gesture = useChartGestures({ frame, mode: interactionMode, drawing: !!props.drawingTool, layers: hits, inspect, changeViewport, reset, onPress: onChartPress, aim })
   const axisDrag = React.useRef<{ range: readonly [number, number], fraction: number, height: number } | null>(null)
   const motion = useChartMotion({ frame, mode: interactionMode, input: gesture, drawing: !!props.drawingTool, regions: layers.regions,
-    extra: buffer.extra, commit: changeViewport, navigation,
+    extra: buffer.extra, stripWidth: buffer.width, commit: changeViewport, navigation,
     axisStart: y => {
       if (!frame) return
       const g = frame.model.geometry, scale = frame.panes[0].scale
@@ -229,7 +231,8 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   return <GestureHandlerRootView style={[styles.surface, { backgroundColor: theme.background }, style]} onLayout={onLayout} testID={testID}>
     {frame && buffer.frame ? <>
       <View pointerEvents="none" style={[styles.plotWindow, { width: frame.model.geometry.right, height: size.height }]}>
-        <Animated.View style={[styles.strip, { left: -buffer.extra, width: buffer.width, height: size.height }, motion.animatedStyle]}>
+        {/* A hardware layer: moving or scaling the strip reuses its GPU texture instead of drawing and uploading the SVG bitmap again. */}
+        <Animated.View renderToHardwareTextureAndroid style={[styles.strip, { left: -buffer.extra, width: buffer.width, height: size.height }, motion.animatedStyle]}>
           <Svg width={buffer.width} height={size.height} accessible={false}>
             <ChartPlot part="plot" frame={buffer.frame} theme={theme} mode={mode} precision={precision} timespan={timespan}
               locale={locale} timeZone={timeZone} symbolTimezone={symbolTimezone} clipPrefix={clipPrefix} />
@@ -237,6 +240,7 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
               {renderOverlay && <G translateX={buffer.extra}>{renderOverlay(frame)}</G>}
             </G>
           </Svg>
+          {layers.photos}
         </Animated.View>
       </View>
       <Svg width={size.width} height={size.height} accessible={false} pointerEvents="none">

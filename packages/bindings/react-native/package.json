@@ -1,6 +1,6 @@
 {
   "name": "@supersolutions/super-chart-react-native",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Interactive native financial charts for iOS and Android with shared Super Chart models.",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -37,7 +37,7 @@
     "tag": "latest"
   },
   "dependencies": {
-    "@supersolutions/super-chart-core": "0.21.0"
+    "@supersolutions/super-chart-core": "0.21.1"
   },
   "peerDependencies": {
     "react": ">=19",
