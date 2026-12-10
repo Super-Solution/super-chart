@@ -3,6 +3,9 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## Unreleased
+
+- **The host's `render.formatPrice` now reaches the price axis, the last-price tag and the high and low pins**, not only the legend. Before, the chart replaced it with the scale's own label when it painted the price pane, so an app that wrote prices with thousands separators (`48,455.90`) got them in the legend and plain digits (`48455.90`) everywhere else. A percentage scale keeps its own labels (its numbers are percentages), and so do the indicator panes (their numbers are not prices). Without `formatPrice` nothing changes.
 ## 0.21.1
 
 - **The native chart redraws far less while you pan and pinch.** A report from a Pixel 9a (120 Hz) showed 16% janky frames (p90 113 ms), nearly all with a slow UI thread and a slow bitmap upload: each React redraw re-rasterises the SVG strip (three plot widths wide) and uploads it.

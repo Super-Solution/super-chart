@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -1116,7 +1116,18 @@ export class EngineChart {
     const pane = this.frame?.panes[0]
     if (pane === undefined) return undefined
     const digits = this.renderOptions.pricePrecision ?? pane.frame.pricePrecision ?? derivePrecision(pane.frame.snapshot.bars)
-    return price => pane.scale.label(price, digits)
+    const label = this.priceLabel(pane.scale)
+    return price => label(price, digits)
+  }
+
+  /**
+   * How the price pane writes a price: the host's `render.formatPrice` when the scale shows prices (linear or log),
+   * so an app's own number format (thousands separators) reaches the axis, the last-price tag and the pins as well as
+   * the legend; the scale's own label for a percentage scale, whose numbers are percentages and not prices.
+   */
+  private priceLabel (scale: PriceScale): (price: number, precision: number) => string {
+    const host = this.renderOptions.formatPrice
+    return host === undefined || this.layout.priceScale?.mode === 'percentage' ? scale.label : host
   }
 
   private flush (): void {
@@ -1182,7 +1193,7 @@ export class EngineChart {
       this.context.clearRect(0, 0, this.width, this.height)
       for (const [i, pane] of this.frame.panes.entries()) {
         this.context.save(); this.context.translate(0, pane.top)
-        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? pane.scale.label : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 })
+        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 })
         this.context.restore()
       }
       for (const layer of this.layers) {
@@ -1223,7 +1234,7 @@ export class EngineChart {
         this.cursorContext.save(); this.cursorContext.translate(0, pane.top)
         paintEngineCursor(this.cursorContext, pane.frame, crosshair.x, {
           ...this.renderOptions,
-          formatPrice: pane.scale.label,
+          formatPrice: i === 0 ? this.priceLabel(pane.scale) : pane.scale.label,
           showTimeAxis: i === this.frame.panes.length - 1,
           ...(local === undefined ? {} : { cursorY: inside ? local : null, cursorPrice: inside ? pane.scale.value(local) : null })
         })
