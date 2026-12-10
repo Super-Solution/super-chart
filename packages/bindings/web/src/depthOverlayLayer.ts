@@ -70,9 +70,9 @@ function note (context: CanvasRenderingContext2D, text: string, bounds: DepthHea
   } finally { context.restore() }
 }
 
-/** The heatmap is drawn as a small image (one pixel per cell) scaled up over the plot, so a frame costs one draw call. */
+/** The heatmap is drawn as a small image (one pixel per cell) scaled up over the grid's own place, so a frame costs one draw call. */
 function paintHeatmap (context: CanvasRenderingContext2D, frame: DepthHeatmapFrame, lookup: Uint8ClampedArray, smooth: boolean): void {
-  const { bounds, columns, rows, intensity } = frame
+  const { bounds, columns, rows, intensity, columnEdges, rowEdges } = frame
   const canvas = context.canvas as HTMLCanvasElement | undefined
   const doc = canvas?.ownerDocument
   if (doc === undefined || columns === 0 || rows === 0) return
@@ -90,7 +90,8 @@ function paintHeatmap (context: CanvasRenderingContext2D, frame: DepthHeatmapFra
   try {
     context.beginPath(); context.rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top); context.clip()
     context.imageSmoothingEnabled = smooth
-    context.drawImage(image, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top)
+    // The grid is anchored to the data and reaches past the plot's edges: draw it where its own edges are (the clip trims it).
+    context.drawImage(image, columnEdges[0], rowEdges[0], columnEdges[columns] - columnEdges[0], rowEdges[rows] - rowEdges[0])
   } finally { context.restore() }
 }
 

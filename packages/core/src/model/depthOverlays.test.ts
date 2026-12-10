@@ -25,6 +25,11 @@ function rowOf (frame: ReturnType<typeof buildEngineFrame>, rows: number, price:
   const g = frame.model.geometry
   return Math.min(rows - 1, Math.max(0, Math.floor((frame.panes[0].scale.y(price) - g.top) / ((g.bottom - g.top) / rows))))
 }
+/** Row of a heatmap whose price band holds `price`: the grid is anchored to round prices, not fitted to the window. */
+function bandOf (out: ReturnType<typeof projectDepthHeatmap>, price: number): number {
+  for (let r = 0; r < out.rows; r++) if (out.rowLow[r] <= price && price < out.rowHigh[r]) return r
+  throw new Error(`no row holds ${price}`)
+}
 const snap = (minute: number, levels: Array<[number, number]>): DepthSnapshot => ({ timestamp: T0 + minute * MINUTE, levels })
 
 describe('order-book heatmap', () => {
@@ -34,13 +39,13 @@ describe('order-book heatmap', () => {
     expect(out.status).toBe('ready')
     expect(out.rows * out.columns).toBe(out.intensity.length)
     expect(out.peakSize).toBe(1000)
-    const wall = rowOf(frame, out.rows, 103.5), thin = rowOf(frame, out.rows, 101)
+    const wall = bandOf(out, 103.5), thin = bandOf(out, 101)
     for (const c of [0, Math.floor(out.columns / 2), out.columns - 1]) {
       expect(out.intensity[wall * out.columns + c]).toBeGreaterThan(out.intensity[thin * out.columns + c])
       expect(out.intensity[thin * out.columns + c]).toBeGreaterThan(0)
     }
     // Far from any level nothing is lit.
-    expect(out.intensity[rowOf(frame, out.rows, 104.9) * out.columns]).toBe(0)
+    expect(out.intensity[bandOf(out, 104.9) * out.columns]).toBe(0)
   })
 
   it('counts each level in exactly one row: linear brightness at the clip limit adds up to the book', () => {
@@ -50,7 +55,7 @@ describe('order-book heatmap', () => {
     expect(out.status).toBe('ready')
     let total = 0
     for (let r = 0; r < out.rows; r++) total += out.intensity[r * out.columns] * out.saturationSize
-    const scale = frame.panes[0].scale, inRange = levels.filter(([price]) => price >= scale.min && price < scale.max).reduce((sum, [, size]) => sum + size, 0)
+    const inRange = levels.filter(([price]) => price >= out.rowLow[out.rows - 1] && price < out.rowHigh[0]).reduce((sum, [, size]) => sum + size, 0)
     expect(total).toBeCloseTo(inRange, 6)
   })
 
@@ -58,7 +63,7 @@ describe('order-book heatmap', () => {
     const frame = frameOf(), list = bars()
     const first = snap(0, [[103.5, 100]])
     const carried = projectDepthHeatmap(frame, list, [first], { intensity: 'linear', clip: 1 })
-    const row = rowOf(frame, carried.rows, 103.5)
+    const row = bandOf(carried, 103.5)
     expect(carried.intensity[row * carried.columns + carried.columns - 1]).toBe(1)
     const stale = projectDepthHeatmap(frame, list, [first], { maxAgeMs: 5 * MINUTE })
     expect(stale.intensity[row * stale.columns]).toBeGreaterThan(0)
@@ -109,14 +114,14 @@ describe('heatmap intensity window', () => {
     const out = projectDepthHeatmap(frame, list, book, { intensity: 'linear', floor: 10, ceiling: 100 })
     expect(out.status).toBe('ready')
     expect(out.saturationSize).toBe(100)
-    const wall = rowOf(frame, out.rows, 103.5), mid = rowOf(frame, out.rows, 101), thin = rowOf(frame, out.rows, 106)
+    const wall = bandOf(out, 103.5), mid = bandOf(out, 101), thin = bandOf(out, 106)
     expect(out.intensity[wall * out.columns]).toBe(1)
     expect(out.intensity[mid * out.columns]).toBeCloseTo(0.5, 6)
     expect(out.intensity[thin * out.columns]).toBe(0)
     expect(out.sizes[thin * out.columns]).toBe(0)
     // The same window on a book with a bigger wall gives the same brightness for the same size.
     const bigger = projectDepthHeatmap(frame, list, [snap(0, [[103.5, 9000], [101, 50]])], { intensity: 'linear', floor: 10, ceiling: 100 })
-    expect(bigger.intensity[rowOf(frame, bigger.rows, 101) * bigger.columns]).toBeCloseTo(0.5, 6)
+    expect(bigger.intensity[bandOf(bigger, 101) * bigger.columns]).toBeCloseTo(0.5, 6)
   })
 
   it('refuses a floor or ceiling that makes no sense', () => {
@@ -132,8 +137,8 @@ describe('inspecting the heatmap', () => {
   it('reads the cell under a position and agrees with the projected sizes', () => {
     const frame = frameOf(), list = bars()
     const out = projectDepthHeatmap(frame, list, book, { intensity: 'linear' })
-    const row = rowOf(frame, out.rows, 103.5), g = out.bounds
-    const x = g.left + (g.right - g.left) * (10.5 / out.columns), y = g.top + (g.bottom - g.top) * ((row + 0.5) / out.rows)
+    const row = bandOf(out, 103.5)
+    const x = (out.columnEdges[10] + out.columnEdges[11]) / 2, y = (out.rowEdges[row] + out.rowEdges[row + 1]) / 2
     const cell = inspectDepthHeatmap(out, x, y, 1)
     expect(cell).not.toBeNull()
     expect(cell?.column).toBe(10)
