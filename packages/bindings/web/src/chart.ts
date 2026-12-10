@@ -12,6 +12,7 @@ import { attachZoomBox, type ZoomBox } from './zoomBox'
 import { DrawingImageRenderer } from './drawingMedia'
 import { snapToBar } from './magnet'
 import { attachPoweredBy, type PoweredByBadge } from './badge'
+import { indexAtTime, timeAtIndex } from './timeIndex'
 
 export type CursorMode = 'cross' | 'dot' | 'arrow'
 const CURSOR_MODES: readonly CursorMode[] = ['cross', 'dot', 'arrow']
@@ -702,13 +703,13 @@ export class EngineChart {
     this.syncedTime = timestamp; this.cursorDirty = true; this.schedule()
   }
 
-  /** The time the plot shows, from its left edge to its right edge (milliseconds); null before the first frame or without bars. */
+  /** The time the plot shows, from its left edge to its right edge (milliseconds), as of the last drawn frame (a range just set shows after the next one); null before the first frame or without bars. */
   getVisibleTimeRange (): { from: number, to: number } | null {
     this.assertLive()
     const frame = this.frame
     if (frame === null || frame.snapshot.bars.length === 0) return null
     const view = frame.snapshot.viewport
-    const from = this.timeAtIndex(view.i0), to = this.timeAtIndex(view.i1)
+    const bars = this.series.getDataList(), from = timeAtIndex(bars, view.i0), to = timeAtIndex(bars, view.i1)
     return from === null || to === null ? null : { from, to }
   }
 
@@ -720,33 +721,10 @@ export class EngineChart {
   setVisibleTimeRange (from: number, to: number): boolean {
     this.assertLive()
     if (!Number.isFinite(from) || !Number.isFinite(to) || !(to > from)) return false
-    const i0 = this.indexAtTime(from), i1 = this.indexAtTime(to)
+    const bars = this.series.getDataList(), i0 = indexAtTime(bars, from), i1 = indexAtTime(bars, to)
     if (i0 === null || i1 === null || !(i1 > i0)) return false
     this.view.setViewport({ i0, i1 })
     return true
-  }
-
-  /** The time of a (fractional) bar index; outside the loaded bars the nearest end's bar length is repeated. */
-  private timeAtIndex (index: number): number | null {
-    const bars = this.series.getDataList(), last = bars.length - 1
-    if (last < 0) return null
-    const step = (a: number, b: number): number => last > 0 ? bars[b].timestamp - bars[a].timestamp : 60_000
-    if (index <= 0) return bars[0].timestamp + index * step(0, Math.min(1, last))
-    if (index >= last) return bars[last].timestamp + (index - last) * step(Math.max(0, last - 1), last)
-    const at = Math.floor(index)
-    return bars[at].timestamp + (bars[at + 1].timestamp - bars[at].timestamp) * (index - at)
-  }
-
-  /** The (fractional) bar index of a time: the inverse of `timeAtIndex`. */
-  private indexAtTime (time: number): number | null {
-    const bars = this.series.getDataList(), last = bars.length - 1
-    if (last < 0) return null
-    const first = bars[0].timestamp, end = bars[last].timestamp
-    if (time <= first) return (time - first) / (last > 0 ? bars[1].timestamp - first : 60_000)
-    if (time >= end) return last + (time - end) / (last > 0 ? end - bars[last - 1].timestamp : 60_000)
-    let lo = 0, hi = last
-    while (lo < hi - 1) { const mid = (lo + hi) >> 1; if (bars[mid].timestamp <= time) lo = mid; else hi = mid }
-    return lo + (time - bars[lo].timestamp) / (bars[hi].timestamp - bars[lo].timestamp)
   }
 
   /** One drawing as last painted (clipped to the plot) and the plot area, in the chart's pixels; null if it is not shown. */

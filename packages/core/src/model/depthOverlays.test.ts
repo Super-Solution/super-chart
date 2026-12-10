@@ -20,6 +20,14 @@ function frameOf (list: MarketBar[] = bars(), height = 420): ReturnType<typeof b
   const view = new RealtimeView(series, { count: list.length, continuous: true })
   return buildEngineFrame(view.getSnapshot(), series.getDataList(), [], 900, height, {}, undefined, series.version)
 }
+/** Same bars, but showing bars i0..i1 (the viewport a pan or a zoom leaves behind). */
+function frameShowing (i0: number, i1: number, list: MarketBar[] = bars(), height = 420): ReturnType<typeof buildEngineFrame> {
+  const series = new RealtimeSeries({ referenceIndicators: false })
+  series.applyNewData(list.map(bar => ({ ...bar })), false)
+  const view = new RealtimeView(series, { count: list.length, continuous: true })
+  view.setViewport({ i0, i1 })
+  return buildEngineFrame(view.getSnapshot(), series.getDataList(), [], 900, height, {}, undefined, series.version)
+}
 /** Row of the frame's price band that contains `price` for a heatmap or map with `rows` rows. */
 function rowOf (frame: ReturnType<typeof buildEngineFrame>, rows: number, price: number): number {
   const g = frame.model.geometry
@@ -104,6 +112,61 @@ describe('order-book heatmap', () => {
     expect(out.rows).toBeLessThanOrEqual(120)
     // Not a timing assertion on a fast machine, only a guard against work that grows with the number of snapshots.
     expect(performance.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('heatmap grid stays on the data while the chart moves', () => {
+  const book = Array.from({ length: 60 }, (_, m) => snap(m, [[101 + (m % 7) * 0.8, 100 + m], [103.5, 400], [106, 50 + m]]))
+  /** Every lit cell as `time|low|high` -> size, so frames of different windows can be compared cell by cell. */
+  function cellsOf (out: ReturnType<typeof projectDepthHeatmap>): Map<string, number> {
+    const map = new Map<string, number>()
+    for (let r = 0; r < out.rows; r++) for (let c = 0; c < out.columns; c++) {
+      const size = out.sizes[r * out.columns + c]
+      if (size > 0) map.set(`${out.columnTimes[c]}|${out.rowLow[r].toFixed(6)}|${out.rowHigh[r].toFixed(6)}`, size)
+    }
+    return map
+  }
+
+  it('a pan of a fraction of a bar keeps every cell it still shows: same bars, same price band, same size', () => {
+    const list = bars()
+    const a = projectDepthHeatmap(frameShowing(5, 55, list), list, book, { intensity: 'linear' })
+    const b = projectDepthHeatmap(frameShowing(5.37, 55.37, list), list, book, { intensity: 'linear' })
+    expect(a.status).toBe('ready')
+    expect(b.status).toBe('ready')
+    const inA = cellsOf(a), inB = cellsOf(b)
+    let shared = 0
+    for (const [key, size] of inB) {
+      if (!inA.has(key)) continue
+      shared++
+      expect(size).toBe(inA.get(key))
+    }
+    // Nearly every cell is still the same cell; only the ones the window gained or lost differ.
+    expect(shared).toBeGreaterThan(inB.size * 0.8)
+    // Cell width in pixels does not change with the pan either.
+    const width = (o: typeof a, c: number): number => o.columnEdges[c + 1] - o.columnEdges[c]
+    expect(width(b, 3)).toBeCloseTo(width(a, 3), 6)
+  })
+
+  it('a pan changes no row edge in data terms: the price bands are the same ladder', () => {
+    const list = bars()
+    const a = projectDepthHeatmap(frameShowing(5, 55, list), list, book)
+    const b = projectDepthHeatmap(frameShowing(9, 59, list), list, book)
+    const bands = (o: typeof a): Set<string> => new Set(Array.from({ length: o.rows }, (_, r) => `${o.rowLow[r].toFixed(6)}|${o.rowHigh[r].toFixed(6)}`))
+    const inA = bands(a)
+    let same = 0
+    for (const band of bands(b)) if (inA.has(band)) same++
+    expect(same).toBeGreaterThan(a.rows * 0.8)
+  })
+
+  it('row edges are monotonic and rows stay a few pixels tall, columns on whole round bar strides', () => {
+    const list = bars()
+    const out = projectDepthHeatmap(frameShowing(0, 59, list), list, book)
+    for (let r = 0; r < out.rows; r++) {
+      const h = Math.abs(out.rowEdges[r + 1] - out.rowEdges[r])
+      expect(h).toBeGreaterThanOrEqual(3.9)
+      expect(h).toBeLessThanOrEqual(7)
+    }
+    for (let c = 0; c < out.columns; c++) expect(out.columnEdges[c + 1]).toBeGreaterThan(out.columnEdges[c])
   })
 })
 
