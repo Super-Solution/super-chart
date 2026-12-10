@@ -122,10 +122,11 @@ export interface PlotProps {
   timeZone?: string
   symbolTimezone?: string
   clipPrefix: string
+  underlay?: React.ReactNode
 }
 
 export const ChartPlot = React.memo(function ChartPlot ({
-  frame, mode, theme, precision, timespan, locale, timeZone, symbolTimezone, clipPrefix, part
+  frame, mode, theme, precision, timespan, locale, timeZone, symbolTimezone, clipPrefix, part, underlay
 }: PlotProps) {
   const { fontScale } = useWindowDimensions()
   const chart = part !== 'axis', axis = part !== 'plot'
@@ -158,6 +159,7 @@ export const ChartPlot = React.memo(function ChartPlot ({
         </G>
       })}
       {chart && <G clipPath={'url(#' + clip + ')'}>
+        {primary && underlay}
         <Bands pane={pane} theme={theme} />
         {(pane.frame.levels ?? []).map(value => <Line key={value} x1={g.left} x2={g.right} y1={model.y(value)}
           y2={model.y(value)} stroke={theme.muted} strokeDasharray={[3, 4]} strokeWidth={0.7} />)}
