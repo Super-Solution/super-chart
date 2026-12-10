@@ -58,6 +58,14 @@ export interface DepthHeatmapFrame {
   /** Price band of each row, row 0 at the top: lower and upper bound. Length `rows`. */
   readonly rowLow: Float64Array
   readonly rowHigh: Float64Array
+  /**
+   * Where the grid sits on the plot, in the same pixel space as `bounds`. The grid is anchored to the data (to bar
+   * indexes and to round prices), not to the window, so it extends up to one cell past each edge of the plot and a cell
+   * keeps its size and place in the data while the chart is panned or scaled. `columnEdges` has `columns + 1` x
+   * positions, `rowEdges` has `rows + 1` y positions (top first).
+   */
+  readonly columnEdges: Float64Array
+  readonly rowEdges: Float64Array
   readonly status: DepthOverlayStatus
 }
 
@@ -101,8 +109,18 @@ function integerIn (value: number, min: number, max: number, label: string): num
 
 function emptyHeatmap (bounds: DepthHeatmapFrame['bounds'], status: DepthOverlayStatus): DepthHeatmapFrame {
   const none = new Float32Array(0), noTimes = new Float64Array(0)
-  return Object.freeze({ bounds, columns: 0, rows: 0, intensity: none, saturationSize: 0, peakSize: 0, snapshotsUsed: 0, sizes: none, columnTimes: noTimes, rowLow: noTimes, rowHigh: noTimes, status })
+  return Object.freeze({ bounds, columns: 0, rows: 0, intensity: none, saturationSize: 0, peakSize: 0, snapshotsUsed: 0, sizes: none, columnTimes: noTimes, rowLow: noTimes, rowHigh: noTimes, columnEdges: noTimes, rowEdges: noTimes, status })
 }
+
+/** The smallest round number (1, 2 or 5 times a power of ten) that is at least `value`. */
+function roundUp (value: number, mantissas: readonly number[] = [1, 2, 5, 10]): number {
+  if (!(value > 0) || !Number.isFinite(value)) return 1
+  const power = Math.pow(10, Math.floor(Math.log10(value)))
+  for (const m of mantissas) if (m * power >= value * (1 - 1e-12)) return m * power
+  return 10 * power
+}
+/** Row steps: finer than 1-2-5, so a row stays between 4 and about 6.5 px tall. */
+const ROW_STEPS = [1, 1.25, 1.6, 2, 2.5, 3.2, 4, 5, 6.5, 8, 10] as const
 
 /** Snapshots checked and sampled per column: more would only repeat the same shape at a growing cost. */
 const SAMPLES_PER_COLUMN = 4
@@ -110,8 +128,11 @@ const SAMPLES_PER_COLUMN = 4
 const CLIP_SAMPLE = 4096
 
 /**
- * Order-book heatmap. The plot is cut into time columns (one per bar, fewer when bars are narrower than 3 px) and price
- * rows (about 4 px tall; the height follows the price scale, so a logarithmic scale stays right). A cell holds the most
+ * Order-book heatmap. The plot is cut into time columns (one per bar, or a round number of bars when bars are narrower
+ * than 3 px) and price rows (4 px or taller, a round price step; on a logarithmic scale a round ratio). Both are anchored
+ * to the data, not to the window: column edges fall on multiples of the bar count and row edges on multiples of the
+ * step, so panning or scaling the chart moves the cells but never re-cuts them (a window-fitted grid re-bins on every
+ * frame and the blocks shimmer). The step changes only when the zoom crosses a round number. A cell holds the most
  * liquidity that rested in its price band at any of up to four snapshots inside the column; a column with no snapshot
  * of its own carries the last earlier snapshot forward (up to `maxAgeMs`). Columns after the last bar stay empty.
  *
@@ -140,9 +161,14 @@ export function projectDepthHeatmap (frame: EngineFrame, rawBars: readonly Marke
   }
   const scale = frame.panes[0]?.scale
   if (scale === undefined) return emptyHeatmap(bounds, 'empty')
-  const columns = Math.max(1, Math.min(maxColumns, Math.floor(g.plotWidth / 3), Math.ceil(span)))
-  const rows = Math.max(1, Math.min(maxRows, Math.floor((g.bottom - g.top) / 4)))
-  const cells = new Float32Array(rows * columns)
+  // Columns: whole multiples of `stride` bars, so a column always holds the same bars wherever the window is.
+  const width = g.right - g.left, height = g.bottom - g.top
+  const columnLimit = Math.max(1, Math.min(maxColumns, Math.floor(g.plotWidth / 3)))
+  let stride = 1
+  const countFor = (step: number): number => Math.ceil(view.i1 / step) - Math.floor(view.i0 / step)
+  while (countFor(stride) > columnLimit) stride = roundUp(stride + 1)
+  const firstColumn = Math.floor(view.i0 / stride)
+  const columns = countFor(stride)
   // Time of a (fractional) bar index; past the last bar the final bar's length is repeated.
   const last = rawBars.length - 1
   const stepAfter = last > 0 ? rawBars[last].timestamp - rawBars[last - 1].timestamp : 60_000
@@ -152,14 +178,38 @@ export function projectDepthHeatmap (frame: EngineFrame, rawBars: readonly Marke
     const left = Math.floor(index), a = rawBars[left].timestamp, b = rawBars[left + 1].timestamp
     return a + (b - a) * (index - left)
   }
-  // Price band of each row, from the pane's own scale.
-  const rowHeight = (g.bottom - g.top) / rows
-  const bandLow = new Float64Array(rows), bandHigh = new Float64Array(rows)
-  for (let r = 0; r < rows; r++) {
-    const a = scale.value(g.top + r * rowHeight), b = scale.value(g.top + (r + 1) * rowHeight)
-    bandLow[r] = Math.min(a, b); bandHigh[r] = Math.max(a, b)
-    if (!Number.isFinite(bandLow[r]) || !Number.isFinite(bandHigh[r])) return emptyHeatmap(bounds, 'empty')
+  const columnEdges = new Float64Array(columns + 1), columnTimes = new Float64Array(columns + 1)
+  for (let c = 0; c <= columns; c++) {
+    const index = (firstColumn + c) * stride
+    columnEdges[c] = g.left + (index - view.i0) / span * width
+    columnTimes[c] = timeAt(index)
   }
+  // Rows: price bands cut at multiples of a round step (a round ratio on a log scale), counted from the pixel height.
+  const rowLimit = Math.max(1, Math.min(maxRows, Math.floor(height / 4)))
+  const pa = scale.value(g.top), pb = scale.value(g.bottom)
+  if (!Number.isFinite(pa) || !Number.isFinite(pb)) return emptyHeatmap(bounds, 'empty')
+  const hi = Math.max(pa, pb), lo = Math.min(pa, pb)
+  if (!(hi > lo)) return emptyHeatmap(bounds, 'empty')
+  // A scale whose middle price is not in the middle of the plot is logarithmic: cut it in ratios.
+  const geometric = lo > 0 && Math.abs((scale.y((lo + hi) / 2) - g.top) / height - 0.5) > 0.01
+  const a0 = geometric ? Math.log(lo) : lo, a1 = geometric ? Math.log(hi) : hi
+  const toPrice = (k: number, unit: number): number => geometric ? Math.exp(k * unit) : k * unit
+  let unit = roundUp((a1 - a0) / rowLimit, ROW_STEPS)
+  const rowCountFor = (u: number): number => Math.ceil(a1 / u) - Math.floor(a0 / u)
+  while (rowCountFor(unit) > rowLimit) unit = roundUp(unit * 1.0001, ROW_STEPS)
+  const kHigh = Math.ceil(a1 / unit), kLow = Math.floor(a0 / unit)
+  const rows = kHigh - kLow
+  const reversed = scale.y(toPrice(kHigh, unit)) > scale.y(toPrice(kLow, unit))
+  const bandLow = new Float64Array(rows), bandHigh = new Float64Array(rows), rowEdges = new Float64Array(rows + 1)
+  for (let r = 0; r < rows; r++) {
+    const k = reversed ? kLow + 1 + r : kHigh - r // the band between edges k - 1 and k
+    bandLow[r] = toPrice(k - 1, unit); bandHigh[r] = toPrice(k, unit)
+    if (!Number.isFinite(bandLow[r]) || !Number.isFinite(bandHigh[r])) return emptyHeatmap(bounds, 'empty')
+    rowEdges[r] = scale.y(reversed ? bandLow[r] : bandHigh[r])
+  }
+  rowEdges[rows] = scale.y(reversed ? bandHigh[rows - 1] : bandLow[rows - 1])
+  const cellCount = rows * columns
+  const cells = new Float32Array(cellCount)
   const lastDataTime = timeAt(last + 1)
   // Index of the first snapshot strictly after `time`.
   const after = (time: number): number => {
@@ -170,7 +220,7 @@ export function projectDepthHeatmap (frame: EngineFrame, rawBars: readonly Marke
   const used = new Set<number>()
   let peak = 0
   for (let c = 0; c < columns; c++) {
-    const startTime = timeAt(view.i0 + c * span / columns), endTime = timeAt(view.i0 + (c + 1) * span / columns)
+    const startTime = columnTimes[c], endTime = columnTimes[c + 1]
     if (startTime >= lastDataTime || endTime <= rawBars[0].timestamp) continue
     const from = after(startTime), to = after(endTime) // snapshots inside (start, end]
     const picks: number[] = []
@@ -213,11 +263,9 @@ export function projectDepthHeatmap (frame: EngineFrame, rawBars: readonly Marke
   const out = new Float32Array(cells.length)
   const shape = (ratio: number): number => intensity === 'linear' ? ratio : intensity === 'sqrt' ? Math.sqrt(ratio) : Math.log1p(ratio * 99) / Math.log(100)
   for (let i = 0; i < cells.length; i++) if (cells[i] > 0) out[i] = shape(Math.min(1, cells[i] / saturation))
-  const columnTimes = new Float64Array(columns + 1)
-  for (let c = 0; c <= columns; c++) columnTimes[c] = timeAt(view.i0 + c * span / columns)
   const rowLow = new Float64Array(rows), rowHigh = new Float64Array(rows)
   for (let r = 0; r < rows; r++) { rowLow[r] = bandLow[r]; rowHigh[r] = bandHigh[r] }
-  return Object.freeze({ bounds, columns, rows, intensity: out, saturationSize: saturation, peakSize: peak, snapshotsUsed: used.size, sizes: cells, columnTimes, rowLow, rowHigh, status: 'ready' as const })
+  return Object.freeze({ bounds, columns, rows, intensity: out, saturationSize: saturation, peakSize: peak, snapshotsUsed: used.size, sizes: cells, columnTimes, rowLow, rowHigh, columnEdges, rowEdges, status: 'ready' as const })
 }
 
 export interface DepthHeatmapCell {
@@ -248,10 +296,16 @@ export interface DepthHeatmapInspection extends DepthHeatmapCell {
 export function inspectDepthHeatmap (frame: DepthHeatmapFrame, x: number, y: number, radius = 1): DepthHeatmapInspection | null {
   if (frame.status !== 'ready' || !Number.isFinite(x) || !Number.isFinite(y)) return null
   if (!Number.isInteger(radius) || radius < 0 || radius > 10) throw new RangeError('Inspection radius must be an integer from 0 to 10')
-  const { bounds, columns, rows } = frame
+  const { bounds, columns, rows, columnEdges, rowEdges } = frame
   if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return null
-  const column = Math.min(columns - 1, Math.floor((x - bounds.left) / (bounds.right - bounds.left) * columns))
-  const row = Math.min(rows - 1, Math.floor((y - bounds.top) / (bounds.bottom - bounds.top) * rows))
+  // The grid is anchored to the data, so find the cell by its own edges.
+  const find = (edges: Float64Array, at: number, count: number): number => {
+    let lo = 0, hi = count - 1
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (edges[mid] <= at) lo = mid; else hi = mid - 1 }
+    return lo
+  }
+  const column = find(columnEdges, x, columns)
+  const row = find(rowEdges, y, rows)
   const cellAt = (c: number, r: number): DepthHeatmapCell | null => {
     if (c < 0 || c >= columns || r < 0 || r >= rows) return null
     return Object.freeze({ column: c, row: r, size: frame.sizes[r * columns + c], priceLow: frame.rowLow[r], priceHigh: frame.rowHigh[r], timeStart: frame.columnTimes[c], timeEnd: frame.columnTimes[c + 1] })

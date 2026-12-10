@@ -1486,6 +1486,18 @@ export class ChartWorkspace {
     this.chart.setRenderOptions(next); this.syncAppearance()
   }
 
+  /**
+   * Arms a drawing tool (or the cursor with `null`) the way the rail does, so the rail and the dropdown show it: the way for a
+   * host to build its own shortcut bar of favourite tools. Returns false when the tool is not available now (e.g. no data yet).
+   */
+  selectDrawingTool (tool: DrawingType | null): boolean {
+    this.assertLive()
+    if (tool !== null && !DRAWING_TYPES.includes(tool)) throw new RangeError('Unknown drawing tool')
+    const ok = this.run(() => { this.chart.setDrawingTool(tool) })
+    this.setToolValue(ok ? tool : null)
+    return ok
+  }
+
   /** Opens the settings dialog (tabs Symbol, Status line, Scales and lines, Canvas); Ok keeps the changes, Cancel or Escape puts them back. */
   openSettings (tab?: 'symbol' | 'status' | 'scales' | 'canvas'): void {
     this.assertLive()

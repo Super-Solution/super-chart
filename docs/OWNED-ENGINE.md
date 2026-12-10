@@ -152,6 +152,7 @@ translucent. Call `chart.requestPaint()` after `setSnapshots` or `setLevels`.
 The heatmap also takes an explicit intensity window (`floor`, `ceiling`), render options `palette` and `smooth`, and its frame
 can be read with `inspectDepthHeatmap` (a cell and its neighbours) and `findDepthWalls` (the largest levels above and below a
 price); see [LIQUIDATION-HEATMAP-STUDY.md](LIQUIDATION-HEATMAP-STUDY.md).
+The heatmap grid is anchored to the data (round bar counts and round price steps), not fitted to the window, so panning and scaling move the cells without re-cutting them; the frame's `columnEdges` and `rowEdges` give each cell's pixel place.
 Volume is distributed across candle price ranges, not derived from trade prints.
 FVG and OB retain their documented window, confirmation and fill/mitigation
 semantics. Zone scans wider than 5,000 bars report `too-wide` and the Web layer

@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -12,6 +12,7 @@ import { attachZoomBox, type ZoomBox } from './zoomBox'
 import { DrawingImageRenderer } from './drawingMedia'
 import { snapToBar } from './magnet'
 import { attachPoweredBy, type PoweredByBadge } from './badge'
+import { indexAtTime, timeAtIndex } from './timeIndex'
 
 export type CursorMode = 'cross' | 'dot' | 'arrow'
 const CURSOR_MODES: readonly CursorMode[] = ['cross', 'dot', 'arrow']
@@ -138,6 +139,10 @@ export class EngineChart {
   private readonly indicatorListeners = new Set<() => void>()
   private readonly layoutListeners = new Set<() => void>()
   private readonly frameListeners = new Set<() => void>()
+  private readonly crosshairListeners = new Set<(timestamp: number | null) => void>()
+  private lastTold: number | null = null
+  /** A crosshair put there by the host (`setSyncedCrosshair`), shown only while the pointer is not on this chart. */
+  private syncedTime: number | null = null
   private indicatorNoticeQueued = false
   private layoutNoticeQueued = false
   private inputId = 0
@@ -676,6 +681,52 @@ export class EngineChart {
     return () => { this.frameListeners.delete(listener) }
   }
 
+  /**
+   * Told when the pointer's crosshair lands on another bar (the bar's timestamp) and `null` when it leaves the plot. Only the
+   * pointer (and the keyboard cursor) tells: a crosshair set with `setSyncedCrosshair` does not, so two charts can mirror each
+   * other without an echo.
+   */
+  onCrosshair (listener: (timestamp: number | null) => void): () => void {
+    this.assertLive(); this.crosshairListeners.add(listener)
+    return () => { this.crosshairListeners.delete(listener) }
+  }
+
+  /**
+   * Shows a vertical crosshair at `timestamp` (the nearest bar) while the pointer is not over this chart, e.g. to mirror another
+   * chart's `onCrosshair`. `null` removes it. The pointer takes over as soon as it enters the plot. Nothing is told back to
+   * `onCrosshair`.
+   */
+  setSyncedCrosshair (timestamp: number | null): void {
+    this.assertLive()
+    if (timestamp !== null && !Number.isFinite(timestamp)) throw new RangeError('Synced crosshair time must be a finite timestamp or null')
+    if (this.syncedTime === timestamp) return
+    this.syncedTime = timestamp; this.cursorDirty = true; this.schedule()
+  }
+
+  /** The time the plot shows, from its left edge to its right edge (milliseconds), as of the last drawn frame (a range just set shows after the next one); null before the first frame or without bars. */
+  getVisibleTimeRange (): { from: number, to: number } | null {
+    this.assertLive()
+    const frame = this.frame
+    if (frame === null || frame.snapshot.bars.length === 0) return null
+    const view = frame.snapshot.viewport
+    const bars = this.series.getDataList(), from = timeAtIndex(bars, view.i0), to = timeAtIndex(bars, view.i1)
+    return from === null || to === null ? null : { from, to }
+  }
+
+  /**
+   * Shows the bars between two times (milliseconds), keeping the chart's width: the way to make one chart follow another's
+   * `getVisibleTimeRange` on the same period. Past either end of the loaded bars the last bar's length is repeated. Returns
+   * false when there is nothing to show or the range is empty.
+   */
+  setVisibleTimeRange (from: number, to: number): boolean {
+    this.assertLive()
+    if (!Number.isFinite(from) || !Number.isFinite(to) || !(to > from)) return false
+    const bars = this.series.getDataList(), i0 = indexAtTime(bars, from), i1 = indexAtTime(bars, to)
+    if (i0 === null || i1 === null || !(i1 > i0)) return false
+    this.view.setViewport({ i0, i1 })
+    return true
+  }
+
   /** One drawing as last painted (clipped to the plot) and the plot area, in the chart's pixels; null if it is not shown. */
   getDrawingGeometry (id: string): { geometry: DrawingGeometry, plot: DrawingBounds } | null {
     this.assertLive()
@@ -985,7 +1036,7 @@ export class EngineChart {
     if (this.frameId !== 0) this.win.cancelAnimationFrame(this.frameId)
     this.frameId = 0; this.inputs.clear(); this.frame = null; this.preview = null
     this.series.loadMore(() => {}); this.series.applyNewData([]); this.indicators.dispose()
-    this.indicatorListeners.clear(); this.layoutListeners.clear(); this.frameListeners.clear()
+    this.indicatorListeners.clear(); this.layoutListeners.clear(); this.frameListeners.clear(); this.crosshairListeners.clear()
     this.root.remove()
     this.canvas.width = this.canvas.height = this.drawingCanvas.width = this.drawingCanvas.height = this.cursorCanvas.width = this.cursorCanvas.height = 0
     const layers = [...this.layers]; this.layers.clear()
@@ -1012,7 +1063,11 @@ export class EngineChart {
    */
   private crosshairPoint (frame: EngineFrame): { x: number, y: number | null } | null {
     const x = this.cursorX, y = this.cursorY
-    if (x === null) return null
+    if (x === null) {
+      if (this.syncedTime === null) return null
+      const at = frame.project(this.syncedTime, frame.panes[0].scale.min)
+      return at === null ? null : { x: at.x, y: null }
+    }
     if (y === null) return { x, y: null }
     const price = frame.panes[0]
     if (this.activeTool !== null && this.magnetActive() && y >= 0 && y <= price.height) {
@@ -1050,7 +1105,7 @@ export class EngineChart {
     if (options.pointFigureBox !== undefined && !(Number.isFinite(options.pointFigureBox) && options.pointFigureBox > 0)) throw new RangeError('Point and figure box must be a positive finite price distance')
     if (options.gridLines !== undefined && !['horizontal', 'vertical', 'both', 'none'].includes(options.gridLines)) throw new RangeError('gridLines must be "horizontal", "vertical", "both" or "none"')
     if (options.lastPrice !== undefined && !['label-line', 'label', 'none'].includes(options.lastPrice)) throw new RangeError('lastPrice must be "label-line", "label" or "none"')
-    for (const key of ['highLowLines', 'highLowPins', 'colorByPreviousClose', 'averageLine', 'legend', 'legendCollapsed', 'showTimeAxis'] as const) {
+    for (const key of ['highLowLines', 'highLowPins', 'colorByPreviousClose', 'averageLine', 'legend', 'legendCollapsed', 'legendAmplitude', 'showTimeAxis'] as const) {
       if (options[key] !== undefined && typeof options[key] !== 'boolean') throw new TypeError(`${key} must be true or false`)
     }
     if (options.barOpacity !== undefined && !(Number.isFinite(options.barOpacity) && options.barOpacity >= 0.1 && options.barOpacity <= 1)) throw new RangeError('barOpacity must be a number from 0.1 to 1')
@@ -1116,7 +1171,18 @@ export class EngineChart {
     const pane = this.frame?.panes[0]
     if (pane === undefined) return undefined
     const digits = this.renderOptions.pricePrecision ?? pane.frame.pricePrecision ?? derivePrecision(pane.frame.snapshot.bars)
-    return price => pane.scale.label(price, digits)
+    const label = this.priceLabel(pane.scale)
+    return price => label(price, digits)
+  }
+
+  /**
+   * How the price pane writes a price: the host's `render.formatPrice` when the scale shows prices (linear or log),
+   * so an app's own number format (thousands separators) reaches the axis, the last-price tag and the pins as well as
+   * the legend; the scale's own label for a percentage scale, whose numbers are percentages and not prices.
+   */
+  private priceLabel (scale: PriceScale): (price: number, precision: number) => string {
+    const host = this.renderOptions.formatPrice
+    return host === undefined || this.layout.priceScale?.mode === 'percentage' ? scale.label : host
   }
 
   private flush (): void {
@@ -1182,7 +1248,7 @@ export class EngineChart {
       this.context.clearRect(0, 0, this.width, this.height)
       for (const [i, pane] of this.frame.panes.entries()) {
         this.context.save(); this.context.translate(0, pane.top)
-        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? pane.scale.label : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 })
+        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 })
         this.context.restore()
       }
       for (const layer of this.layers) {
@@ -1223,7 +1289,7 @@ export class EngineChart {
         this.cursorContext.save(); this.cursorContext.translate(0, pane.top)
         paintEngineCursor(this.cursorContext, pane.frame, crosshair.x, {
           ...this.renderOptions,
-          formatPrice: pane.scale.label,
+          formatPrice: i === 0 ? this.priceLabel(pane.scale) : pane.scale.label,
           showTimeAxis: i === this.frame.panes.length - 1,
           ...(local === undefined ? {} : { cursorY: inside ? local : null, cursorPrice: inside ? pane.scale.value(local) : null })
         })
@@ -1243,7 +1309,14 @@ export class EngineChart {
       if (this.lastCaption !== '') paintEngineLastCaption(this.cursorContext, this.frame.panes[0].frame, this.lastCaption, this.renderOptions)
       this.cursorContext.restore()
       this.cursorDirty = false; this.counters.cursorPaints++
-      this.onInspect?.(crosshair === null ? null : this.frame.inspect(crosshair.x))
+      // Only the pointer (or keyboard) crosshair is told, never one that is only mirrored.
+      const own = this.cursorX === null || crosshair === null ? null : this.frame.inspect(crosshair.x)
+      this.onInspect?.(own)
+      const told = own === null ? null : own.timestamp
+      if (told !== this.lastTold) {
+        this.lastTold = told
+        for (const listener of [...this.crosshairListeners]) { try { listener(told) } catch (error) { console.warn('[super-chart] Crosshair observer failed', error) } }
+      }
     }
     if (this.disposed || this.frame === null) return
     this.counters.frames++; this.counters.lastFrameMs = this.win.performance.now() - started

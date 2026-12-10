@@ -46,6 +46,15 @@ describe('legend', () => {
     expect(wrapped.length).toBe(2)
   })
 
+  it('adds the amplitude (high minus low over the previous close) only when asked, and not in the compact legend', () => {
+    expect(text(legendRows(frame, 1, {}, palette, 2, 900, measure))[0]).not.toContain('A ')
+    // bar 2: (13 - 10) / 11 = 27.27% of the close before it
+    expect(text(legendRows(frame, 1, { legendAmplitude: true }, palette, 2, 900, measure))[0]).toContain('A 27.27%')
+    // the first bar is measured against the close before the window (9): (12 - 9) / 9
+    expect(text(legendRows(frame, 0, { legendAmplitude: true }, palette, 2, 900, measure))[0]).toContain('A 33.33%')
+    expect(text(legendRows(frame, 1, { legendAmplitude: true }, palette, 2, 300, measure))[0]).not.toContain('A ')
+  })
+
   it('returns nothing for a position without a bar', () => {
     expect(legendRows(frame, 5, {}, palette, 2, 900, measure)).toEqual([])
   })

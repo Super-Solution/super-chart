@@ -9,8 +9,8 @@
     "ios": "expo run:ios"
   },
   "dependencies": {
-    "@supersolutions/super-chart-core": "file:./supersolutions-super-chart-core-0.21.1.tgz",
-    "@supersolutions/super-chart-react-native": "file:./supersolutions-super-chart-react-native-0.21.1.tgz",
+    "@supersolutions/super-chart-core": "file:./supersolutions-super-chart-core-0.22.0.tgz",
+    "@supersolutions/super-chart-react-native": "file:./supersolutions-super-chart-react-native-0.22.0.tgz",
     "expo": "~58.1.0",
     "react": "19.3.0",
     "react-native": "0.88.1",

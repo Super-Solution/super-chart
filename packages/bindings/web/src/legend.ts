@@ -63,6 +63,10 @@ export function legendRows (frame: EngineRenderFrame, index: number, options: En
     const diff = bar.close - previous, sign = diff > 0 ? '+' : diff < 0 ? '−' : ''
     head.push({ text: `${sign}${price(Math.abs(diff))} (${sign}${Math.abs(diff / previous * 100).toFixed(2)}%)`, color: dir, font: mono, gapBefore: 8 })
   }
+  if (options.legendAmplitude === true && !compact) {
+    const base = previous !== undefined && Number.isFinite(previous) && previous > 0 ? previous : bar.low
+    if (Number.isFinite(base) && base > 0) head.push({ text: 'A', color: p.muted, font: label, gapBefore: 8 }, { text: `${((bar.high - bar.low) / base * 100).toFixed(2)}%`, color: p.ink, font: mono, gapBefore: 2 })
+  }
   const spanWidth = (spans: readonly Span[]): number => spans.reduce((sum, span) => sum + (span.gapBefore ?? 0) + measure(span.font, span.text), 0)
   if (title.length > 0 && spanWidth(title) + 12 + spanWidth(head) <= availableWidth) rows.push([...title, ...head.map((span, i) => i === 0 ? { ...span, gapBefore: 12 } : span)])
   else { if (title.length > 0) rows.push(title); rows.push(head) }
