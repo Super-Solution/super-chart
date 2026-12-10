@@ -87,6 +87,8 @@ export interface EngineRenderOptions {
   legend?: boolean
   /** The legend's first words, usually "name · interval · exchange". The workspace sets it from the symbol; empty shows none. */
   legendTitle?: string
+  /** Add the bar's amplitude, high minus low as a share of the previous close (of the low when there is none), after the change. Skipped in the compact one-price legend. @default false */
+  legendAmplitude?: boolean
   /** Fold the legend's indicator rows into one line ("3 indicators"), keeping the quote row. Default false. */
   legendCollapsed?: boolean
   /** The folded line's words; `{count}` stands for the number of indicators. Default "{count} indicators". */
