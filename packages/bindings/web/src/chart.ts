@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, type PriceAxisOptions, resolvePriceAxis, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, type PriceAxisOptions, resolvePriceAxis, TickFader, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -167,6 +167,9 @@ export class EngineChart {
   private animating = false
   private frameDt = 1000 / 60
   private priceMoving = false
+  /** Per pane: price labels and grid lines that fade when a zoom changes the tick density. */
+  private readonly tickFaders = new Map<string, TickFader>()
+  private ticksFading = false
   private readonly speech: ReturnType<typeof attachChartSpeech>
   private readonly descriptions: ChartDescriptions
   private descriptionTimer: ReturnType<typeof setTimeout> | null = null
@@ -1160,7 +1163,8 @@ export class EngineChart {
       rendered = true
     } finally {
       this.draining = false
-      this.animating = rendered && (this.view.gliding || this.priceMoving)
+      // Fading labels count as animation too, so their fade uses the real time between frames (60, 120 or 144 Hz alike).
+      this.animating = rendered && (this.view.gliding || this.priceMoving || this.ticksFading)
       if (rendered && (this.animating || this.inputs.size > 0 || (this.width > 0 && this.height > 0 && (this.geometryDirty || this.paintDirty || this.drawingDirty || this.cursorDirty)))) this.schedule()
     }
   }
@@ -1253,17 +1257,25 @@ export class EngineChart {
       repainted = true
       this.context.setTransform(this.canvas.width / this.width, 0, 0, this.canvas.height / this.height, 0, 0)
       this.context.clearRect(0, 0, this.width, this.height)
+      const animateTicks = this.animates()
+      this.ticksFading = false
       for (const [i, pane] of this.frame.panes.entries()) {
+        let fader = this.tickFaders.get(pane.id)
+        if (fader === undefined) { fader = new TickFader(); this.tickFaders.set(pane.id, fader) }
+        if (fader.update(pane.frame.model.yTicks, pane.scale.tickStep, this.frameDt, animateTicks)) this.ticksFading = true
         this.context.save(); this.context.translate(0, pane.top)
-        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 })
+        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 }, fader)
         this.context.restore()
       }
+      if (this.tickFaders.size > this.frame.panes.length) for (const id of this.tickFaders.keys()) if (!this.frame.panes.some(pane => pane.id === id)) this.tickFaders.delete(id)
       for (const layer of this.layers) {
         this.context.save()
         try { layer.paint(this.context) } finally { this.context.restore() }
         if (this.disposed) return
       }
       this.paintDirty = false; this.counters.plotPaints++
+      // A label still fading needs another paint next tick (not a new frame).
+      if (this.ticksFading) this.paintDirty = true
     }
     if (this.drawingDirty) {
       repainted = true

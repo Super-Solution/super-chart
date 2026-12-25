@@ -105,3 +105,4 @@ export type { SwingPivot, SupportResistance, SupportResistanceLevel, SupportResi
 export * from './continuousViewport'
 export * from './motion'
 export * from './priceAxisZoom'
+export * from './tickFade'

@@ -1,4 +1,4 @@
-import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, futureBarTime, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType } from '@supersolutions/super-chart-core'
+import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, futureBarTime, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType, type TickFader } from '@supersolutions/super-chart-core'
 import { rectPainter, meanSpacing } from './rectPainter'
 import { paintPriceSeries } from './seriesRenderer'
 import { typicalPrice, halfBarWidth } from './geometry'
@@ -428,13 +428,20 @@ function paintSession (ctx: CanvasRenderingContext2D, m: FinancialChartModel, p:
  * No data or geometry is recalculated here; inspection and rendering use the same model.
  * Separate indicator panes use the same model and painter without candle geometry.
  */
+/** Reused across paints: the label heights drawn so far on one axis. */
+const LABEL_YS: number[] = []
+const FADE_PASSES = [true, false] as const
+
 export function paintEngineFrame (
   ctx: CanvasRenderingContext2D,
   frame: EngineRenderFrame,
-  options: EngineRenderOptions = {}
+  options: EngineRenderOptions = {},
+  /** The price ticks to draw with their opacity, when labels fade as the tick density changes; absent: `model.yTicks`, opaque. */
+  ticks?: Pick<TickFader, 'each'>
 ): void {
   const m = frame.model, g = m.geometry
   if (!ready(m)) return
+  const eachTick = ticks !== undefined ? (visit: (value: number, opacity: number, entering: boolean) => void) => { ticks.each(visit) } : (visit: (value: number, opacity: number, entering: boolean) => void) => { for (const tick of m.yTicks) visit(tick, 1, true) }
   const p = palette(options)
   const digits = precision(options.pricePrecision ?? frame.pricePrecision ?? derivePrecision(frame.snapshot.bars))
   const bars = frame.snapshot.bars
@@ -480,13 +487,26 @@ export function paintEngineFrame (
       // Price levels by default (time is read from the axis); `gridLines` adds the time ticks or removes either.
       const grid = options.gridLines ?? 'horizontal'
       ctx.strokeStyle = p.grid
-      ctx.beginPath()
       if (grid === 'horizontal' || grid === 'both') {
-        for (const tick of m.yTicks) {
+        // Lines of ticks that are fading in or out are stroked one by one at their opacity, after the opaque ones.
+        let fadingLines = false
+        ctx.beginPath()
+        eachTick((tick, opacity) => {
+          if (opacity < 1) { fadingLines = true; return }
           const y = Math.round(m.y(tick)) + 0.5
           ctx.moveTo(g.left, y); ctx.lineTo(g.right, y)
+        })
+        ctx.stroke()
+        if (fadingLines) {
+          eachTick((tick, opacity) => {
+            if (opacity >= 1) return
+            const y = Math.round(m.y(tick)) + 0.5
+            ctx.globalAlpha = opacity; ctx.beginPath(); ctx.moveTo(g.left, y); ctx.lineTo(g.right, y); ctx.stroke()
+          })
+          ctx.globalAlpha = 1
         }
       }
+      ctx.beginPath()
       if ((grid === 'vertical' || grid === 'both') && frame.indicatorPane !== true) {
         for (const tickX of timeTickXs(ctx, m, frame.snapshot, options)) { const x = Math.round(tickX) + 0.5; ctx.moveTo(x, g.top); ctx.lineTo(x, g.bottom) }
       }
@@ -643,12 +663,35 @@ export function paintEngineFrame (
     // Price labels never collide with each other or with the last-price tag.
     const strip = axisStrip(g)
     ctx.fillStyle = p.text; ctx.textAlign = strip.align
-    let previousY = -Infinity
-    for (const tick of [...m.yTicks].sort((a, b) => m.y(a) - m.y(b))) {
-      const y = m.y(tick)
-      if (y - previousY < 12 || (showLast && Math.abs(y - lastY) < 14)) continue
-      ctx.fillText(options.formatPrice?.(tick, digits) ?? tick.toFixed(digits), strip.textX, y, Math.max(1, strip.width - 10))
-      previousY = y
+    if (ticks === undefined) {
+      let previousY = -Infinity
+      for (const tick of [...m.yTicks].sort((a, b) => m.y(a) - m.y(b))) {
+        const y = m.y(tick)
+        if (y - previousY < 12 || (showLast && Math.abs(y - lastY) < 14)) continue
+        ctx.fillText(options.formatPrice?.(tick, digits) ?? tick.toFixed(digits), strip.textX, y, Math.max(1, strip.width - 10))
+        previousY = y
+      }
+    } else {
+      // Opaque labels first, by the same spacing rule, then arriving ones, then leaving ones: a fading label is drawn only where
+      // it clears every label drawn so far, so during a crossfade (a step of 20 becoming 25) the new labels win the space.
+      const drawn = LABEL_YS; drawn.length = 0
+      // A leaving label needs more room than the usual 12 px, so a crossfade never reads as two crowded columns of numbers.
+      const clear = (y: number, room = 12): boolean => {
+        if (showLast && Math.abs(y - lastY) < 14) return false
+        for (let i = 0; i < drawn.length; i++) if (Math.abs(drawn[i] - y) < room) return false
+        return true
+      }
+      const label = (tick: number, y: number): void => { ctx.fillText(options.formatPrice?.(tick, digits) ?? tick.toFixed(digits), strip.textX, y, Math.max(1, strip.width - 10)); drawn.push(y) }
+      eachTick((tick, opacity) => { if (opacity < 1) return; const y = m.y(tick); if (clear(y)) label(tick, y) })
+      for (const arriving of FADE_PASSES) {
+        eachTick((tick, opacity, entering) => {
+          if (opacity >= 1 || entering !== arriving) return
+          const y = m.y(tick)
+          if (!clear(y, arriving ? 12 : 22)) return
+          ctx.globalAlpha = opacity; label(tick, y)
+        })
+      }
+      ctx.globalAlpha = 1
     }
     if (m.hasRightAxis) {
       ctx.textAlign = 'left'

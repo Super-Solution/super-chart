@@ -16,6 +16,8 @@ export interface PriceScale {
   min: number
   max: number
   ticks: number[]
+  /** The step between ticks in the scale's own space (log on a log scale); it changes when the tick density does. */
+  tickStep: number
   y: (price: number) => number
   value: (y: number) => number
   label: (price: number, precision: number) => string
@@ -71,6 +73,7 @@ export function createPriceScale (values: readonly number[], top: number, bottom
     min: inverse(min),
     max: inverse(max),
     ticks,
+    tickStep: step,
     y,
     value,
     label: (price, precision) => mode === 'percentage' ? `${transform(price).toFixed(2)}%` : price.toFixed(precision)

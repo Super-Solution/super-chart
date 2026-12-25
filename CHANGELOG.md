@@ -11,6 +11,7 @@ history (`git log --oneline`, one commit per release). Nothing here is published
   - A flicked touch or pen drag on the axis coasts briefly after release (not a mouse; `inertia: false` turns it off).
   - A double-click on the axis, or Auto, eases from the hand-set range to the automatic one instead of jumping.
   - **The automatic price range no longer stops part-way.** Its easing step marked the frame for a rebuild and then cleared the mark, so the range froze after one step until the next tick or pan, then jumped the rest.
+  - **Price labels and their grid lines fade when a zoom changes the tick density** instead of popping: the in-between values leave over about 105 ms (ease-out) and new ones arrive over about 140 ms; labels that stay are opaque and move with the scale. A tick keeps its identity by value, a reversal mid-fade continues from its opacity (no flicker at a threshold), ticks that scroll in or out with an unchanged step appear at once, and reduced motion or `animation: false` shows them at once. Core exports `TickFader`; the time axis is unchanged (different tick code).
   - New chart option `priceAxis` (`PriceAxisOptions`, defaults in `DEFAULT_PRICE_AXIS`), and core exports the scale math (`AxisZoomGlide`, `dragAxisRange`, `normalizeWheelDelta`, `wheelKind`, `unpaddedRange`). The React Native axis drag uses the same drag gain.
 
 ## 0.22.0
