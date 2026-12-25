@@ -109,3 +109,75 @@ test("the host's formatPrice is asked for the price axis ticks, not only the leg
   expect(out.askedFromTicks).toBeGreaterThanOrEqual(3)
   expect(await pageErrors(page)).toEqual([])
 })
+
+test('linkCharts: panning one chart moves the others to the same time, and unlinking stops it', async ({ page }) => {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const a = H.mount({ id: 'link-a' }), b = H.mount({ id: 'link-b' })
+    const charts = [await H.ready(a.pro), await H.ready(b.pro)]
+    ;(window as any).__link = { charts, unlink: H.SC.linkCharts(charts) }
+  })
+  const ranges = async (): Promise<Array<{ from: number, to: number }>> => await page.evaluate(() => (window as any).__link.charts.map((chart: any) => chart.getVisibleTimeRange()))
+  const box = (await page.locator('#link-a canvas').first().boundingBox())!
+  const drag = async (by: number): Promise<void> => {
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.3 + by, box.y + box.height * 0.4, { steps: 8 })
+    await page.waitForTimeout(200)
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+  }
+  const start = await ranges()
+  await drag(300)
+  const [a, b] = await ranges()
+  expect(a.from).toBeLessThan(start[0].from)
+  expect(Math.abs(b.from - a.from)).toBeLessThan(60_000)
+  expect(Math.abs(b.to - a.to)).toBeLessThan(60_000)
+  await page.evaluate(() => { (window as any).__link.unlink() })
+  await drag(200)
+  const after = await ranges()
+  expect(after[0].from).toBeLessThan(a.from)
+  expect(after[1].from).toBe(b.from)
+  expect(await pageErrors(page)).toEqual([])
+})
+
+test('the search box offers three ways to compare, and a spread gets its own pane', async ({ page }) => {
+  await openHarness(page)
+  await page.evaluate(async () => {
+    const { H } = window as any
+    const { pro } = H.mount({ id: 'compare', feed: { search: [{ ticker: 'SUPER-USDT', exchange: 'OTHER', pricePrecision: 2 }] } })
+    await H.ready(pro)
+    ;(window as any).__compare = pro
+  })
+  await page.locator('button', { hasText: 'Compare symbol' }).evaluate((button: HTMLElement) => { button.click() })
+  const spread = page.getByRole('button', { name: 'Spread %' })
+  await expect(page.getByRole('button', { name: 'Relative move' })).toHaveAttribute('aria-pressed', 'true')
+  await spread.click()
+  await expect(spread).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('.sc-search-result', { hasText: 'OTHER' }).click()
+  await expect.poll(async () => await page.evaluate(() => (window as any).__compare.listCompares().map((item: any) => item.mode))).toEqual(['spread'])
+  expect(await pageErrors(page)).toEqual([])
+})
+
+test('a short container fits when --sc-min-height is lowered, and keeps the old minimum otherwise', async ({ page }) => {
+  await openHarness(page)
+  const heights = await page.evaluate(async () => {
+    const { H } = window as any
+    const short = (id: string, min?: string): HTMLElement => {
+      const box = document.createElement('div')
+      box.style.cssText = 'width:600px;height:220px'
+      if (min !== undefined) box.style.setProperty('--sc-min-height', min)
+      document.getElementById('charts')!.appendChild(box)
+      H.mount({ id, chart: { container: box } })
+      return box
+    }
+    const usual = short('short-usual'), lowered = short('short-lowered', '160px')
+    await H.sleep(300)
+    const height = (box: HTMLElement): number => box.querySelector<HTMLElement>('.sc-workspace')!.getBoundingClientRect().height
+    return { usual: height(usual), lowered: height(lowered) }
+  })
+  expect(heights.usual).toBe(280)
+  expect(heights.lowered).toBe(220)
+  expect(await pageErrors(page)).toEqual([])
+})

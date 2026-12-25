@@ -41,4 +41,9 @@ describe('workspace document price scale', () => {
     expect(parseWorkspaceDocument(withScale({ lockBarRatio: true })).layout.priceScale?.lockBarRatio).toBe(true)
     expect(() => parseWorkspaceDocument(withScale({ lockBarRatio: 'yes' }))).toThrow()
   })
+  it('saves the percentage base', () => {
+    expect(parseWorkspaceDocument(withScale({ mode: 'percentage', base: 1_700_000_000_000 })).layout.priceScale?.base).toBe(1_700_000_000_000)
+    expect(parseWorkspaceDocument(withScale({ mode: 'percentage', base: 'visible' })).layout.priceScale?.base).toBe('visible')
+    expect(() => parseWorkspaceDocument(withScale({ mode: 'percentage', base: 'first' }))).toThrow()
+  })
 })
