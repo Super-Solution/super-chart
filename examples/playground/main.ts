@@ -59,6 +59,7 @@ function mount (): void {
   workspace.on('loadResult', result => { statusLine.textContent = 'symbol' in result ? `${result.status}: ${result.symbol.ticker} ${result.period.text}` : 'by' in result ? `${result.status} by ${result.by.symbol.ticker} ${result.by.period.text}` : result.status })
   workspace.on('marketChange', change => { state.symbol = change.requested.symbol; state.period = change.requested.period; sync() })
   workspace.annotations.setDimming({ focus: focusState.dim, lead: focusState.lead })
+  workspace.annotations.setDrawIn({ duration: focusState.duration, stagger: focusState.stagger })
   workspace.onAnnotationHover(hit => { hoverLine.textContent = hit === null ? 'Hover a mark on the chart.' : `Hovering ${hit.key}${hit.group !== undefined ? ` (step ${hit.group})` : ''}` })
 }
 
@@ -163,7 +164,7 @@ const STEPS = [
   { group: 'trend', title: 'Step 3 · trend' },
   { group: 'plan', title: 'Step 4 · plan' }
 ] as const
-const focusState = { dim: 0.22, lead: 0.55 }
+const focusState = { dim: 0.22, lead: 0.55, duration: 560, stagger: 160 }
 let stepTimers: number[] = []
 function agentMarks (): EngineAnnotationSpec[] {
   const bars = workspace.getBars()
@@ -192,7 +193,7 @@ function agentMarks (): EngineAnnotationSpec[] {
 function showAgentMarks (groups: readonly string[] | null = null): void {
   const marks = agentMarks()
   if (marks.length === 0) { statusLine.textContent = 'Agent marks need 90 loaded bars'; return }
-  const result = workspace.annotations.setAnnotations(AGENT_LAYER, groups === null ? marks : marks.filter(mark => groups.includes(mark.group!)))
+  const result = workspace.annotations.setAnnotations(AGENT_LAYER, groups === null ? marks : marks.filter(mark => groups.includes(mark.group!)), { animate: true })
   if (result.rejected.length > 0) statusLine.textContent = `rejected: ${result.rejected.map(r => `${r.key} ${r.code}`).join(', ')}`
 }
 function drawStepByStep (): void {
@@ -217,7 +218,7 @@ const phrase = (text: string, enter: () => void): HTMLElement => {
 const lastBars = (count: number): { from: number, to: number } => { const bars = workspace.getBars(); return { from: bars[Math.max(0, bars.length - count)].timestamp, to: bars[bars.length - 1].timestamp } }
 const hoverLine = el('small', { textContent: 'Hover a mark on the chart.' })
 group('Agent marks (focus)',
-  el('div', { className: 'row' }, button('Show all marks', () => { showAgentMarks() }), button('Draw step by step', drawStepByStep),
+  el('div', { className: 'row' }, button('Show all marks', () => { workspace.annotations.clearAnnotations(AGENT_LAYER); showAgentMarks() }), button('Draw step by step', drawStepByStep),
     button('Clear', () => { for (const timer of stepTimers) window.clearTimeout(timer); workspace.annotations.setLeadGroup(null); workspace.annotations.clearAnnotations(AGENT_LAYER) })),
   el('p', { className: 'answer' },
     'Price is making ', phrase('lower highs and lower lows', pointAt({ groups: ['structure'] })), ' under the ', phrase('range high', pointAt(['range-high'])),
@@ -226,6 +227,8 @@ group('Agent marks (focus)',
     phrase('entry zone', pointAt(['entry'])), ' with the ', phrase('plan', pointAt({ groups: ['plan'] })), ' (stop above the lower high, T1 and T2 below).'),
   range('Others while focused (%)', 0, 100, focusState.dim * 100, value => { focusState.dim = value / 100; workspace.annotations.setDimming({ focus: focusState.dim }) }),
   range('Older steps while drawing (%)', 0, 100, focusState.lead * 100, value => { focusState.lead = value / 100; workspace.annotations.setDimming({ lead: focusState.lead }) }),
+  range('Draw-in per mark (ms)', 0, 1500, focusState.duration, value => { focusState.duration = value; workspace.annotations.setDrawIn({ duration: value }) }),
+  range('Gap between marks (ms)', 0, 600, focusState.stagger, value => { focusState.stagger = value; workspace.annotations.setDrawIn({ stagger: value }) }),
   hoverLine
 )
 

@@ -19,7 +19,8 @@ history (`git log --oneline`, one commit per release). Nothing here is published
   - New optional spec field `group` (one step of an analysis, one trade plan). `setEmphasis` also takes `{ keys, groups }`. A highlighted range (`setRangeHighlight`) dims the marks outside it. The chat plugin's `ref:` links get the dimming without a change.
   - `setLeadGroup(group, layer?)` lets the newest group read first while an agent is still drawing; the others stay at 55% (`leadDim`). `setDimming({ focus, lead })` changes both at runtime.
   - Focused marks paint last and place their labels first, so they keep their spot and the others move aside. `hitTest(x, y)` finds the mark under a point (its label first, then the nearest line or marker, then the smallest band).
-  - The playground has an "Agent marks (focus)" section: a four-step crowded analysis, an answer whose phrases point at its marks, step-by-step drawing, and sliders for both opacities.
+  - **Marks draw in the way a hand draws them** with `setAnnotations(layer, specs, { animate: true })`: a band grows from its first anchor's corner to the opposite one as if dragged, a level runs out both ways from its anchor, a trend runs from its first point to its second and on along its extension, a box or path grows along its length, a marker pops with a small overshoot, and the words fade in as the shape lands. A glowing tip rides each growing edge. Every frame is painted (`requestAnimationFrame`), only keys new to the layer draw in, one after another (`drawIn: { duration: 560, stagger: 160 }`, `setDrawIn` at runtime, `isDrawingIn()`), and reduced motion shows them at once. The chat plugin's `chart_annotate` draws the agent's new marks in; restoring a card shows them at once.
+  - The playground has an "Agent marks (focus)" section: a four-step crowded analysis, an answer whose phrases point at its marks, step-by-step drawing, and sliders for both opacities and the draw-in timing.
 
 ## 0.22.0
 

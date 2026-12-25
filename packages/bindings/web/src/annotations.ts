@@ -90,6 +90,19 @@ export interface EngineAnnotationsOptions {
   focusDim?: number
   /** How opaque the marks outside the lead group stay (`setLeadGroup`), while nothing is focused: 0 to 1. Default 0.55. */
   leadDim?: number
+  /** How marks passed with `setAnnotations(..., { animate: true })` draw in. */
+  drawIn?: EngineAnnotationDrawIn
+}
+/**
+ * The draw-in of new marks, as a hand would draw them: a band grows from its first anchor's corner to the opposite one, a
+ * level runs out both ways from its anchor, a line runs from its first anchor to its second, a marker pops, and words
+ * fade in as the shape lands. A glowing tip rides the growing edge. Reduced motion shows marks at once.
+ */
+export interface EngineAnnotationDrawIn {
+  /** Milliseconds one mark takes. Default 560. */
+  readonly duration?: number
+  /** Milliseconds between the starts of marks in one call. Default 160. */
+  readonly stagger?: number
 }
 
 /** Explicit host-resource bounds. Exceeding a document bound leaves its previous contents intact. */
@@ -177,6 +190,42 @@ function opacity (value: unknown, fallback: number, name: string): number {
   if (value === undefined) return fallback
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) throw new RangeError(`Annotation ${name} must be a number from 0 to 1`)
   return value
+}
+/** The first `fraction` of a polyline's length. */
+function partialPolyline (points: ReadonlyArray<{ x: number, y: number }>, fraction: number): Array<{ x: number, y: number }> {
+  const lengths = points.slice(1).map((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y))
+  let left = lengths.reduce((sum, length) => sum + length, 0) * fraction
+  const out = [points[0]]
+  for (let i = 0; i < lengths.length; i++) {
+    if (left >= lengths[i]) { out.push(points[i + 1]); left -= lengths[i]; continue }
+    const t = lengths[i] === 0 ? 0 : left / lengths[i]
+    out.push({ x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t })
+    break
+  }
+  return out
+}
+const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
+/** A drag that settles: quick out of the start, gentle into place. */
+const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3
+const easeInOutCubic = (t: number): number => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+/** A small overshoot, for a marker that lands. */
+const easeOutBack = (t: number): number => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2 }
+const nowMs = (): number => typeof performance !== 'undefined' ? performance.now() : Date.now()
+function drawInTiming (value: EngineAnnotationDrawIn | undefined, fallback: { duration: number, stagger: number }): { duration: number, stagger: number } {
+  const duration = value?.duration ?? fallback.duration, stagger = value?.stagger ?? fallback.stagger
+  if (!Number.isFinite(duration) || duration < 0 || duration > 10000 || !Number.isFinite(stagger) || stagger < 0 || stagger > 10000) throw new RangeError('Annotation drawIn duration and stagger must be from 0 to 10000 ms')
+  return { duration, stagger }
+}
+/** The part of the segment a→b inside the rectangle, as parameters along it, or null when it misses (Liang–Barsky). */
+function clipSegment (ax: number, ay: number, bx: number, by: number, bounds: EngineAnnotationBounds): { t0: number, t1: number } | null {
+  let t0 = 0, t1 = 1
+  const dx = bx - ax, dy = by - ay
+  for (const [p, q] of [[-dx, ax - bounds.left], [dx, bounds.right - ax], [-dy, ay - bounds.top], [dy, bounds.bottom - ay]] as const) {
+    if (p === 0) { if (q < 0) return null; continue }
+    const r = q / p
+    if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r } else { if (r < t0) return null; if (r < t1) t1 = r }
+  }
+  return { t0, t1 }
 }
 /** Distance from a point to a segment, in pixels. */
 function segmentDistance (px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
@@ -277,6 +326,12 @@ export class EngineAnnotations implements EngineLayer {
   private paintAlpha = 1
   /** Where each label chip landed in the last paint, so a pointer over a label finds its mark. */
   private labelBoxes: Array<{ id: string, left: number, right: number, top: number, bottom: number }> = []
+  /** Marks drawing in: when each starts, by id. */
+  private readonly entering = new Map<string, number>()
+  private drawIn: { duration: number, stagger: number }
+  private animationFrame: number | null = null
+  /** The growing tips of the marks drawing in, collected while painting. */
+  private tips: Array<{ x: number, y: number, color: string }> = []
   private range: EngineAnnotationRange | null = null
   private version = 0
   private disposed = false
@@ -291,6 +346,7 @@ export class EngineAnnotations implements EngineLayer {
     this.onChange = options.onChange
     this.focusDim = opacity(options.focusDim, 0.22, 'focusDim')
     this.leadDim = opacity(options.leadDim, 0.55, 'leadDim')
+    this.drawIn = drawInTiming(options.drawIn, { duration: 560, stagger: 160 })
     this.snapshot = Object.freeze({ version: 0, symbol: this.symbol, bounds: null, annotations: Object.freeze([]) })
   }
 
@@ -342,7 +398,11 @@ export class EngineAnnotations implements EngineLayer {
   /** Every kind this layer accepts: the three it paints itself, then each template by name. */
   listKinds (): readonly string[] { return Object.freeze([...KINDS, ...this.templates.keys()]) }
 
-  setAnnotations (layer: string, specs: readonly EngineAnnotationSpec[], options: { symbol?: string } = {}): EngineSetAnnotationsResult {
+  /**
+   * Replaces a layer's marks. With `animate`, the marks whose keys are new to the layer draw in (see `drawIn`), one after
+   * another in the order given; marks that stay or change are not redrawn.
+   */
+  setAnnotations (layer: string, specs: readonly EngineAnnotationSpec[], options: { symbol?: string, animate?: boolean } = {}): EngineSetAnnotationsResult {
     this.assertLive()
     named(layer, ENGINE_ANNOTATION_LIMITS.keyLength, 'layer')
     if (!Array.isArray(specs) || specs.length > ENGINE_ANNOTATION_LIMITS.entriesPerLayer) throw new RangeError('Annotation layer document exceeds its bound')
@@ -364,6 +424,11 @@ export class EngineAnnotations implements EngineLayer {
       applied.push(annotationId(layer, key))
     }
     if (old.length === next.length && old.every((spec, i) => spec === next[i])) return result(applied, rejected)
+    if (options.animate === true && !this.reducedMotion()) {
+      const start = nowMs()
+      let index = 0
+      for (const spec of next) if (!priorByKey.has(spec.key)) this.entering.set(annotationId(layer, spec.key), start + index++ * this.drawIn.stagger)
+    }
     if (next.length > 0) {
       if (priorLayers === undefined && this.scopes.size >= ENGINE_ANNOTATION_LIMITS.scopes) throw new RangeError('Annotation scope limit reached; clear an unused scope')
       if (!priorLayers?.has(layer) && (priorLayers?.size ?? 0) >= ENGINE_ANNOTATION_LIMITS.layersPerScope) throw new RangeError('Annotation layer limit reached')
@@ -420,31 +485,44 @@ export class EngineAnnotations implements EngineLayer {
       context.beginPath(); context.rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top); context.clip()
       context.lineWidth = 1.5
       // Focused marks paint last, so a dimmed band never washes over the one being read.
+      const tips: typeof this.tips = []
+      this.tips = tips
       for (const annotation of this.paintOrder(annotations)) {
         if (annotation.status !== 'visible') continue
+        const progress = this.entryProgress(annotation)
+        if (progress <= 0) continue
         this.paintAlpha = this.alphaOf(annotation)
-        this.applyTone(context, annotation)
+        const tone = this.applyTone(context, annotation)
         const emphasised = this.isEmphasised(annotation)
         if (emphasised) { context.shadowColor = colors(this.currentTheme).violet; context.shadowBlur = 10; context.lineWidth = 3 }
         // The assistant's marks are dashed, so they never pass for the person's own drawings.
         context.setLineDash([4, 3])
         if (annotation.figures !== undefined) {
-          this.paintFigures(context, annotation, bounds, emphasised)
+          this.paintFigures(context, annotation, bounds, emphasised, progress)
         } else if (annotation.spec.kind === 'level' && annotation.point !== undefined) {
           const y = Math.round(annotation.point.y) + 0.5
-          context.beginPath(); context.moveTo(bounds.left, y); context.lineTo(bounds.right, y); context.stroke()
+          // Drawing in, the line runs out both ways from where it was placed.
+          const e = easeOutCubic(progress)
+          const origin = Math.max(bounds.left, Math.min(bounds.right, annotation.point.x))
+          const left = origin - (origin - bounds.left) * e, right = origin + (bounds.right - origin) * e
+          context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke()
+          if (progress < 1) tips.push({ x: right, y, color: tone }, { x: left, y, color: tone })
         } else if (annotation.spec.kind === 'zone' && annotation.rect !== undefined) {
-          const rect = annotation.rect
+          // Drawing in, the band grows from its first anchor's corner to the opposite one, as if dragged out.
+          const rect = progress < 1 ? this.grownRect(annotation, annotation.rect, easeInOutCubic(progress), tips, tone) : annotation.rect
           if (annotation.spec.color === undefined) context.fillStyle = zoneFill(annotation.spec, this.currentTheme)
-          else context.globalAlpha = 0.12 * this.paintAlpha
+          context.globalAlpha = (annotation.spec.color === undefined ? 1 : 0.12) * this.paintAlpha * (0.35 + 0.65 * progress)
           context.fillRect(rect.x, rect.y, rect.width, rect.height); context.globalAlpha = this.paintAlpha
           context.lineWidth = 1; context.strokeRect(Math.round(rect.x) + 0.5, Math.round(rect.y) + 0.5, Math.round(rect.width), Math.round(rect.height)); context.lineWidth = 1.5
         } else if (annotation.point !== undefined) {
-          context.fillStyle = context.strokeStyle; diamond(context, annotation.point.x, annotation.point.y, emphasised ? 7 : 4.5)
+          const scale = progress < 1 ? Math.max(0, easeOutBack(progress)) : 1
+          context.fillStyle = context.strokeStyle; diamond(context, annotation.point.x, annotation.point.y, (emphasised ? 7 : 4.5) * scale)
         }
         if (emphasised) { context.shadowBlur = 0; context.shadowColor = 'transparent'; context.lineWidth = 1.5 }
       }
       this.paintAlpha = 1; context.globalAlpha = 1
+      this.paintTips(context, tips)
+      this.scheduleDrawIn()
       this.paintRange(context, bounds)
       const ghost = this.ghost, source = ghost === null ? undefined : annotations.find(item => item.id === ghost.id)
       if (ghost !== null && source !== undefined) {
@@ -499,7 +577,10 @@ export class EngineAnnotations implements EngineLayer {
       // Focused marks place their words first, so they keep their own spot and the others move aside.
       for (const annotation of this.labelOrder(annotations)) {
         if (annotation.status !== 'visible') continue
-        this.paintAlpha = this.alphaOf(annotation)
+        // Words arrive as the shape lands.
+        const words = clamp01((this.entryProgress(annotation) - 0.55) / 0.45)
+        if (words <= 0) continue
+        this.paintAlpha = this.alphaOf(annotation) * words
         const tone = this.applyTone(context, annotation)
         const alpha = this.paintAlpha
         if (annotation.figures !== undefined) {
@@ -626,7 +707,9 @@ export class EngineAnnotations implements EngineLayer {
 
   dispose (): void {
     if (this.disposed) return
-    this.disposed = true; this.scopes.clear(); this.frame = null; this.symbol = null
+    this.disposed = true; this.scopes.clear(); this.frame = null; this.symbol = null; this.entering.clear()
+    if (this.animationFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.animationFrame)
+    this.animationFrame = null
     this.project()
   }
 
@@ -686,6 +769,65 @@ export class EngineAnnotations implements EngineLayer {
     const prices = found.spec.anchors.map(anchor => anchor.price).filter((price): price is number => price !== undefined)
     const span = { from: Math.min(...times), to: Math.max(...times), status: found.status }
     return Object.freeze(prices.length === found.spec.anchors.length ? { ...span, low: Math.min(...prices), high: Math.max(...prices) } : span)
+  }
+
+  /** Changes how long a mark takes to draw in and the gap between marks of one call, in milliseconds. */
+  setDrawIn (drawIn: EngineAnnotationDrawIn): void {
+    this.assertLive()
+    this.drawIn = drawInTiming(drawIn, this.drawIn)
+  }
+
+  /** Whether any mark is still drawing in. */
+  isDrawingIn (): boolean { return this.entering.size > 0 }
+
+  private reducedMotion (): boolean {
+    try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
+  }
+
+  /** 0 before a mark's draw-in starts, 1 once drawn (and for every mark that never drew in). */
+  private entryProgress (annotation: EngineProjectedAnnotation): number {
+    const start = this.entering.get(annotation.id)
+    if (start === undefined) return 1
+    const progress = this.drawIn.duration <= 0 ? 1 : clamp01((nowMs() - start) / this.drawIn.duration)
+    return progress
+  }
+
+  /** Keeps painting while marks draw in, one frame at a time, and forgets the ones that have landed. */
+  private scheduleDrawIn (): void {
+    if (this.entering.size === 0 || this.animationFrame !== null || this.disposed) return
+    const now = nowMs()
+    for (const [id, start] of this.entering) if (now - start >= this.drawIn.duration + 50) this.entering.delete(id)
+    if (this.entering.size === 0) { this.onChange?.(); return }
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16) as unknown as number
+    this.animationFrame = raf(() => { this.animationFrame = null; if (!this.disposed) this.onChange?.() })
+  }
+
+  /** The part of `rect` grown so far from the corner nearest the mark's first anchor. */
+  private grownRect (annotation: EngineProjectedAnnotation, rect: EngineAnnotationRectangle, e: number, tips: Array<{ x: number, y: number, color: string }>, color: string): EngineAnnotationRectangle {
+    const anchor = annotation.spec.anchors[0]
+    const start = this.frame?.project(anchor.time, anchor.price ?? 0)
+    const right = rect.x + rect.width, bottom = rect.y + rect.height
+    const fromRight = start != null && Number.isFinite(start.x) && Math.abs(start.x - right) < Math.abs(start.x - rect.x)
+    const fromBottom = start != null && Number.isFinite(start.y) && Math.abs(start.y - bottom) < Math.abs(start.y - rect.y)
+    const cornerX = fromRight ? right : rect.x, cornerY = fromBottom ? bottom : rect.y
+    const tipX = cornerX + ((fromRight ? rect.x : right) - cornerX) * e, tipY = cornerY + ((fromBottom ? rect.y : bottom) - cornerY) * e
+    tips.push({ x: tipX, y: tipY, color })
+    return { x: Math.min(cornerX, tipX), y: Math.min(cornerY, tipY), width: Math.abs(tipX - cornerX), height: Math.abs(tipY - cornerY) }
+  }
+
+  /** The pen: a small glowing dot at each growing edge. */
+  private paintTips (context: CanvasRenderingContext2D, tips: ReadonlyArray<{ x: number, y: number, color: string }>): void {
+    if (tips.length === 0) return
+    context.save()
+    try {
+      context.setLineDash([])
+      for (const tip of tips) {
+        context.shadowColor = tip.color; context.shadowBlur = 12
+        context.fillStyle = tip.color; context.beginPath(); context.arc(tip.x, tip.y, 3.5, 0, Math.PI * 2); context.fill()
+        context.shadowBlur = 0; context.fillStyle = colors(this.currentTheme).surface
+        context.beginPath(); context.arc(tip.x, tip.y, 1.5, 0, Math.PI * 2); context.fill()
+      }
+    } finally { context.restore() }
   }
 
   private isEmphasised (annotation: EngineProjectedAnnotation): boolean {
@@ -830,21 +972,33 @@ export class EngineAnnotations implements EngineLayer {
     return Object.freeze({ ...base, status: visible ? 'visible' : 'offscreen', ...(visible ? { figures } : {}) })
   }
 
-  private paintFigures (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised = false): void {
+  private paintFigures (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised = false, progress = 1): void {
+    const e = easeOutCubic(progress)
     for (const figure of annotation.figures ?? []) {
       if (figure.type === 'text') continue
-      this.figureColor(context, figure.color, figure.tone, annotation)
+      const color = this.figureColor(context, figure.color, figure.tone, annotation)
       context.setLineDash(figure.dash === undefined ? [4, 3] : figure.dash === 'solid' ? [] : [...figure.dash]); context.lineWidth = (figure.width ?? 1.5) + (emphasised ? 1.5 : 0)
       if (figure.type === 'line') {
         let { from, to } = figure
         const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy)
         if (length === 0) continue
         const reach = 2 * Math.hypot(bounds.right - bounds.left, bounds.bottom - bounds.top) / length
+        if (progress < 1) {
+          // Drawing in, the line runs from its first point to its second, then on along its extension, inside the plot.
+          const end = figure.extend === 'right' || figure.extend === 'both' ? { x: to.x + dx * reach, y: to.y + dy * reach } : to
+          const visible = clipSegment(from.x, from.y, end.x, end.y, bounds)
+          if (visible === null) continue
+          const t0 = Math.max(0, visible.t0), t = t0 + (visible.t1 - t0) * e
+          const head = { x: from.x + (end.x - from.x) * t, y: from.y + (end.y - from.y) * t }
+          context.beginPath(); context.moveTo(from.x + (end.x - from.x) * t0, from.y + (end.y - from.y) * t0); context.lineTo(head.x, head.y); context.stroke()
+          this.tips.push({ x: head.x, y: head.y, color })
+          continue
+        }
         if (figure.extend === 'right' || figure.extend === 'both') to = { x: to.x + dx * reach, y: to.y + dy * reach }
         if (figure.extend === 'both') from = { x: from.x - dx * reach, y: from.y - dy * reach }
         context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke()
       } else if (figure.type === 'marker') {
-        const size = figure.size ?? 4.5
+        const size = (figure.size ?? 4.5) * (progress < 1 ? Math.max(0, easeOutBack(progress)) : 1)
         context.beginPath()
         if (figure.shape === 'circle') context.arc(figure.x, figure.y, size, 0, Math.PI * 2)
         else if (figure.shape === 'triangle-up') { context.moveTo(figure.x, figure.y - size); context.lineTo(figure.x + size, figure.y + size); context.lineTo(figure.x - size, figure.y + size); context.closePath() }
@@ -853,12 +1007,18 @@ export class EngineAnnotations implements EngineLayer {
         context.setLineDash([]); context.fill()
       } else {
         context.beginPath()
-        if (figure.type === 'rect') context.rect(figure.x, figure.y, figure.width, figure.height)
-        else {
-          figure.points.forEach((point, index) => { if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y) })
-          if (figure.closed === true || (figure.fillOpacity ?? 0) > 0) context.closePath()
+        if (figure.type === 'rect') {
+          // Drawing in, a box grows from its top-left corner to the opposite one.
+          const g = progress < 1 ? easeInOutCubic(progress) : 1
+          context.rect(figure.x, figure.y, figure.width * g, figure.height * g)
+          if (progress < 1) this.tips.push({ x: figure.x + figure.width * g, y: figure.y + figure.height * g, color })
+        } else {
+          const points = progress < 1 ? partialPolyline(figure.points, e) : figure.points
+          if (progress < 1 && points.length > 0) this.tips.push({ ...points[points.length - 1], color })
+          points.forEach((point, index) => { if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y) })
+          if (progress >= 1 && (figure.closed === true || (figure.fillOpacity ?? 0) > 0)) context.closePath()
         }
-        if ((figure.fillOpacity ?? 0) > 0) { context.globalAlpha = figure.fillOpacity! * this.paintAlpha; context.fill(); context.globalAlpha = this.paintAlpha }
+        if ((figure.fillOpacity ?? 0) > 0 && (figure.type === 'rect' || progress >= 1)) { context.globalAlpha = figure.fillOpacity! * this.paintAlpha; context.fill(); context.globalAlpha = this.paintAlpha }
         if (figure.stroke !== false) context.stroke()
       }
     }

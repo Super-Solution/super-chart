@@ -173,6 +173,9 @@ While a link points at a mark or a range, every other mark dims (`focusDim`, def
 sentence means on a crowded chart. Hovering a mark on the chart itself does the same (`attachAnnotationFocus`, on by
 default in the workspace), lighting the mark's `group` when it has one.
 
+Marks that `chart_annotate` adds draw in one after another (a band is dragged out from a corner, a line runs from its
+first point to its second); a remounted card shows its marks at once. Reduced motion shows them at once too.
+
 ### Protocol 0.3.0
 
 The reference shapes and the four new kinds come from `@supersolutions/super-protocol` 0.3.0, which the plugin
