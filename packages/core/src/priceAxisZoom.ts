@@ -9,7 +9,7 @@ import type { PriceScaleMode } from './model/priceScale'
 
 /** Tuning of price-axis scaling. Every field has a default; see `DEFAULT_PRICE_AXIS`. */
 export interface PriceAxisOptions {
-  /** Zoom per pixel of mouse-wheel or trackpad scroll: a 100 px notch scales the range by `exp(100 * wheelGain)`. Default 0.0015 (about 16% a notch). */
+  /** Zoom per pixel of mouse-wheel or trackpad scroll: a 100 px notch scales the range by `exp(100 * wheelGain)`. Default 0.002 (about 18% a notch). */
   wheelGain?: number
   /** Zoom per pixel of a trackpad pinch (ctrl+wheel, whose deltas are a few pixels each). Default 0.01. */
   pinchGain?: number
@@ -34,7 +34,7 @@ export interface PriceAxisOptions {
 }
 
 export const DEFAULT_PRICE_AXIS: Readonly<Required<PriceAxisOptions>> = Object.freeze({
-  wheelGain: 0.0015,
+  wheelGain: 0.002,
   pinchGain: 0.01,
   dragGain: 2,
   maxWheelDelta: 240,

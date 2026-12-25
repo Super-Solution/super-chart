@@ -210,7 +210,7 @@ so many small moves equal one long one). Zooming in and out by the same distance
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `wheelGain` | 0.0015 | Zoom per pixel of wheel or trackpad scroll: a 100 px notch scales by about 16%. |
+| `wheelGain` | 0.002 | Zoom per pixel of wheel or trackpad scroll: a 100 px notch scales by about 18%. |
 | `pinchGain` | 0.01 | Zoom per pixel of a trackpad pinch (ctrl+wheel). |
 | `dragGain` | 2 | Zoom per plot height of axis drag: the whole height scales by e^2. Down zooms out. |
 | `maxWheelDelta` | 240 | One wheel event counts as at most this many pixels. |

@@ -52,10 +52,10 @@ test('wheel notches, a trackpad stream, an axis drag and a double-click change t
   }
 
   await page.mouse.move(axis.x, axis.y)
-  // Three mouse notches up: about 16% each, glided over several frames, the price under the pointer fixed.
+  // Three mouse notches up: about 18% each, glided over several frames, the price under the pointer fixed.
   const notches = await record(async () => { for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(80) } })
   smooth(notches, -1, 0.1)
-  expect(notches.last / notches.first).toBeCloseTo(Math.exp(-0.45), 2)
+  expect(notches.last / notches.first).toBeCloseTo(Math.exp(-0.6), 2)
   const drift = Math.max(...notches.anchors) - Math.min(...notches.anchors)
   expect(drift / notches.first).toBeLessThan(0.002)
 
@@ -71,7 +71,7 @@ test('wheel notches, a trackpad stream, an axis drag and a double-click change t
     })
   })
   smooth(stream, -1, 0.03)
-  expect(stream.last / stream.first).toBeCloseTo(Math.exp(-160 * 0.0015), 2)
+  expect(stream.last / stream.first).toBeCloseTo(Math.exp(-160 * 0.002), 2)
 
   // A line-mode wheel (Firefox) counts 16 px a line: three lines are one 48 px step.
   await fit()
@@ -79,7 +79,7 @@ test('wheel notches, a trackpad stream, an axis drag and a double-click change t
     await page.evaluate(() => { const a = (window as any).__axis; a.root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: a.x, clientY: a.y, deltaY: 3, deltaMode: 1 })) })
   })
   smooth(lines, 1, 0.05)
-  expect(lines.last / lines.first).toBeCloseTo(Math.exp(48 * 0.0015), 2)
+  expect(lines.last / lines.first).toBeCloseTo(Math.exp(48 * 0.002), 2)
 
   // Dragging the axis down 150 px scales by exp(2 * 150 / plot height), however many moves it takes.
   await fit()
