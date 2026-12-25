@@ -30,6 +30,7 @@ import type { Datafeed, DatafeedSubscribeCallback, HistoryRequest, Period, Symbo
 import type { ChartDataPort, HistoryLoadRequest } from './chartPort'
 import { createRuntimeEnvironment, type LoaderEnv } from './loaderEnvironment'
 import { TickCoalescer } from './coalesce'
+import { correctionIndex, sameBarValues, LIVE_CORRECTION_BARS } from './liveCorrection'
 import { HistoryCache, historyKey, mergeKind, type HistoryCacheOptions } from './historyCache'
 import { decideUnit, normalizeBars, olderThan, type BarIssues, type TimeUnit } from './normalizeBars'
 import { prependReplay, replayApply, replayAtEnd, replayBars, startReplay, stepReplay, tickReplay, type ReplayState } from './replay'
@@ -640,7 +641,8 @@ export class DataLoader {
     // else (no cache, a gap, or an answer that does not line up, e.g. a mock
     // feed re-anchored to "now") replaces the data as before.
     if (cachedBars !== null && cachedBars.length > 0 && mergeKind(cachedBars, bars) === 'tail') {
-      const cutoff = cachedBars[cachedBars.length - 1].timestamp
+      // From a few bars back: the chart corrects the recently closed ones and leaves unchanged bars alone.
+      const cutoff = cachedBars[Math.max(0, cachedBars.length - 1 - LIVE_CORRECTION_BARS)].timestamp
       const tail = bars.filter(bar => bar.timestamp >= cutoff)
       if (chart.updateDataBatch !== undefined) {
         chart.updateDataBatch(tail, this._more)
@@ -818,7 +820,7 @@ export class DataLoader {
     }
     const last = this._coalescer.lastTs() ?? lastTimestamp(this._chart)
     if (last !== undefined && bar.timestamp < last) {
-      this._warnOnce('late', '[super-chart] a live bar older than the newest bar was ignored (klinecharts cannot update an older bar in place).')
+      this._correct(bar)
       return
     }
     if (last !== undefined && !this._sparse && this._isGap(last, bar.timestamp) && this._canSync()) {
@@ -826,6 +828,21 @@ export class DataLoader {
       return
     }
     this._coalescer.push(bar)
+  }
+
+  /**
+   * A live bar behind the newest one: the final values of a bar that just closed. What is pending is applied first so
+   * the bar it names is on the chart, and order is kept.
+   */
+  private _correct (bar: MarketBar): void {
+    this._coalescer.flush()
+    const list = this._chart?.getDataList() ?? []
+    const at = correctionIndex(list, bar.timestamp)
+    if (at < 0) {
+      this._warnOnce('late', `[super-chart] a live bar older than the last ${LIVE_CORRECTION_BARS + 1} bars was ignored.`)
+      return
+    }
+    if (!sameBarValues(list[at], bar)) this._applyTicks([bar])
   }
 
   private _applyTicks (bars: MarketBar[]): void {

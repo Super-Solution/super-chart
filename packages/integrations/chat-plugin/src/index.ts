@@ -475,9 +475,10 @@ export function createChartChatPlugin (options: ChartChatPluginOptions = {}): Ch
         const target = symbol as SymbolInfo
         if (action === 'add') await chart.workspace.addCompare(target)
         else {
-          const key = symbolKey(target), found = chart.workspace.listCompares().find(item => symbolKey(item.symbol) === key)
-          if (found === undefined) throw new Error(`${target.ticker} is not overlaid on this chart`)
-          chart.workspace.removeCompare(found.id)
+          // The reader may have added the same market more than one way (same price, spread): take all of them off.
+          const key = symbolKey(target), found = chart.workspace.listCompares().filter(item => symbolKey(item.symbol) === key)
+          if (found.length === 0) throw new Error(`${target.ticker} is not overlaid on this chart`)
+          for (const item of found) chart.workspace.removeCompare(item.id)
         }
         return { chartId: chart.id, compares: chart.workspace.listCompares().map(item => item.symbol) }
       }

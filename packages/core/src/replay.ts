@@ -4,6 +4,7 @@
 // chart. Live ticks and scrolled-back history go into `full` while a replay
 // runs, so exiting shows everything that arrived meanwhile.
 
+import { correctionIndex } from './liveCorrection'
 import type { MarketBar } from './types'
 
 export interface ReplayState {
@@ -39,7 +40,11 @@ export function mergeBar (list: readonly MarketBar[], bar: MarketBar): readonly 
     next[next.length - 1] = bar
     return next
   }
-  return list
+  const at = correctionIndex(list, bar.timestamp)
+  if (at < 0) return list
+  const next = list.slice()
+  next[at] = bar
+  return next
 }
 
 /** A replay over `bars` starting at `at` (default: 60% of the way in); null if too short. */

@@ -22,6 +22,7 @@
  * - Replay needs the real bars: `truncateData` answers `false` while a style is on.
  */
 import type { ChartDataPort } from './chartPort'
+import { correctionIndex, sameBarValues } from './liveCorrection'
 import type { MarketBar } from './types'
 import {
   averageTrueRange, assertSourceBar, createDerivedBuilder, realiseMarks,
@@ -61,8 +62,8 @@ export function createDerivedSeriesPort (target: ChartDataPort, onSizeChange?: (
     if (size !== previous) onSizeChange?.()
   }
 
-  /** Derive the whole history from scratch and give the chart all of it. */
-  const reset = (): void => {
+  /** Derive the whole history from scratch into `shown`. */
+  const derive = (): void => {
     builder = null; before = null
     shown.length = 0
     if (style !== null && raw.length > 0) {
@@ -77,7 +78,27 @@ export function createDerivedSeriesPort (target: ChartDataPort, onSizeChange?: (
       realiseMarks(raw, fresh.snapshot(), 0, shown)
       builder = fresh; before = saved
     }
+  }
+
+  /** Derive the whole history from scratch and give the chart all of it. */
+  const reset = (): void => {
+    derive()
     target.applyNewData(shown, false)
+  }
+
+  /**
+   * Take in a correction of a recently closed bar. Marks after it depend on it, so the history is derived again, and only
+   * what differs is sent (the view stays where it was). True when a bar actually changed.
+   */
+  const correct = (bar: MarketBar): boolean => {
+    const at = correctionIndex(raw, bar.timestamp)
+    if (at < 0 || sameBarValues(raw[at], bar)) return false
+    assertSourceBar(bar, at > 0 ? raw[at - 1].timestamp : -Infinity)
+    raw[at] = { ...bar }
+    const previous = shown.slice()
+    derive()
+    publish(previous, 0)
+    return true
   }
 
   const send = (bars: MarketBar[]): void => {
@@ -106,7 +127,11 @@ export function createDerivedSeriesPort (target: ChartDataPort, onSizeChange?: (
       // Nothing to resume from: take the bars in and derive everything once.
       for (const bar of bars) {
         const last = raw[raw.length - 1]
-        if (last !== undefined && bar.timestamp < last.timestamp) continue
+        if (last !== undefined && bar.timestamp < last.timestamp) {
+          const at = correctionIndex(raw, bar.timestamp)
+          if (at >= 0) { assertSourceBar(bar, at > 0 ? raw[at - 1].timestamp : -Infinity); raw[at] = { ...bar } }
+          continue
+        }
         const replacing = last !== undefined && bar.timestamp === last.timestamp
         // A bad bar is refused before it can enter the history, so one bad tick cannot spoil every later one.
         assertSourceBar(bar, last === undefined ? -Infinity : replacing ? (raw.length > 1 ? raw[raw.length - 2].timestamp : -Infinity) : last.timestamp)
@@ -117,6 +142,11 @@ export function createDerivedSeriesPort (target: ChartDataPort, onSizeChange?: (
       reset()
       return
     }
+    // Corrections of closed bars come first in a batch (bars are oldest first); each re-derives from the start.
+    let start = 0
+    while (start < bars.length && bars[start].timestamp < raw[raw.length - 1].timestamp) correct(bars[start++])
+    if (start > 0) bars = bars.slice(start)
+    if (bars.length === 0 || builder === null || before === null) return
     const from = before.length
     let touched = false
     try {

@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, type PriceAxisOptions, resolvePriceAxis, TickFader, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, type EngineRenderFrame, type PriceAxisOptions, resolvePriceAxis, TickFader, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -13,6 +13,7 @@ import { DrawingImageRenderer } from './drawingMedia'
 import { snapToBar } from './magnet'
 import { attachPoweredBy, type PoweredByBadge } from './badge'
 import { indexAtTime, timeAtIndex } from './timeIndex'
+import { paneFigure } from './legend'
 
 export type CursorMode = 'cross' | 'dot' | 'arrow'
 const CURSOR_MODES: readonly CursorMode[] = ['cross', 'dot', 'arrow']
@@ -78,6 +79,12 @@ export interface EngineConfiguration {
   indicators: readonly EngineIndicatorSpec[]
   drawingsJson: string
   mode: CandleMode
+}
+
+/** Axis labels of an indicator pane: the figure's own `format` (a unit, a sign), else plain numbers; `precision` rounds values, not ticks. */
+function indicatorTickLabel (frame: EngineRenderFrame): (value: number) => string {
+  const format = paneFigure(frame)?.format
+  return value => format === undefined ? String(Number(value.toPrecision(6))) : String(format(value))
 }
 
 function copyLayout (layout: EngineLayout): EngineLayout {
@@ -146,6 +153,10 @@ export class EngineChart {
   private readonly frameListeners = new Set<() => void>()
   private readonly crosshairListeners = new Set<(timestamp: number | null) => void>()
   private lastTold: number | null = null
+  private readonly rangeListeners = new Set<(range: { from: number, to: number }) => void>()
+  private navigationsSeen = 0
+  /** True while `setVisibleTimeRange` moves the view, which is not told to `onVisibleTimeRange`. */
+  private mirroringRange = false
   /** A crosshair put there by the host (`setSyncedCrosshair`), shown only while the pointer is not on this chart. */
   private syncedTime: number | null = null
   private indicatorNoticeQueued = false
@@ -266,6 +277,7 @@ export class EngineChart {
     this.unsubscribers.push(this.view.subscribe(() => {
       const snapshot = this.view.getSnapshot(), previous = this.frame?.snapshot
       this.keepBarRatio(snapshot.viewport.i1 - snapshot.viewport.i0)
+      this.tellVisibleRange()
       // Offscreen appends can change total length without changing visible pixels.
       if (previous === undefined || snapshot.viewport !== previous.viewport || snapshot.bars !== previous.bars || snapshot.ma20 !== previous.ma20 || snapshot.ema21 !== previous.ema21) {
         this.geometryDirty = true
@@ -403,6 +415,17 @@ export class EngineChart {
     const updated = this.indicators.update(id, changes)
     if (updated) { this.scaleHeld = new Map(); this.geometryDirty = true; this.schedule(); this.notifyIndicators() }
     return updated
+  }
+
+  /**
+   * Runs one indicator's calculation again on the next frame. For a custom calculation that reads something besides the
+   * bars (another market, a server's signal): call this when that changes. False when there is no such instance.
+   */
+  invalidateIndicator (id: string): boolean {
+    this.assertLive()
+    const found = this.indicators.invalidateInstance(id)
+    if (found) { this.geometryDirty = true; this.schedule() }
+    return found
   }
 
   listIndicators (): ReturnType<EngineIndicators['list']> { return this.indicators.list() }
@@ -717,9 +740,33 @@ export class EngineChart {
     this.assertLive()
     const frame = this.frame
     if (frame === null || frame.snapshot.bars.length === 0) return null
-    const view = frame.snapshot.viewport
+    return this.timeRangeOf(frame.snapshot.viewport)
+  }
+
+  private timeRangeOf (view: { readonly i0: number, readonly i1: number }): { from: number, to: number } | null {
     const bars = this.series.getDataList(), from = timeAtIndex(bars, view.i0), to = timeAtIndex(bars, view.i1)
     return from === null || to === null ? null : { from, to }
+  }
+
+  /**
+   * Told the time the plot shows when the view is moved: by the person (drag, wheel, keys, a range button) or by this
+   * chart's own navigation. Not told for bars arriving, a resize, or a range set with `setVisibleTimeRange`, so two charts
+   * can follow each other without an echo (the counterpart of `onCrosshair`). See `linkCharts`.
+   */
+  onVisibleTimeRange (listener: (range: { from: number, to: number }) => void): () => void {
+    this.assertLive(); this.rangeListeners.add(listener)
+    return () => { this.rangeListeners.delete(listener) }
+  }
+
+  private tellVisibleRange (): void {
+    if (this.view.navigations === this.navigationsSeen) return
+    this.navigationsSeen = this.view.navigations
+    if (this.mirroringRange || this.rangeListeners.size === 0) return
+    const range = this.timeRangeOf(this.view.getSnapshot().viewport)
+    if (range === null) return
+    for (const listener of [...this.rangeListeners]) {
+      try { listener({ ...range }) } catch (error) { this.win.console.warn('Visible range listener failed', error) }
+    }
   }
 
   /**
@@ -732,7 +779,8 @@ export class EngineChart {
     if (!Number.isFinite(from) || !Number.isFinite(to) || !(to > from)) return false
     const bars = this.series.getDataList(), i0 = indexAtTime(bars, from), i1 = indexAtTime(bars, to)
     if (i0 === null || i1 === null || !(i1 > i0)) return false
-    this.view.setViewport({ i0, i1 })
+    this.mirroringRange = true
+    try { this.view.setViewport({ i0, i1 }) } finally { this.mirroringRange = false }
     return true
   }
 
@@ -1264,7 +1312,7 @@ export class EngineChart {
         if (fader === undefined) { fader = new TickFader(); this.tickFaders.set(pane.id, fader) }
         if (fader.update(pane.frame.model.yTicks, pane.scale.tickStep, this.frameDt, animateTicks)) this.ticksFading = true
         this.context.save(); this.context.translate(0, pane.top)
-        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 }, fader)
+        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : indicatorTickLabel(pane.frame), showTimeAxis: i === this.frame.panes.length - 1 }, fader)
         this.context.restore()
       }
       if (this.tickFaders.size > this.frame.panes.length) for (const id of this.tickFaders.keys()) if (!this.frame.panes.some(pane => pane.id === id)) this.tickFaders.delete(id)

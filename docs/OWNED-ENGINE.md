@@ -338,7 +338,8 @@ advertised. Hosts must migrate explicitly before upgrading.
 The shell has basic labeled controls and chart keyboard navigation, but full
 localization and keyboard pane/axis editing remain future work. Drawings outside
 loaded data use edge intervals, not a session calendar. Percentage scaling uses
-the first loaded raw close as its reference.
+the raw close of the leftmost bar in view as its reference, or of the bar at
+`priceScale.base`.
 
 Custom formulas and optional catalog definitions still fully recalculate on
    changed data; their SC aliases do not yet reuse the default incremental

@@ -78,8 +78,10 @@ export interface Period {
  * What subscribe() hands the datafeed. Call it with the latest bar, or with an
  * array of bars (oldest first), for example the previous bar's final values
  * and the new bar when one closes. Bars are snapshots: each replaces the bar
- * with the same timestamp, and nothing is merged. A bar older than the chart's
- * newest bar is ignored (klinecharts cannot change an older bar in place).
+ * with the same timestamp, and nothing is merged. The newest bar and the two
+ * closed before it can be replaced, so a final high or low that arrives after
+ * the next bar has opened still lands; an older bar, or an older time that
+ * names no loaded bar, is ignored.
  */
 export type DatafeedSubscribeCallback = (data: MarketBar | MarketBar[]) => void
 

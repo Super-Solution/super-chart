@@ -7,7 +7,7 @@ const DARK = WORKSPACE_THEMES.dark.chrome
 
 /** Scoped DOM chrome; host styles can override --sc-* tokens without changing Canvas. */
 export const WORKSPACE_STYLE = `
-.sc-workspace{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:280px;box-sizing:border-box;background:var(--sc-background,${DARK.background});color:var(--sc-text,${DARK.text});font:var(--sc-font-size,13px)/1.4 var(--sc-font,${FONT_SANS});color-scheme:var(--sc-color-scheme,${DARK.colorScheme});isolation:isolate}
+.sc-workspace{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:var(--sc-min-height,280px);box-sizing:border-box;background:var(--sc-background,${DARK.background});color:var(--sc-text,${DARK.text});font:var(--sc-font-size,13px)/1.4 var(--sc-font,${FONT_SANS});color-scheme:var(--sc-color-scheme,${DARK.colorScheme});isolation:isolate}
 .sc-workspace{--sc-search-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5'/%3E%3C/svg%3E")}
 .sc-workspace{--sc-icon-chart:${iconMask('chart')};--sc-icon-indicators:${iconMask('indicators')};--sc-icon-objects:${iconMask('objects')};--sc-icon-more:${iconMask('more')}}
 .sc-workspace *, .sc-workspace *::before, .sc-workspace *::after{box-sizing:border-box}
@@ -60,8 +60,8 @@ export const WORKSPACE_STYLE = `
 .sc-workspace .sc-indicator-editor>.sc-field:first-child,.sc-workspace .sc-actions{grid-column:1/-1}
 .sc-workspace .sc-actions{display:flex;gap:6px;flex-wrap:wrap}
 .sc-workspace .sc-hint{color:var(--sc-muted,${DARK.muted});margin:4px 0}
-.sc-workspace .sc-body{position:relative;display:flex;flex:1;min-height:160px;min-width:0}
-.sc-workspace .sc-stage{position:relative;flex:1;min-height:160px;min-width:0}
+.sc-workspace .sc-body{position:relative;display:flex;flex:1;min-height:max(0px,calc(var(--sc-min-height,280px) - 120px));min-width:0}
+.sc-workspace .sc-stage{position:relative;flex:1;min-height:max(0px,calc(var(--sc-min-height,280px) - 120px));min-width:0}
 .sc-workspace .sc-rail{display:flex;flex-direction:column;justify-content:space-between;gap:4px;flex:none;width:var(--sc-rail-width,48px);padding:4px;border-right:1px solid var(--sc-border,${DARK.divider});background:var(--sc-toolbar-background,${DARK.toolbar});overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--sc-border,${DARK.divider}) transparent}
 .sc-workspace .sc-rail{--sc-rail-fade:var(--sc-toolbar-background,${DARK.toolbar});background:linear-gradient(var(--sc-rail-fade) 30%,transparent) top/100% 28px no-repeat local,linear-gradient(transparent,var(--sc-rail-fade) 70%) bottom/100% 28px no-repeat local,radial-gradient(farthest-side at 50% 0,rgba(128,128,128,.45),transparent) top/100% 8px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,rgba(128,128,128,.45),transparent) bottom/100% 8px no-repeat scroll,var(--sc-toolbar-background,${DARK.toolbar})}
 .sc-workspace .sc-rail-list,.sc-workspace .sc-rail-foot{display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -119,6 +119,8 @@ export const WORKSPACE_STYLE = `
 .sc-workspace .sc-panel-header h2{font:inherit;font-size:14px;font-weight:600;margin:0}
 .sc-workspace .sc-search{z-index:10}
 .sc-workspace .sc-search-input{width:100%;font-size:14px;min-height:36px}
+.sc-workspace .sc-compare-modes{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.sc-workspace .sc-compare-modes[hidden]{display:none}
 .sc-workspace .sc-search-status{font-size:11px;color:var(--sc-muted,${DARK.muted});padding:9px 0;min-height:32px}
 .sc-workspace .sc-search-results{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .sc-workspace .sc-search-results li+li{margin-top:4px}
