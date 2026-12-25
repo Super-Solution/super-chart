@@ -1,6 +1,7 @@
 import {
   ANNOTATION_TEMPLATE_LIMITS, ANNOTATION_TEMPLATE_NAME, BUILT_IN_ANNOTATION_TEMPLATES,
   axisStrip, derivePrecision, ENGINE_RENDER_THEMES,
+  DEFAULT_DRAW_IN, drawInBox, drawInCorners, drawInEaseOut, drawInLine, drawInMarkerScale, drawInPolyline, drawInWords, resolveDrawIn,
   type AnnotationFigure, type AnnotationParams, type AnnotationTemplate, type EngineFrame
 } from '@supersolutions/super-chart-core'
 import type { EngineLayer } from './layer'
@@ -191,42 +192,8 @@ function opacity (value: unknown, fallback: number, name: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) throw new RangeError(`Annotation ${name} must be a number from 0 to 1`)
   return value
 }
-/** The first `fraction` of a polyline's length. */
-function partialPolyline (points: ReadonlyArray<{ x: number, y: number }>, fraction: number): Array<{ x: number, y: number }> {
-  const lengths = points.slice(1).map((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y))
-  let left = lengths.reduce((sum, length) => sum + length, 0) * fraction
-  const out = [points[0]]
-  for (let i = 0; i < lengths.length; i++) {
-    if (left >= lengths[i]) { out.push(points[i + 1]); left -= lengths[i]; continue }
-    const t = lengths[i] === 0 ? 0 : left / lengths[i]
-    out.push({ x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t })
-    break
-  }
-  return out
-}
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
-/** A drag that settles: quick out of the start, gentle into place. */
-const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3
-const easeInOutCubic = (t: number): number => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
-/** A small overshoot, for a marker that lands. */
-const easeOutBack = (t: number): number => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2 }
 const nowMs = (): number => typeof performance !== 'undefined' ? performance.now() : Date.now()
-function drawInTiming (value: EngineAnnotationDrawIn | undefined, fallback: { duration: number, stagger: number }): { duration: number, stagger: number } {
-  const duration = value?.duration ?? fallback.duration, stagger = value?.stagger ?? fallback.stagger
-  if (!Number.isFinite(duration) || duration < 0 || duration > 10000 || !Number.isFinite(stagger) || stagger < 0 || stagger > 10000) throw new RangeError('Annotation drawIn duration and stagger must be from 0 to 10000 ms')
-  return { duration, stagger }
-}
-/** The part of the segment a→b inside the rectangle, as parameters along it, or null when it misses (Liang–Barsky). */
-function clipSegment (ax: number, ay: number, bx: number, by: number, bounds: EngineAnnotationBounds): { t0: number, t1: number } | null {
-  let t0 = 0, t1 = 1
-  const dx = bx - ax, dy = by - ay
-  for (const [p, q] of [[-dx, ax - bounds.left], [dx, bounds.right - ax], [-dy, ay - bounds.top], [dy, bounds.bottom - ay]] as const) {
-    if (p === 0) { if (q < 0) return null; continue }
-    const r = q / p
-    if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r } else { if (r < t0) return null; if (r < t1) t1 = r }
-  }
-  return { t0, t1 }
-}
 /** Distance from a point to a segment, in pixels. */
 function segmentDistance (px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy
@@ -346,7 +313,7 @@ export class EngineAnnotations implements EngineLayer {
     this.onChange = options.onChange
     this.focusDim = opacity(options.focusDim, 0.22, 'focusDim')
     this.leadDim = opacity(options.leadDim, 0.55, 'leadDim')
-    this.drawIn = drawInTiming(options.drawIn, { duration: 560, stagger: 160 })
+    this.drawIn = resolveDrawIn(options.drawIn, DEFAULT_DRAW_IN)
     this.snapshot = Object.freeze({ version: 0, symbol: this.symbol, bounds: null, annotations: Object.freeze([]) })
   }
 
@@ -502,20 +469,20 @@ export class EngineAnnotations implements EngineLayer {
         } else if (annotation.spec.kind === 'level' && annotation.point !== undefined) {
           const y = Math.round(annotation.point.y) + 0.5
           // Drawing in, the line runs out both ways from where it was placed.
-          const e = easeOutCubic(progress)
+          const e = drawInEaseOut(progress)
           const origin = Math.max(bounds.left, Math.min(bounds.right, annotation.point.x))
           const left = origin - (origin - bounds.left) * e, right = origin + (bounds.right - origin) * e
           context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke()
           if (progress < 1) tips.push({ x: right, y, color: tone }, { x: left, y, color: tone })
         } else if (annotation.spec.kind === 'zone' && annotation.rect !== undefined) {
           // Drawing in, the band grows from its first anchor's corner to the opposite one, as if dragged out.
-          const rect = progress < 1 ? this.grownRect(annotation, annotation.rect, easeInOutCubic(progress), tips, tone) : annotation.rect
+          const rect = progress < 1 ? this.grownRect(annotation, annotation.rect, progress, tips, tone) : annotation.rect
           if (annotation.spec.color === undefined) context.fillStyle = zoneFill(annotation.spec, this.currentTheme)
           context.globalAlpha = (annotation.spec.color === undefined ? 1 : 0.12) * this.paintAlpha * (0.35 + 0.65 * progress)
           context.fillRect(rect.x, rect.y, rect.width, rect.height); context.globalAlpha = this.paintAlpha
           context.lineWidth = 1; context.strokeRect(Math.round(rect.x) + 0.5, Math.round(rect.y) + 0.5, Math.round(rect.width), Math.round(rect.height)); context.lineWidth = 1.5
         } else if (annotation.point !== undefined) {
-          const scale = progress < 1 ? Math.max(0, easeOutBack(progress)) : 1
+          const scale = drawInMarkerScale(progress)
           context.fillStyle = context.strokeStyle; diamond(context, annotation.point.x, annotation.point.y, (emphasised ? 7 : 4.5) * scale)
         }
         if (emphasised) { context.shadowBlur = 0; context.shadowColor = 'transparent'; context.lineWidth = 1.5 }
@@ -578,7 +545,7 @@ export class EngineAnnotations implements EngineLayer {
       for (const annotation of this.labelOrder(annotations)) {
         if (annotation.status !== 'visible') continue
         // Words arrive as the shape lands.
-        const words = clamp01((this.entryProgress(annotation) - 0.55) / 0.45)
+        const words = drawInWords(this.entryProgress(annotation))
         if (words <= 0) continue
         this.paintAlpha = this.alphaOf(annotation) * words
         const tone = this.applyTone(context, annotation)
@@ -774,7 +741,7 @@ export class EngineAnnotations implements EngineLayer {
   /** Changes how long a mark takes to draw in and the gap between marks of one call, in milliseconds. */
   setDrawIn (drawIn: EngineAnnotationDrawIn): void {
     this.assertLive()
-    this.drawIn = drawInTiming(drawIn, this.drawIn)
+    this.drawIn = resolveDrawIn(drawIn, this.drawIn)
   }
 
   /** Whether any mark is still drawing in. */
@@ -802,17 +769,14 @@ export class EngineAnnotations implements EngineLayer {
     this.animationFrame = raf(() => { this.animationFrame = null; if (!this.disposed) this.onChange?.() })
   }
 
-  /** The part of `rect` grown so far from the corner nearest the mark's first anchor. */
-  private grownRect (annotation: EngineProjectedAnnotation, rect: EngineAnnotationRectangle, e: number, tips: Array<{ x: number, y: number, color: string }>, color: string): EngineAnnotationRectangle {
+  /** The part of `rect` dragged out so far from the corner nearest the mark's first anchor. */
+  private grownRect (annotation: EngineProjectedAnnotation, rect: EngineAnnotationRectangle, progress: number, tips: Array<{ x: number, y: number, color: string }>, color: string): EngineAnnotationRectangle {
     const anchor = annotation.spec.anchors[0]
-    const start = this.frame?.project(anchor.time, anchor.price ?? 0)
-    const right = rect.x + rect.width, bottom = rect.y + rect.height
-    const fromRight = start != null && Number.isFinite(start.x) && Math.abs(start.x - right) < Math.abs(start.x - rect.x)
-    const fromBottom = start != null && Number.isFinite(start.y) && Math.abs(start.y - bottom) < Math.abs(start.y - rect.y)
-    const cornerX = fromRight ? right : rect.x, cornerY = fromBottom ? bottom : rect.y
-    const tipX = cornerX + ((fromRight ? rect.x : right) - cornerX) * e, tipY = cornerY + ((fromBottom ? rect.y : bottom) - cornerY) * e
-    tips.push({ x: tipX, y: tipY, color })
-    return { x: Math.min(cornerX, tipX), y: Math.min(cornerY, tipY), width: Math.abs(tipX - cornerX), height: Math.abs(tipY - cornerY) }
+    const start = this.frame?.project(anchor.time, anchor.price ?? 0) ?? null
+    const { from, to } = drawInCorners(rect, start)
+    const grown = drawInBox(from, to, progress)
+    tips.push({ ...grown.tip, color })
+    return grown.rect
   }
 
   /** The pen: a small glowing dot at each growing edge. */
@@ -973,7 +937,6 @@ export class EngineAnnotations implements EngineLayer {
   }
 
   private paintFigures (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised = false, progress = 1): void {
-    const e = easeOutCubic(progress)
     for (const figure of annotation.figures ?? []) {
       if (figure.type === 'text') continue
       const color = this.figureColor(context, figure.color, figure.tone, annotation)
@@ -986,19 +949,17 @@ export class EngineAnnotations implements EngineLayer {
         if (progress < 1) {
           // Drawing in, the line runs from its first point to its second, then on along its extension, inside the plot.
           const end = figure.extend === 'right' || figure.extend === 'both' ? { x: to.x + dx * reach, y: to.y + dy * reach } : to
-          const visible = clipSegment(from.x, from.y, end.x, end.y, bounds)
-          if (visible === null) continue
-          const t0 = Math.max(0, visible.t0), t = t0 + (visible.t1 - t0) * e
-          const head = { x: from.x + (end.x - from.x) * t, y: from.y + (end.y - from.y) * t }
-          context.beginPath(); context.moveTo(from.x + (end.x - from.x) * t0, from.y + (end.y - from.y) * t0); context.lineTo(head.x, head.y); context.stroke()
-          this.tips.push({ x: head.x, y: head.y, color })
+          const drawn = drawInLine(from, end, progress, bounds)
+          if (drawn === null) continue
+          context.beginPath(); context.moveTo(drawn.from.x, drawn.from.y); context.lineTo(drawn.to.x, drawn.to.y); context.stroke()
+          this.tips.push({ ...drawn.to, color })
           continue
         }
         if (figure.extend === 'right' || figure.extend === 'both') to = { x: to.x + dx * reach, y: to.y + dy * reach }
         if (figure.extend === 'both') from = { x: from.x - dx * reach, y: from.y - dy * reach }
         context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke()
       } else if (figure.type === 'marker') {
-        const size = (figure.size ?? 4.5) * (progress < 1 ? Math.max(0, easeOutBack(progress)) : 1)
+        const size = (figure.size ?? 4.5) * drawInMarkerScale(progress)
         context.beginPath()
         if (figure.shape === 'circle') context.arc(figure.x, figure.y, size, 0, Math.PI * 2)
         else if (figure.shape === 'triangle-up') { context.moveTo(figure.x, figure.y - size); context.lineTo(figure.x + size, figure.y + size); context.lineTo(figure.x - size, figure.y + size); context.closePath() }
@@ -1009,11 +970,13 @@ export class EngineAnnotations implements EngineLayer {
         context.beginPath()
         if (figure.type === 'rect') {
           // Drawing in, a box grows from its top-left corner to the opposite one.
-          const g = progress < 1 ? easeInOutCubic(progress) : 1
-          context.rect(figure.x, figure.y, figure.width * g, figure.height * g)
-          if (progress < 1) this.tips.push({ x: figure.x + figure.width * g, y: figure.y + figure.height * g, color })
+          if (progress < 1) {
+            const grown = drawInBox({ x: figure.x, y: figure.y }, { x: figure.x + figure.width, y: figure.y + figure.height }, progress)
+            context.rect(grown.rect.x, grown.rect.y, grown.rect.width, grown.rect.height)
+            this.tips.push({ ...grown.tip, color })
+          } else context.rect(figure.x, figure.y, figure.width, figure.height)
         } else {
-          const points = progress < 1 ? partialPolyline(figure.points, e) : figure.points
+          const points = progress < 1 ? drawInPolyline(figure.points, progress) : figure.points
           if (progress < 1 && points.length > 0) this.tips.push({ ...points[points.length - 1], color })
           points.forEach((point, index) => { if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y) })
           if (progress >= 1 && (figure.closed === true || (figure.fillOpacity ?? 0) > 0)) context.closePath()
