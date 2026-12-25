@@ -1,4 +1,4 @@
-import { buildEngineFrame, type EngineFrame, type EngineLayout, type FrameIndicator, type MarketBar, type PriceScaleOptions } from '@supersolutions/super-chart-core'
+import { DEFAULT_PRICE_AXIS, buildEngineFrame, type EngineFrame, type EngineLayout, type FrameIndicator, type MarketBar, type PriceScaleOptions } from '@supersolutions/super-chart-core'
 
 
 /** Each side keeps one plot width, at exactly the visible bar pitch and price scale. */
@@ -25,7 +25,8 @@ export function dragPriceRange (range: readonly [number, number], fractionFromLo
   const lo = log ? Math.log(range[0]) : range[0], hi = log ? Math.log(range[1]) : range[1]
   const fraction = Math.max(0, Math.min(1, fractionFromLow))
   const center = lo + fraction * (hi - lo)
-  const factor = Math.exp(Math.max(-4, Math.min(4, 2 * delta / Math.max(1, height))))
+  // The same gain as a web axis drag (core `PriceAxisOptions.dragGain`), always from the range at the touch.
+  const factor = Math.exp(Math.max(-4, Math.min(4, DEFAULT_PRICE_AXIS.dragGain * delta / Math.max(1, height))))
   const a = center + (lo - center) * factor, b = center + (hi - center) * factor
   const next = [log ? Math.exp(a) : a, log ? Math.exp(b) : b] as const
   return Number.isFinite(next[0]) && Number.isFinite(next[1]) && next[0] < next[1] && (!log || next[0] > 0) ? next : range

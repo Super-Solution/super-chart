@@ -1,5 +1,5 @@
 import { attachChartSpeech, barReadoutText, chartSummaryText, defaultBar, defaultSummary, priceDigits, type ChartDescriptions } from './a11y'
-import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
+import { RealtimeSeries, RealtimeView, derivePrecision, axisStrip, indicatorShortName, normalizeBars, normalizeBar, ENGINE_CHART_TYPES, buildEngineFrame, validateEngineLayout, type ScaleEnvelopes, type MotionOptions, resolveMotion, type PriceAxisOptions, resolvePriceAxis, TickFader, prefersReducedMotion, validatePriceScale, EngineIndicators, DrawingStore, DRAWING_TYPES, projectDrawing, viewportLimitsForWidth, openingBarsForWidth, financialGeometry, type CandleMode, type MarketBar, type ChartDataPort, type EngineRenderOptions, type EngineFrame, type EngineLayout, type EngineInspection, type EngineIndicatorSpec, type IndicatorDefinition, type Drawing, type DrawingType, type DrawingGeometry, type DrawingBounds, type PriceScale } from '@supersolutions/super-chart-core'
 import { paintEngineFrame, paintEngineCursor, paintEngineLegend, paintEngineLastCaption, engineLegendRowBoxes } from './canvasRenderer'
 import { attachEngineGestures } from './gestures'
 import { measureBetween, measureLines, paintMeasure, nearestBarTime, type MeasurePoint } from './measure'
@@ -44,6 +44,11 @@ export interface EngineChartOptions {
   animation?: boolean
   /** Time constants of those animations (see `MotionOptions`). */
   motion?: MotionOptions
+  /**
+   * Wheel, trackpad, pinch and drag on a price axis (see `PriceAxisOptions`): zoom gains, the glide toward the range a notch
+   * asked for, the coast after a flicked touch drag (off with `inertia: false`) and how far in or out a hand-set range may go.
+   */
+  priceAxis?: PriceAxisOptions
   /** The pointer over the plot: `cross` (default; the crosshair cursor), `dot` (a small dot) or `arrow`. The crosshair lines follow either way. */
   cursor?: CursorMode
   onInspect?: (inspection: EngineInspection | null) => void
@@ -162,6 +167,9 @@ export class EngineChart {
   private animating = false
   private frameDt = 1000 / 60
   private priceMoving = false
+  /** Per pane: price labels and grid lines that fade when a zoom changes the tick density. */
+  private readonly tickFaders = new Map<string, TickFader>()
+  private ticksFading = false
   private readonly speech: ReturnType<typeof attachChartSpeech>
   private readonly descriptions: ChartDescriptions
   private descriptionTimer: ReturnType<typeof setTimeout> | null = null
@@ -271,7 +279,9 @@ export class EngineChart {
       request: (callback: (time: number) => void): number => { const id = ++this.inputId; this.inputs.set(id, callback); this.schedule(); return id },
       cancel: (id: number): void => { this.inputs.delete(id) }
     }
-    this.unsubscribers.push(attachPaneInteraction(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, frameScheduler))
+    const priceAxis = resolvePriceAxis(options.inertia === false ? { ...options.priceAxis, coastTau: 0 } : options.priceAxis)
+    this.unsubscribers.push(attachPaneInteraction(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, frameScheduler,
+      { priceAxis, animate: () => !prefersReducedMotion(this.win) }))
     this.zoomBox = attachZoomBox(this.root, () => this.frame, () => this.layout, options => this.setLayout(options), () => this.stopGestures.cancelInput(), this.view, armed => {
       if (armed) { this.root.dataset.scZoom = '' } else delete this.root.dataset.scZoom
       for (const listener of [...this.zoomBoxListeners]) { try { listener(armed) } catch (error) { this.win.console.warn('Zoom box listener failed', error) } }
@@ -627,7 +637,6 @@ export class EngineChart {
     if ((hi - lo) / (range[1] - range[0]) >= 0.25 && inside >= 0.5 * (hi - lo)) return
     this.panRange = null
     this.setLayout({ priceScale: { ...this.layout.priceScale, range: undefined } })
-    if (this.animates()) this.scaleShown = new Map(this.scaleShown).set('price', range)
   }
 
   /** Text for a small tag under the last-price tag (the workspace puts the bar-close countdown there); an empty string removes it. */
@@ -1154,7 +1163,8 @@ export class EngineChart {
       rendered = true
     } finally {
       this.draining = false
-      this.animating = rendered && (this.view.gliding || this.priceMoving)
+      // Fading labels count as animation too, so their fade uses the real time between frames (60, 120 or 144 Hz alike).
+      this.animating = rendered && (this.view.gliding || this.priceMoving || this.ticksFading)
       if (rendered && (this.animating || this.inputs.size > 0 || (this.width > 0 && this.height > 0 && (this.geometryDirty || this.paintDirty || this.drawingDirty || this.cursorDirty)))) this.schedule()
     }
   }
@@ -1235,28 +1245,37 @@ export class EngineChart {
       this.scaleShown = this.frame.shown ?? new Map()
       this.priceMoving = this.frame.moving === true
       this.releaseStrayRange()
-      // A range still sliding needs a fresh frame next tick.
-      if (this.priceMoving) this.geometryDirty = true
       for (const layer of this.layers) layer.update(this.frame, bars)
       if (this.disposed) return
       this.geometryDirty = false; this.paintDirty = true; this.drawingDirty = true; this.cursorDirty = true
+      // A range still sliding needs a fresh frame next tick. (Set after the reset above: set before it, it was cleared, and
+      // the automatic range stopped part-way until the next tick or pan rebuilt the frame, then jumped the rest.)
+      if (this.priceMoving) this.geometryDirty = true
       this.counters.geometryBuilds++
     }
     if (this.paintDirty) {
       repainted = true
       this.context.setTransform(this.canvas.width / this.width, 0, 0, this.canvas.height / this.height, 0, 0)
       this.context.clearRect(0, 0, this.width, this.height)
+      const animateTicks = this.animates()
+      this.ticksFading = false
       for (const [i, pane] of this.frame.panes.entries()) {
+        let fader = this.tickFaders.get(pane.id)
+        if (fader === undefined) { fader = new TickFader(); this.tickFaders.set(pane.id, fader) }
+        if (fader.update(pane.frame.model.yTicks, pane.scale.tickStep, this.frameDt, animateTicks)) this.ticksFading = true
         this.context.save(); this.context.translate(0, pane.top)
-        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 })
+        paintEngineFrame(this.context, pane.frame, { ...this.renderOptions, formatPrice: i === 0 ? this.priceLabel(pane.scale) : price => String(Number(price.toPrecision(6))), showTimeAxis: i === this.frame.panes.length - 1 }, fader)
         this.context.restore()
       }
+      if (this.tickFaders.size > this.frame.panes.length) for (const id of this.tickFaders.keys()) if (!this.frame.panes.some(pane => pane.id === id)) this.tickFaders.delete(id)
       for (const layer of this.layers) {
         this.context.save()
         try { layer.paint(this.context) } finally { this.context.restore() }
         if (this.disposed) return
       }
       this.paintDirty = false; this.counters.plotPaints++
+      // A label still fading needs another paint next tick (not a new frame).
+      if (this.ticksFading) this.paintDirty = true
     }
     if (this.drawingDirty) {
       repainted = true

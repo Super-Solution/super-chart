@@ -181,10 +181,11 @@ export function createChartChatPlugin (options: ChartChatPluginOptions = {}): Ch
     return chart
   }
 
-  const applyAnnotations = (chart: Mounted, specs: readonly ChartAnnotation[], replace: boolean): { applied: readonly string[], rejected: ReadonlyArray<{ key: string, code: string }> } => {
+  const applyAnnotations = (chart: Mounted, specs: readonly ChartAnnotation[], replace: boolean, animate = false): { applied: readonly string[], rejected: ReadonlyArray<{ key: string, code: string }> } => {
     const next = replace ? new Map<string, ChartAnnotation>() : new Map(chart.annotationsByKey)
     for (const spec of specs) next.set(spec.key, spec)
-    const result = chart.annotations.setAnnotations('agent', [...next.values()])
+    // Marks the agent adds through the tool draw in, one after another; restoring a card shows its marks at once.
+    const result = chart.annotations.setAnnotations('agent', [...next.values()], { animate })
     // The engine keeps the previous layer when it refuses a document; mirror what it holds.
     chart.annotationsByKey = new Map(chart.annotations.getAnnotations('agent').map(item => [item.key, item as ChartAnnotation]))
     chart.workspace.chart.requestPaint()
@@ -497,7 +498,7 @@ export function createChartChatPlugin (options: ChartChatPluginOptions = {}): Ch
         const chart = find(id)
         const { annotations: corrected, warnings: unitWarnings } = correctTimeUnits(annotations as ChartAnnotation[])
         const warnings = [...unitWarnings, ...checkMarkShapes(corrected)]
-        const result = applyAnnotations(chart, corrected, replace === true)
+        const result = applyAnnotations(chart, corrected, replace === true, true)
         remember(chart)
         changed(chart)
         // Say what is not on screen and why, so the agent fixes the mark instead of telling the reader it drew it.
@@ -588,7 +589,7 @@ export function createChartChatPlugin (options: ChartChatPluginOptions = {}): Ch
     manifest: {
       manifestVersion: 0,
       name: '@supersolutions/super-chart-chat-plugin',
-      version: '0.22.0',
+      version: '0.23.0',
       license: 'GPL-3.0-or-later',
       capabilities: [
         { id: 'chart.card', surface: 'card', cardKind: CHART_CARD_KIND },

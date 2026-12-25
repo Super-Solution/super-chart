@@ -1,4 +1,5 @@
 /** Pure reversible value/coordinate scale shared by renderers and drawing tools. */
+import { AUTO_SCALE_PADDING } from '../priceAxisZoom'
 export type PriceScaleMode = 'linear' | 'log' | 'percentage'
 export interface PriceScaleOptions {
   mode?: PriceScaleMode
@@ -15,6 +16,8 @@ export interface PriceScale {
   min: number
   max: number
   ticks: number[]
+  /** The step between ticks in the scale's own space (log on a log scale); it changes when the tick density does. */
+  tickStep: number
   y: (price: number) => number
   value: (y: number) => number
   label: (price: number, precision: number) => string
@@ -47,7 +50,7 @@ export function createPriceScale (values: readonly number[], top: number, bottom
   if (options.range !== undefined) { min = transform(options.range[0]); max = transform(options.range[1]) }
   else {
     if (!Number.isFinite(min)) { min = 0; max = 1 }
-    const pad = max > min ? (max - min) * 0.08 : mode === 'log' ? Math.log(1.05) : min === 0 ? 0.01 : Math.max(Number.MIN_VALUE, Math.abs(min) * 0.05)
+    const pad = max > min ? (max - min) * AUTO_SCALE_PADDING : mode === 'log' ? Math.log(1.05) : min === 0 ? 0.01 : Math.max(Number.MIN_VALUE, Math.abs(min) * 0.05)
     min -= pad; max += pad
   }
   const span = max - min, height = Math.max(1, bottom - top)
@@ -70,6 +73,7 @@ export function createPriceScale (values: readonly number[], top: number, bottom
     min: inverse(min),
     max: inverse(max),
     ticks,
+    tickStep: step,
     y,
     value,
     label: (price, precision) => mode === 'percentage' ? `${transform(price).toFixed(2)}%` : price.toFixed(precision)

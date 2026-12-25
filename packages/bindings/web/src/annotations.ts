@@ -1,6 +1,7 @@
 import {
   ANNOTATION_TEMPLATE_LIMITS, ANNOTATION_TEMPLATE_NAME, BUILT_IN_ANNOTATION_TEMPLATES,
   axisStrip, derivePrecision, ENGINE_RENDER_THEMES,
+  DEFAULT_DRAW_IN, drawInBox, drawInCorners, drawInEaseOut, drawInLine, drawInMarkerScale, drawInPolyline, drawInWords, resolveDrawIn,
   type AnnotationFigure, type AnnotationParams, type AnnotationTemplate, type EngineFrame
 } from '@supersolutions/super-chart-core'
 import type { EngineLayer } from './layer'
@@ -12,6 +13,8 @@ export type {
 export { ANNOTATION_TEMPLATE_LIMITS, BUILT_IN_ANNOTATION_TEMPLATES, DEFAULT_FIBONACCI_LEVELS } from '@supersolutions/super-chart-core'
 export { attachAnnotationIntents, ANNOTATION_INTENT_REACH } from './annotationIntents'
 export type { AnnotationIntentEvent } from './annotationIntents'
+export { attachAnnotationFocus } from './annotationFocus'
+export type { AnnotationFocusOptions } from './annotationFocus'
 
 export type EngineAnnotationTone = 'bull' | 'bear' | 'neutral' | 'accent'
 /** The kinds the layer paints itself. Any other `kind` names a template: the built-in `trend`, `ray`, `fibonacci`, `plan`, or one the host registers. */
@@ -32,7 +35,16 @@ export interface EngineAnnotationSpec {
    * `attachAnnotationIntents`, and the host decides (validates, sends an order, then calls `setAnnotations`).
    */
   readonly draggable?: boolean
+  /**
+   * Marks that belong together (one step of an analysis, one trade plan). Focusing a group lights all of its marks at once,
+   * and `setLeadGroup` lets the newest group read first. Same limits as a key.
+   */
+  readonly group?: string
 }
+/** What the chart lights up: marks by key, whole groups, or both. Everything else dims by `focusDim`. */
+export interface EngineAnnotationFocus { readonly keys?: readonly string[], readonly groups?: readonly string[] }
+/** The mark under the pointer, from `hitTest`. */
+export interface EngineAnnotationHit { readonly id: string, readonly layer: string, readonly key: string, readonly group?: string }
 export type EngineAnnotationRejectCode = 'bad_anchor' | 'out_of_range' | 'unknown_kind' | 'duplicate_key' | 'bad_key' | 'bad_style' | 'symbol_mismatch'
 export interface EngineAnnotationRejection { readonly key: string, readonly code: EngineAnnotationRejectCode }
 export interface EngineSetAnnotationsResult {
@@ -72,6 +84,26 @@ export interface EngineAnnotationsOptions {
   pricePrecision?: number
   /** Request a paint only: changed annotations reuse the latest frame geometry. */
   onChange?: () => void
+  /**
+   * How opaque every other mark stays while something is focused (a hovered mark, a sentence's link, a range): 0 to 1.
+   * Default 0.22. 1 turns dimming off, so focus only adds the glow.
+   */
+  focusDim?: number
+  /** How opaque the marks outside the lead group stay (`setLeadGroup`), while nothing is focused: 0 to 1. Default 0.55. */
+  leadDim?: number
+  /** How marks passed with `setAnnotations(..., { animate: true })` draw in. */
+  drawIn?: EngineAnnotationDrawIn
+}
+/**
+ * The draw-in of new marks, as a hand would draw them: a band grows from its first anchor's corner to the opposite one, a
+ * level runs out both ways from its anchor, a line runs from its first anchor to its second, a marker pops, and words
+ * fade in as the shape lands. A glowing tip rides the growing edge. Reduced motion shows marks at once.
+ */
+export interface EngineAnnotationDrawIn {
+  /** Milliseconds one mark takes. Default 560. */
+  readonly duration?: number
+  /** Milliseconds between the starts of marks in one call. Default 160. */
+  readonly stagger?: number
 }
 
 /** Explicit host-resource bounds. Exceeding a document bound leaves its previous contents intact. */
@@ -133,6 +165,7 @@ function copiedSpec (value: EngineAnnotationSpec, templates: ReadonlyMap<string,
   const params = copiedParams(value.params)
   if (params === null) return { code: 'bad_style' }
   if (value.draggable !== undefined && (typeof value.draggable !== 'boolean' || (value.draggable && value.kind !== 'level'))) return { code: 'bad_style' }
+  if (value.group !== undefined && (typeof value.group !== 'string' || value.group.trim().length === 0 || value.group.length > ENGINE_ANNOTATION_LIMITS.keyLength)) return { code: 'bad_style' }
   if ((value.text !== undefined && (typeof value.text !== 'string' || value.text.length > ENGINE_ANNOTATION_LIMITS.textLength)) ||
       (value.tone !== undefined && !TONES.includes(value.tone)) ||
       (value.color !== undefined && (typeof value.color !== 'string' || value.color.trim().length === 0 || value.color.length > ENGINE_ANNOTATION_LIMITS.colorLength))) return { code: 'bad_style' }
@@ -145,13 +178,27 @@ function copiedSpec (value: EngineAnnotationSpec, templates: ReadonlyMap<string,
       ...(value.tone !== undefined ? { tone: value.tone } : {}),
       ...(value.color !== undefined ? { color: value.color } : {}),
       ...(params !== undefined ? { params } : {}),
-      ...(value.draggable === true ? { draggable: true } : {})
+      ...(value.draggable === true ? { draggable: true } : {}),
+      ...(value.group !== undefined ? { group: value.group } : {})
     })
   }
 }
 function sameSpec (a: EngineAnnotationSpec, b: EngineAnnotationSpec): boolean {
-  return a.key === b.key && a.kind === b.kind && a.text === b.text && a.tone === b.tone && a.color === b.color && sameParams(a.params, b.params) && a.draggable === b.draggable &&
+  return a.key === b.key && a.kind === b.kind && a.text === b.text && a.tone === b.tone && a.color === b.color && sameParams(a.params, b.params) && a.draggable === b.draggable && a.group === b.group &&
     a.anchors.length === b.anchors.length && a.anchors.every((anchor, i) => anchor.time === b.anchors[i].time && anchor.price === b.anchors[i].price)
+}
+function opacity (value: unknown, fallback: number, name: string): number {
+  if (value === undefined) return fallback
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) throw new RangeError(`Annotation ${name} must be a number from 0 to 1`)
+  return value
+}
+const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
+const nowMs = (): number => typeof performance !== 'undefined' ? performance.now() : Date.now()
+/** Distance from a point to a segment, in pixels. */
+function segmentDistance (px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length))
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 }
 function resolveColor (spec: EngineAnnotationSpec, currentTheme: EngineAnnotationTheme): string {
   if (spec.color !== undefined) return spec.color
@@ -238,7 +285,20 @@ export class EngineAnnotations implements EngineLayer {
   private currentTheme: EngineAnnotationTheme
   private frame: EngineFrame | null = null
   private ghost: { id: string, price: number } | null = null
-  private emphasis: { keys: ReadonlySet<string>, layer: string | undefined } | null = null
+  private emphasis: { keys: ReadonlySet<string>, groups: ReadonlySet<string>, layer: string | undefined } | null = null
+  private lead: { group: string, layer: string | undefined } | null = null
+  private focusDim: number
+  private leadDim: number
+  /** The opacity of the mark being painted; tone and figure colours reapply it. */
+  private paintAlpha = 1
+  /** Where each label chip landed in the last paint, so a pointer over a label finds its mark. */
+  private labelBoxes: Array<{ id: string, left: number, right: number, top: number, bottom: number }> = []
+  /** Marks drawing in: when each starts, by id. */
+  private readonly entering = new Map<string, number>()
+  private drawIn: { duration: number, stagger: number }
+  private animationFrame: number | null = null
+  /** The growing tips of the marks drawing in, collected while painting. */
+  private tips: Array<{ x: number, y: number, color: string }> = []
   private range: EngineAnnotationRange | null = null
   private version = 0
   private disposed = false
@@ -251,6 +311,9 @@ export class EngineAnnotations implements EngineLayer {
     if (options.pricePrecision !== undefined && !(Number.isInteger(options.pricePrecision) && options.pricePrecision >= 0 && options.pricePrecision <= 20)) throw new RangeError('Annotation price precision must be an integer from 0 to 20')
     this.pricePrecision = options.pricePrecision
     this.onChange = options.onChange
+    this.focusDim = opacity(options.focusDim, 0.22, 'focusDim')
+    this.leadDim = opacity(options.leadDim, 0.55, 'leadDim')
+    this.drawIn = resolveDrawIn(options.drawIn, DEFAULT_DRAW_IN)
     this.snapshot = Object.freeze({ version: 0, symbol: this.symbol, bounds: null, annotations: Object.freeze([]) })
   }
 
@@ -302,7 +365,11 @@ export class EngineAnnotations implements EngineLayer {
   /** Every kind this layer accepts: the three it paints itself, then each template by name. */
   listKinds (): readonly string[] { return Object.freeze([...KINDS, ...this.templates.keys()]) }
 
-  setAnnotations (layer: string, specs: readonly EngineAnnotationSpec[], options: { symbol?: string } = {}): EngineSetAnnotationsResult {
+  /**
+   * Replaces a layer's marks. With `animate`, the marks whose keys are new to the layer draw in (see `drawIn`), one after
+   * another in the order given; marks that stay or change are not redrawn.
+   */
+  setAnnotations (layer: string, specs: readonly EngineAnnotationSpec[], options: { symbol?: string, animate?: boolean } = {}): EngineSetAnnotationsResult {
     this.assertLive()
     named(layer, ENGINE_ANNOTATION_LIMITS.keyLength, 'layer')
     if (!Array.isArray(specs) || specs.length > ENGINE_ANNOTATION_LIMITS.entriesPerLayer) throw new RangeError('Annotation layer document exceeds its bound')
@@ -324,6 +391,11 @@ export class EngineAnnotations implements EngineLayer {
       applied.push(annotationId(layer, key))
     }
     if (old.length === next.length && old.every((spec, i) => spec === next[i])) return result(applied, rejected)
+    if (options.animate === true && !this.reducedMotion()) {
+      const start = nowMs()
+      let index = 0
+      for (const spec of next) if (!priorByKey.has(spec.key)) this.entering.set(annotationId(layer, spec.key), start + index++ * this.drawIn.stagger)
+    }
     if (next.length > 0) {
       if (priorLayers === undefined && this.scopes.size >= ENGINE_ANNOTATION_LIMITS.scopes) throw new RangeError('Annotation scope limit reached; clear an unused scope')
       if (!priorLayers?.has(layer) && (priorLayers?.size ?? 0) >= ENGINE_ANNOTATION_LIMITS.layersPerScope) throw new RangeError('Annotation layer limit reached')
@@ -379,29 +451,45 @@ export class EngineAnnotations implements EngineLayer {
       context.globalCompositeOperation = 'source-over'; context.globalAlpha = 1
       context.beginPath(); context.rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top); context.clip()
       context.lineWidth = 1.5
-      for (const annotation of annotations) {
+      // Focused marks paint last, so a dimmed band never washes over the one being read.
+      const tips: typeof this.tips = []
+      this.tips = tips
+      for (const annotation of this.paintOrder(annotations)) {
         if (annotation.status !== 'visible') continue
-        this.applyTone(context, annotation)
+        const progress = this.entryProgress(annotation)
+        if (progress <= 0) continue
+        this.paintAlpha = this.alphaOf(annotation)
+        const tone = this.applyTone(context, annotation)
         const emphasised = this.isEmphasised(annotation)
         if (emphasised) { context.shadowColor = colors(this.currentTheme).violet; context.shadowBlur = 10; context.lineWidth = 3 }
         // The assistant's marks are dashed, so they never pass for the person's own drawings.
         context.setLineDash([4, 3])
         if (annotation.figures !== undefined) {
-          this.paintFigures(context, annotation, bounds, emphasised)
+          this.paintFigures(context, annotation, bounds, emphasised, progress)
         } else if (annotation.spec.kind === 'level' && annotation.point !== undefined) {
           const y = Math.round(annotation.point.y) + 0.5
-          context.beginPath(); context.moveTo(bounds.left, y); context.lineTo(bounds.right, y); context.stroke()
+          // Drawing in, the line runs out both ways from where it was placed.
+          const e = drawInEaseOut(progress)
+          const origin = Math.max(bounds.left, Math.min(bounds.right, annotation.point.x))
+          const left = origin - (origin - bounds.left) * e, right = origin + (bounds.right - origin) * e
+          context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke()
+          if (progress < 1) tips.push({ x: right, y, color: tone }, { x: left, y, color: tone })
         } else if (annotation.spec.kind === 'zone' && annotation.rect !== undefined) {
-          const rect = annotation.rect
+          // Drawing in, the band grows from its first anchor's corner to the opposite one, as if dragged out.
+          const rect = progress < 1 ? this.grownRect(annotation, annotation.rect, progress, tips, tone) : annotation.rect
           if (annotation.spec.color === undefined) context.fillStyle = zoneFill(annotation.spec, this.currentTheme)
-          else context.globalAlpha = 0.12
-          context.fillRect(rect.x, rect.y, rect.width, rect.height); context.globalAlpha = 1
+          context.globalAlpha = (annotation.spec.color === undefined ? 1 : 0.12) * this.paintAlpha * (0.35 + 0.65 * progress)
+          context.fillRect(rect.x, rect.y, rect.width, rect.height); context.globalAlpha = this.paintAlpha
           context.lineWidth = 1; context.strokeRect(Math.round(rect.x) + 0.5, Math.round(rect.y) + 0.5, Math.round(rect.width), Math.round(rect.height)); context.lineWidth = 1.5
         } else if (annotation.point !== undefined) {
-          context.fillStyle = context.strokeStyle; diamond(context, annotation.point.x, annotation.point.y, emphasised ? 7 : 4.5)
+          const scale = drawInMarkerScale(progress)
+          context.fillStyle = context.strokeStyle; diamond(context, annotation.point.x, annotation.point.y, (emphasised ? 7 : 4.5) * scale)
         }
         if (emphasised) { context.shadowBlur = 0; context.shadowColor = 'transparent'; context.lineWidth = 1.5 }
       }
+      this.paintAlpha = 1; context.globalAlpha = 1
+      this.paintTips(context, tips)
+      this.scheduleDrawIn()
       this.paintRange(context, bounds)
       const ghost = this.ghost, source = ghost === null ? undefined : annotations.find(item => item.id === ghost.id)
       if (ghost !== null && source !== undefined) {
@@ -444,21 +532,29 @@ export class EngineAnnotations implements EngineLayer {
     const { bounds, annotations } = this.snapshot
     if (this.disposed || bounds === null || !annotations.some(item => item.status === 'visible')) return
     const palette = colors(this.currentTheme)
-    const tags: Array<{ y: number, price: number, color: string }> = []
+    const tags: Array<{ y: number, price: number, color: string, alpha: number }> = []
     const chips: Array<{ left: number, right: number, top: number }> = []
+    const boxes: typeof this.labelBoxes = []
+    this.labelBoxes = boxes
     context.save()
     try {
       context.globalCompositeOperation = 'source-over'; context.globalAlpha = 1
       context.beginPath(); context.rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top); context.clip()
       context.font = this.font; context.textAlign = 'left'; context.textBaseline = 'middle'; context.setLineDash([])
-      for (const annotation of annotations) {
+      // Focused marks place their words first, so they keep their own spot and the others move aside.
+      for (const annotation of this.labelOrder(annotations)) {
         if (annotation.status !== 'visible') continue
+        // Words arrive as the shape lands.
+        const words = drawInWords(this.entryProgress(annotation))
+        if (words <= 0) continue
+        this.paintAlpha = this.alphaOf(annotation) * words
         const tone = this.applyTone(context, annotation)
+        const alpha = this.paintAlpha
         if (annotation.figures !== undefined) {
-          this.paintFigureText(context, annotation, bounds, palette, chips)
+          this.paintFigureText(context, annotation, bounds, palette, chips, boxes)
           for (const index of this.templates.get(annotation.spec.kind)?.axisTags ?? []) {
             const point = annotation.spec.anchors[index], projected = point === undefined ? null : this.frame?.project(point.time, point.price!)
-            if (point !== undefined && projected != null && Number.isFinite(projected.y)) tags.push({ y: projected.y, price: point.price!, color: tone })
+            if (point !== undefined && projected != null && Number.isFinite(projected.y)) tags.push({ y: projected.y, price: point.price!, color: tone, alpha })
           }
           continue
         }
@@ -467,7 +563,7 @@ export class EngineAnnotations implements EngineLayer {
             const price = point.price
             if (price === undefined) continue
             const projected = this.frame?.project(point.time, price)
-            if (projected != null && Number.isFinite(projected.y)) tags.push({ y: projected.y, price, color: tone })
+            if (projected != null && Number.isFinite(projected.y)) tags.push({ y: projected.y, price, color: tone, alpha })
           }
         }
         // A label never sits over a price other than the one it names: it is centred on its
@@ -508,12 +604,13 @@ export class EngineAnnotations implements EngineLayer {
         // so it stays level with the price it names; when there is no room to its right it keeps its place.
         left = this.clearOfLabels(left, top, width, 18, chips, bounds)
         chips.push({ left, right: left + width, top })
+        boxes.push({ id: annotation.id, left, right: left + width, top, bottom: top + 18 })
         context.fillStyle = palette.violetTint; context.fillRect(left, top, width, 18)
         if (this.isEmphasised(annotation)) { context.strokeStyle = tone; context.lineWidth = 1.5; context.strokeRect(left + 0.5, top + 0.5, width - 1, 17) }
         context.fillStyle = palette.violet; diamond(context, left + 10, top + 9, 3)
         context.fillStyle = palette.ink; context.fillText(text, left + 19, top + 9.5, width - 25)
       }
-    } finally { context.restore() }
+    } finally { this.paintAlpha = 1; context.restore() }
     // Each level's price and each zone's top and bottom on the price axis. A tag sits at its
     // exact y; when that spot is taken (the last-price tag, another mark) it moves the least
     // distance needed and a connector runs from the tag to the exact price at the plot edge.
@@ -554,6 +651,7 @@ export class EngineAnnotations implements EngineLayer {
       const into = strip.side === 'right' ? -1 : 1
       for (const { y } of placed) context.fillRect(strip.from, y - 15, strip.width, 30)
       for (const { tag, y, exact } of placed) {
+        context.globalAlpha = Math.max(tag.alpha, 0.5)
         context.fillStyle = palette.surface; context.fillRect(strip.from + 2, y - 9, strip.width - 4, 18)
         context.strokeStyle = tag.color; context.strokeRect(strip.from + 2.5, y - 8.5, strip.width - 5, 17)
         if (y !== exact) {
@@ -570,27 +668,54 @@ export class EngineAnnotations implements EngineLayer {
     const fallback = resolveColor({ ...annotation.spec, color: undefined }, this.currentTheme)
     context.fillStyle = fallback; context.strokeStyle = fallback
     context.fillStyle = annotation.color; context.strokeStyle = annotation.color
-    context.globalAlpha = 1
+    context.globalAlpha = this.paintAlpha
     return String(context.strokeStyle)
   }
 
   dispose (): void {
     if (this.disposed) return
-    this.disposed = true; this.scopes.clear(); this.frame = null; this.symbol = null
+    this.disposed = true; this.scopes.clear(); this.frame = null; this.symbol = null; this.entering.clear()
+    if (this.animationFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.animationFrame)
+    this.animationFrame = null
     this.project()
   }
 
   /**
-   * Draws the marks with these keys bolder and with a glow, so a sentence can point at them. `layer` limits it to one layer;
-   * without it a key matches in every layer. Pass null to return to normal. It never changes a spec.
+   * Lights up marks so a sentence, a legend row or the pointer can point at them: they draw bolder, with a glow, and every
+   * other mark dims to `focusDim`. Pass keys, or `{ keys, groups }` to light whole groups. `layer` limits it to one layer;
+   * without it a key or group matches in every layer. Pass null to return to normal. It never changes a spec.
    */
-  setEmphasis (keys: readonly string[] | null, layer?: string): void {
+  setEmphasis (target: readonly string[] | EngineAnnotationFocus | null, layer?: string): void {
     this.assertLive()
     if (layer !== undefined) named(layer, ENGINE_ANNOTATION_LIMITS.keyLength, 'layer')
-    const next = keys === null || keys.length === 0 ? null : { keys: new Set(keys.slice(0, ENGINE_ANNOTATION_LIMITS.entriesPerScope).filter(key => typeof key === 'string')), layer }
-    const same = next === null ? this.emphasis === null : this.emphasis !== null && this.emphasis.layer === next.layer && this.emphasis.keys.size === next.keys.size && [...next.keys].every(key => this.emphasis?.keys.has(key) === true)
+    const list = (values: unknown): Set<string> => new Set(Array.isArray(values) ? values.slice(0, ENGINE_ANNOTATION_LIMITS.entriesPerScope).filter((value): value is string => typeof value === 'string') : [])
+    const focus: EngineAnnotationFocus | null = target === null ? null : Array.isArray(target) ? { keys: target as readonly string[] } : target as EngineAnnotationFocus
+    const keys = list(focus?.keys), groups = list(focus?.groups)
+    const next = keys.size === 0 && groups.size === 0 ? null : { keys, groups, layer }
+    const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every(value => b.has(value))
+    const same = next === null ? this.emphasis === null : this.emphasis !== null && this.emphasis.layer === next.layer && sameSet(this.emphasis.keys, next.keys) && sameSet(this.emphasis.groups, next.groups)
     if (same) return
     this.emphasis = next; this.onChange?.()
+  }
+
+  /** Changes how far other marks dim while something is focused (`focus`) or another group leads (`lead`), 0 to 1. */
+  setDimming (dimming: { readonly focus?: number, readonly lead?: number }): void {
+    this.assertLive()
+    const focus = opacity(dimming.focus, this.focusDim, 'focusDim'), lead = opacity(dimming.lead, this.leadDim, 'leadDim')
+    if (focus === this.focusDim && lead === this.leadDim) return
+    this.focusDim = focus; this.leadDim = lead; this.onChange?.()
+  }
+
+  /**
+   * The group that reads first while nothing is focused, typically the step an agent just drew: marks outside it dim to
+   * `leadDim`. Pass null when the run settles. It never changes a spec.
+   */
+  setLeadGroup (group: string | null, layer?: string): void {
+    this.assertLive()
+    if (layer !== undefined) named(layer, ENGINE_ANNOTATION_LIMITS.keyLength, 'layer')
+    const next = group === null ? null : { group: named(group, ENGINE_ANNOTATION_LIMITS.keyLength, 'group'), layer }
+    if (next?.group === this.lead?.group && next?.layer === this.lead?.layer) return
+    this.lead = next; this.onChange?.()
   }
 
   /** Shades a stretch of time (and of price, when `low` and `high` are given) without storing an annotation. Pass null to remove it. */
@@ -613,9 +738,140 @@ export class EngineAnnotations implements EngineLayer {
     return Object.freeze(prices.length === found.spec.anchors.length ? { ...span, low: Math.min(...prices), high: Math.max(...prices) } : span)
   }
 
+  /** Changes how long a mark takes to draw in and the gap between marks of one call, in milliseconds. */
+  setDrawIn (drawIn: EngineAnnotationDrawIn): void {
+    this.assertLive()
+    this.drawIn = resolveDrawIn(drawIn, this.drawIn)
+  }
+
+  /** Whether any mark is still drawing in. */
+  isDrawingIn (): boolean { return this.entering.size > 0 }
+
+  private reducedMotion (): boolean {
+    try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
+  }
+
+  /** 0 before a mark's draw-in starts, 1 once drawn (and for every mark that never drew in). */
+  private entryProgress (annotation: EngineProjectedAnnotation): number {
+    const start = this.entering.get(annotation.id)
+    if (start === undefined) return 1
+    const progress = this.drawIn.duration <= 0 ? 1 : clamp01((nowMs() - start) / this.drawIn.duration)
+    return progress
+  }
+
+  /** Keeps painting while marks draw in, one frame at a time, and forgets the ones that have landed. */
+  private scheduleDrawIn (): void {
+    if (this.entering.size === 0 || this.animationFrame !== null || this.disposed) return
+    const now = nowMs()
+    for (const [id, start] of this.entering) if (now - start >= this.drawIn.duration + 50) this.entering.delete(id)
+    if (this.entering.size === 0) { this.onChange?.(); return }
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16) as unknown as number
+    this.animationFrame = raf(() => { this.animationFrame = null; if (!this.disposed) this.onChange?.() })
+  }
+
+  /** The part of `rect` dragged out so far from the corner nearest the mark's first anchor. */
+  private grownRect (annotation: EngineProjectedAnnotation, rect: EngineAnnotationRectangle, progress: number, tips: Array<{ x: number, y: number, color: string }>, color: string): EngineAnnotationRectangle {
+    const anchor = annotation.spec.anchors[0]
+    const start = this.frame?.project(anchor.time, anchor.price ?? 0) ?? null
+    const { from, to } = drawInCorners(rect, start)
+    const grown = drawInBox(from, to, progress)
+    tips.push({ ...grown.tip, color })
+    return grown.rect
+  }
+
+  /** The pen: a small glowing dot at each growing edge. */
+  private paintTips (context: CanvasRenderingContext2D, tips: ReadonlyArray<{ x: number, y: number, color: string }>): void {
+    if (tips.length === 0) return
+    context.save()
+    try {
+      context.setLineDash([])
+      for (const tip of tips) {
+        context.shadowColor = tip.color; context.shadowBlur = 12
+        context.fillStyle = tip.color; context.beginPath(); context.arc(tip.x, tip.y, 3.5, 0, Math.PI * 2); context.fill()
+        context.shadowBlur = 0; context.fillStyle = colors(this.currentTheme).surface
+        context.beginPath(); context.arc(tip.x, tip.y, 1.5, 0, Math.PI * 2); context.fill()
+      }
+    } finally { context.restore() }
+  }
+
   private isEmphasised (annotation: EngineProjectedAnnotation): boolean {
     const emphasis = this.emphasis
-    return emphasis !== null && emphasis.keys.has(annotation.spec.key) && (emphasis.layer === undefined || emphasis.layer === annotation.layer)
+    if (emphasis === null || (emphasis.layer !== undefined && emphasis.layer !== annotation.layer)) return false
+    return emphasis.keys.has(annotation.spec.key) || (annotation.spec.group !== undefined && emphasis.groups.has(annotation.spec.group))
+  }
+
+  /** Whether a mark has a time in the highlighted range (and, when the range has prices, a price in it too). */
+  private inRange (annotation: EngineProjectedAnnotation, range: EngineAnnotationRange): boolean {
+    const times = annotation.spec.anchors.map(anchor => anchor.time)
+    if (Math.max(...times) < range.from || Math.min(...times) > range.to) return annotation.spec.kind === 'level' && range.low !== undefined && this.priceIn(annotation, range)
+    return range.low === undefined || this.priceIn(annotation, range)
+  }
+
+  private priceIn (annotation: EngineProjectedAnnotation, range: EngineAnnotationRange): boolean {
+    const prices = annotation.spec.anchors.map(anchor => anchor.price).filter((price): price is number => price !== undefined)
+    return prices.length === 0 || (Math.max(...prices) >= range.low! && Math.min(...prices) <= range.high!)
+  }
+
+  /** How opaque a mark draws right now: 1, or dimmed while something else is focused or another group leads. */
+  private alphaOf (annotation: EngineProjectedAnnotation): number {
+    if (this.emphasis !== null) return this.isEmphasised(annotation) ? 1 : this.focusDim
+    if (this.range !== null) return this.inRange(annotation, this.range) ? 1 : this.focusDim
+    const lead = this.lead
+    if (lead !== null && (lead.layer === undefined || lead.layer === annotation.layer)) return annotation.spec.group === lead.group ? 1 : this.leadDim
+    return 1
+  }
+
+  private paintOrder (annotations: readonly EngineProjectedAnnotation[]): readonly EngineProjectedAnnotation[] {
+    if (this.emphasis === null) return annotations
+    return [...annotations.filter(item => !this.isEmphasised(item)), ...annotations.filter(item => this.isEmphasised(item))]
+  }
+
+  private labelOrder (annotations: readonly EngineProjectedAnnotation[]): readonly EngineProjectedAnnotation[] {
+    if (this.emphasis === null) return annotations
+    return [...annotations.filter(item => this.isEmphasised(item)), ...annotations.filter(item => !this.isEmphasised(item))]
+  }
+
+  /**
+   * The mark under a point of the plot (CSS pixels from the chart host's top-left): its label first, then the nearest
+   * line, marker or figure within `tolerance`, then the smallest band that contains the point. Null when there is none.
+   */
+  hitTest (x: number, y: number, tolerance = 6): EngineAnnotationHit | null {
+    const bounds = this.snapshot.bounds
+    if (this.disposed || bounds === null || !Number.isFinite(x) || !Number.isFinite(y) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null
+    const byId = new Map(this.snapshot.annotations.map(item => [item.id, item]))
+    const hit = (item: EngineProjectedAnnotation): EngineAnnotationHit => Object.freeze({ id: item.id, layer: item.layer, key: item.spec.key, ...(item.spec.group !== undefined ? { group: item.spec.group } : {}) })
+    for (let i = this.labelBoxes.length - 1; i >= 0; i--) {
+      const box = this.labelBoxes[i], item = byId.get(box.id)
+      if (item !== undefined && item.status === 'visible' && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return hit(item)
+    }
+    let near: EngineProjectedAnnotation | null = null, nearest = tolerance
+    let inside: EngineProjectedAnnotation | null = null, smallest = Infinity
+    const consider = (item: EngineProjectedAnnotation, distance: number): void => { if (distance <= nearest) { nearest = distance; near = item } }
+    const contain = (item: EngineProjectedAnnotation, rect: { x: number, y: number, width: number, height: number }): void => {
+      if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height && rect.width * rect.height < smallest) { smallest = rect.width * rect.height; inside = item }
+    }
+    for (const item of this.snapshot.annotations) {
+      if (item.status !== 'visible') continue
+      if (item.figures !== undefined) {
+        for (const figure of item.figures) {
+          if (figure.type === 'line') {
+            let { from, to } = figure
+            const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy)
+            if (length === 0) continue
+            const reach = 2 * Math.hypot(bounds.right - bounds.left, bounds.bottom - bounds.top) / length
+            if (figure.extend === 'right' || figure.extend === 'both') to = { x: to.x + dx * reach, y: to.y + dy * reach }
+            if (figure.extend === 'both') from = { x: from.x - dx * reach, y: from.y - dy * reach }
+            consider(item, segmentDistance(x, y, from.x, from.y, to.x, to.y))
+          } else if (figure.type === 'marker') consider(item, Math.max(0, Math.hypot(x - figure.x, y - figure.y) - (figure.size ?? 4.5)))
+          else if (figure.type === 'rect') contain(item, figure)
+          else if (figure.type === 'polyline') figure.points.forEach((point, index) => { if (index > 0) consider(item, segmentDistance(x, y, figure.points[index - 1].x, figure.points[index - 1].y, point.x, point.y)) })
+        }
+      } else if (item.spec.kind === 'level' && item.point !== undefined) consider(item, Math.abs(y - item.point.y))
+      else if (item.spec.kind === 'zone' && item.rect !== undefined) contain(item, item.rect)
+      else if (item.point !== undefined) consider(item, Math.max(0, Math.hypot(x - item.point.x, y - item.point.y) - 4.5))
+    }
+    const found: EngineProjectedAnnotation | null = near ?? inside
+    return found === null ? null : hit(found)
   }
 
   /** The nearest visible draggable level within `tolerance` px of `y`, for pointer code that turns a drag into intent. */
@@ -680,21 +936,30 @@ export class EngineAnnotations implements EngineLayer {
     return Object.freeze({ ...base, status: visible ? 'visible' : 'offscreen', ...(visible ? { figures } : {}) })
   }
 
-  private paintFigures (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised = false): void {
+  private paintFigures (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised = false, progress = 1): void {
     for (const figure of annotation.figures ?? []) {
       if (figure.type === 'text') continue
-      this.figureColor(context, figure.color, figure.tone, annotation)
+      const color = this.figureColor(context, figure.color, figure.tone, annotation)
       context.setLineDash(figure.dash === undefined ? [4, 3] : figure.dash === 'solid' ? [] : [...figure.dash]); context.lineWidth = (figure.width ?? 1.5) + (emphasised ? 1.5 : 0)
       if (figure.type === 'line') {
         let { from, to } = figure
         const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy)
         if (length === 0) continue
         const reach = 2 * Math.hypot(bounds.right - bounds.left, bounds.bottom - bounds.top) / length
+        if (progress < 1) {
+          // Drawing in, the line runs from its first point to its second, then on along its extension, inside the plot.
+          const end = figure.extend === 'right' || figure.extend === 'both' ? { x: to.x + dx * reach, y: to.y + dy * reach } : to
+          const drawn = drawInLine(from, end, progress, bounds)
+          if (drawn === null) continue
+          context.beginPath(); context.moveTo(drawn.from.x, drawn.from.y); context.lineTo(drawn.to.x, drawn.to.y); context.stroke()
+          this.tips.push({ ...drawn.to, color })
+          continue
+        }
         if (figure.extend === 'right' || figure.extend === 'both') to = { x: to.x + dx * reach, y: to.y + dy * reach }
         if (figure.extend === 'both') from = { x: from.x - dx * reach, y: from.y - dy * reach }
         context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke()
       } else if (figure.type === 'marker') {
-        const size = figure.size ?? 4.5
+        const size = (figure.size ?? 4.5) * drawInMarkerScale(progress)
         context.beginPath()
         if (figure.shape === 'circle') context.arc(figure.x, figure.y, size, 0, Math.PI * 2)
         else if (figure.shape === 'triangle-up') { context.moveTo(figure.x, figure.y - size); context.lineTo(figure.x + size, figure.y + size); context.lineTo(figure.x - size, figure.y + size); context.closePath() }
@@ -703,18 +968,26 @@ export class EngineAnnotations implements EngineLayer {
         context.setLineDash([]); context.fill()
       } else {
         context.beginPath()
-        if (figure.type === 'rect') context.rect(figure.x, figure.y, figure.width, figure.height)
-        else {
-          figure.points.forEach((point, index) => { if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y) })
-          if (figure.closed === true || (figure.fillOpacity ?? 0) > 0) context.closePath()
+        if (figure.type === 'rect') {
+          // Drawing in, a box grows from its top-left corner to the opposite one.
+          if (progress < 1) {
+            const grown = drawInBox({ x: figure.x, y: figure.y }, { x: figure.x + figure.width, y: figure.y + figure.height }, progress)
+            context.rect(grown.rect.x, grown.rect.y, grown.rect.width, grown.rect.height)
+            this.tips.push({ ...grown.tip, color })
+          } else context.rect(figure.x, figure.y, figure.width, figure.height)
+        } else {
+          const points = progress < 1 ? drawInPolyline(figure.points, progress) : figure.points
+          if (progress < 1 && points.length > 0) this.tips.push({ ...points[points.length - 1], color })
+          points.forEach((point, index) => { if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y) })
+          if (progress >= 1 && (figure.closed === true || (figure.fillOpacity ?? 0) > 0)) context.closePath()
         }
-        if ((figure.fillOpacity ?? 0) > 0) { context.globalAlpha = figure.fillOpacity!; context.fill(); context.globalAlpha = 1 }
+        if ((figure.fillOpacity ?? 0) > 0 && (figure.type === 'rect' || progress >= 1)) { context.globalAlpha = figure.fillOpacity! * this.paintAlpha; context.fill(); context.globalAlpha = this.paintAlpha }
         if (figure.stroke !== false) context.stroke()
       }
     }
   }
 
-  private paintFigureText (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, palette: ReturnType<typeof colors>, chips: Array<{ left: number, right: number, top: number }>): void {
+  private paintFigureText (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, palette: ReturnType<typeof colors>, chips: Array<{ left: number, right: number, top: number }>, boxes: Array<{ id: string, left: number, right: number, top: number, bottom: number }>): void {
     for (const figure of annotation.figures ?? []) {
       if (figure.type !== 'text') continue
       const tone = this.figureColor(context, figure.color, undefined, annotation)
@@ -727,7 +1000,8 @@ export class EngineAnnotations implements EngineLayer {
       if (top < legendBottom && left < bounds.left + 380) left = Math.max(bounds.left + 4, bounds.right - width - 8)
       left = this.clearOfLabels(left, top, width, 16, chips, bounds)
       chips.push({ left, right: left + width, top })
-      context.globalAlpha = 0.88; context.fillStyle = palette.surface; context.fillRect(left, top, width, 16); context.globalAlpha = 1
+      boxes.push({ id: annotation.id, left, right: left + width, top, bottom: top + 16 })
+      context.globalAlpha = 0.88 * this.paintAlpha; context.fillStyle = palette.surface; context.fillRect(left, top, width, 16); context.globalAlpha = this.paintAlpha
       context.lineWidth = 1; context.strokeStyle = tone; context.strokeRect(left + 0.5, top + 0.5, width - 1, 15)
       context.fillStyle = palette.ink; context.fillText(figure.text, left + 6, top + 8.5, width - 10)
     }
@@ -758,7 +1032,7 @@ export class EngineAnnotations implements EngineLayer {
     context.fillStyle = base; context.strokeStyle = base
     const wanted = color ?? (tone !== undefined ? resolveColor({ ...annotation.spec, tone, color: undefined }, this.currentTheme) : undefined)
     if (wanted !== undefined) { context.fillStyle = wanted; context.strokeStyle = wanted }
-    context.globalAlpha = 1
+    context.globalAlpha = this.paintAlpha
     return String(context.strokeStyle)
   }
 

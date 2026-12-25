@@ -200,6 +200,30 @@ The settings are the render options `candleParts` (`{ body?, border?, wick? }`, 
 
 Navigation moves rather than jumps. A jump to the latest bar, a range button, a date, and a new bar sliding in glide there (time constant `motion.navTau`, 160 ms); the automatic price range eases to the range the visible bars need (`motion.priceTau`, 90 ms), in both directions, also under the hand; wheel zoom eases on a log scale (`motion.zoomTau`, 60 ms) and touch coasts after release (`motion.coastTau`, 220 ms). Menus, the search panel and the settings dialog fade in. `chart: { animation: false }` turns the glide and the price easing off, and the system's reduced-motion preference turns all of it off. While a glide runs, the view snapshot (and so the range the chart reports) is the range as drawn, which settles within about half a second.
 
+### Price-axis scaling
+
+The wheel, a trackpad, a pinch and a drag on a price axis (the price pane's or an indicator pane's) scale its range by
+`exp(gain * pixels)` about the price under the pointer, which stays where it is on every frame. On a log axis the range is
+scaled in log prices. A wheel notch glides to its target; a drag follows the pointer exactly (from the range at the press,
+so many small moves equal one long one). Zooming in and out by the same distance returns to the same range. Tune it with
+`chart: { priceAxis: { ... } }` (`PriceAxisOptions`):
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `wheelGain` | 0.002 | Zoom per pixel of wheel or trackpad scroll: a 100 px notch scales by about 18%. |
+| `pinchGain` | 0.01 | Zoom per pixel of a trackpad pinch (ctrl+wheel). |
+| `dragGain` | 2 | Zoom per plot height of axis drag: the whole height scales by e^2. Down zooms out. |
+| `maxWheelDelta` | 240 | One wheel event counts as at most this many pixels. |
+| `lineHeight` | 16 | Pixels per line for line-mode wheels (`deltaMode` 1); a page is the chart height. |
+| `wheelTau` | 40 ms | Glide time constant for a mouse notch (settles in about 150 ms). |
+| `trackpadTau` | 18 ms | Smoothing for a trackpad's stream of small deltas (told apart from notches by size). |
+| `coastTau` | 160 ms | Coast after a flicked touch or pen drag on the axis; 0 or `inertia: false` turns it off. |
+| `dragAnchor` | `pointer` | Scale a drag about the price where it started, or `center`. |
+| `minSpanRatio`, `maxSpanRatio` | 1/200, 10 | How far in and out a hand-set range may go against the automatic range; the range is clamped there. |
+
+Under reduced motion the wheel lands at once and nothing coasts. A double-click on the axis (or Auto) returns to the
+automatic range, easing from the hand-set one (`motion.priceTau`).
+
 ## Navigation defaults
 
 Web charts limit the viewport to 5–5000 visible candles (short histories remain usable), with at least 0.25px

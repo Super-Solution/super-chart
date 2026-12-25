@@ -8,6 +8,7 @@ import { applyRealtimeViewport } from '../realtimeModel'
 import type { DrawingContext } from './drawings'
 import { derivePrecision } from '../precision'
 import { approachRange, DEFAULT_MOTION } from '../motion'
+import { unpaddedRange } from '../priceAxisZoom'
 
 export interface FrameIndicator {
   id: string
@@ -386,6 +387,10 @@ export function buildEngineFrame (
         }
         values.length = 0; values.push(drawn[0], drawn[1])
       }
+    } else if (scaleOptions.range !== undefined && hold?.shown !== undefined) {
+      // A hand-set range is where the automatic one eases from once it is let go (a double-click on the axis, Auto):
+      // record it less the automatic padding, so the first automatic frame draws exactly this range and nothing jumps.
+      shownRanges.set(id, unpaddedRange(scaleOptions.range, primary ? layout.priceScale?.mode : 'linear'))
     }
     let model: FinancialChartModel, scale: PriceScale
     if (aligned) {
