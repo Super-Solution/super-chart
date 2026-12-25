@@ -1,7 +1,7 @@
 // Static local server for the built owned package and existing browser cases.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
+import { dirname, extname, join, posix, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,7 +43,8 @@ const IMPORT_MAP = '<script type="importmap">' + JSON.stringify({ imports: {
 } }) + '</script>'
 
 createServer(async (req, res) => {
-  const requested = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname))
+  // posix: on Windows path.normalize turns /dist/x.js into \\dist\\x.js and no DIST entry would match.
+  const requested = posix.normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname))
   if (DIST[requested] !== undefined) { res.writeHead(302, { location: DIST[requested] }).end(); return }
   const path = requested
   const file = join(root, path)

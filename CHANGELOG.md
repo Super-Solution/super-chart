@@ -3,6 +3,16 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## Unreleased
+
+- **Scaling the price axis no longer jumps.** A drag on the axis and a burst of wheel events scaled the range the previous frame had already scaled by the factor of the whole gesture so far, so the factor compounded: a 150 px drag scaled the range ten times instead of one and a half, a trackpad stroke of 160 px shrank it 160-fold, and each further mouse notch scaled more than the last. Each gesture now scales the range it started from (a drag) or a target that each event multiplies (the wheel), by `exp(gain * pixels)`, about the price under the pointer, in the axis's own space (log prices on a log axis), so zooming in and out by the same distance returns to the same range and the price under the pointer stays put on every frame.
+  - The wheel glides to its target instead of jumping a step per event: a mouse notch (about 16%) over about 150 ms, a trackpad's stream of small deltas with only a short smoothing, a pinch (ctrl+wheel) with its own gain. Line and page deltas are converted to pixels and one event is clamped, so Firefox and fast spins behave like Chrome. Under reduced motion the range lands at once.
+  - The zoom limits (1/200 to 10 times the automatic range) now clamp the range instead of ignoring the input, so the axis no longer stalls at a limit.
+  - A flicked touch or pen drag on the axis coasts briefly after release (not a mouse; `inertia: false` turns it off).
+  - A double-click on the axis, or Auto, eases from the hand-set range to the automatic one instead of jumping.
+  - **The automatic price range no longer stops part-way.** Its easing step marked the frame for a rebuild and then cleared the mark, so the range froze after one step until the next tick or pan, then jumped the rest.
+  - New chart option `priceAxis` (`PriceAxisOptions`, defaults in `DEFAULT_PRICE_AXIS`), and core exports the scale math (`AxisZoomGlide`, `dragAxisRange`, `normalizeWheelDelta`, `wheelKind`, `unpaddedRange`). The React Native axis drag uses the same drag gain.
+
 ## 0.22.0
 
 - **The host's `render.formatPrice` now reaches the price axis, the last-price tag and the high and low pins**, not only the legend. Before, the chart replaced it with the scale's own label when it painted the price pane, so an app that wrote prices with thousands separators (`48,455.90`) got them in the legend and plain digits (`48455.90`) everywhere else. A percentage scale keeps its own labels (its numbers are percentages), and so do the indicator panes (their numbers are not prices). Without `formatPrice` nothing changes.
