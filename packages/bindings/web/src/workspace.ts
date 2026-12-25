@@ -5,7 +5,7 @@ import { barsToCsv } from './csv'
 import { CompareOverlays, type CompareInfo } from './compareOverlay'
 import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, indicatorShortName, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
-import { EngineAnnotations, attachAnnotationIntents, type AnnotationIntentEvent, type EngineAnnotationTheme } from './annotations'
+import { EngineAnnotations, attachAnnotationIntents, attachAnnotationFocus, type AnnotationIntentEvent, type EngineAnnotationHit, type EngineAnnotationTheme } from './annotations'
 import { themeName, colors as themeColors } from './tokens'
 import { createSettingsDialog, type SettingsDialog } from './settingsDialog'
 import type { HoldDrawEvent } from './holdDraw'
@@ -288,6 +288,7 @@ export class ChartWorkspace {
   private readonly objectList: HTMLDivElement
   private readonly holdNote: HTMLDivElement
   private readonly intentListeners = new Set<(event: AnnotationIntentEvent) => void>()
+  private readonly hoverListeners = new Set<(hit: EngineAnnotationHit | null) => void>()
   private readonly objectsMenu: HTMLDetailsElement
   private objectsDirty = true
   private readonly refreshIndicatorsUi: () => void = () => {}
@@ -1052,6 +1053,8 @@ export class ChartWorkspace {
         e.preventDefault(); this.openSettings()
       })
       this.unsubscribe.push(attachAnnotationIntents(this.chartHost, this.annotations, event => { for (const listener of [...this.intentListeners]) listener(event) }))
+      // Hovering an annotation (or its label) lights it and its group and dims the rest, as a sentence's link does.
+      this.unsubscribe.push(attachAnnotationFocus(this.chartHost, this.annotations, { onHover: hit => { for (const listener of [...this.hoverListeners]) listener(hit) } }))
       this.marks = new DatafeedMarks({
         feed: this.datafeed,
         annotations: this.annotations,
@@ -1420,6 +1423,17 @@ export class ChartWorkspace {
     if (typeof listener !== 'function') throw new TypeError('Annotation intent listener must be a function')
     this.intentListeners.add(listener)
     return () => { this.intentListeners.delete(listener) }
+  }
+
+  /**
+   * Hear which annotation the pointer is over (null when it leaves), for example to light the matching row of a chat card
+   * or a legend. The chart already lights the mark and its group and dims the rest. Returns a function that stops listening.
+   */
+  onAnnotationHover (listener: (hit: EngineAnnotationHit | null) => void): () => void {
+    this.assertLive()
+    if (typeof listener !== 'function') throw new TypeError('Annotation hover listener must be a function')
+    this.hoverListeners.add(listener)
+    return () => { this.hoverListeners.delete(listener) }
   }
 
   /**

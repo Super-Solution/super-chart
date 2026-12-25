@@ -1,6 +1,7 @@
 import { ChartWorkspace, registerWorkspaceTheme, listLocales, WORKSPACE_PARTS } from '@supersolutions/super-chart-web'
 import type { WorkspaceLayoutMode, WorkspaceIntervalControl, WorkspacePart } from '@supersolutions/super-chart-web'
 import type { SymbolInfo, Period, Drawing } from '@supersolutions/super-chart-core'
+import type { EngineAnnotationSpec } from '@supersolutions/super-chart-web/annotations'
 import pkg from '../../packages/bindings/web/package.json'
 import { createFeed, PERIODS, SYMBOLS } from '../_shared/feed'
 
@@ -57,6 +58,8 @@ function mount (): void {
   Object.assign(window, { chartWorkspace: workspace })
   workspace.on('loadResult', result => { statusLine.textContent = 'symbol' in result ? `${result.status}: ${result.symbol.ticker} ${result.period.text}` : 'by' in result ? `${result.status} by ${result.by.symbol.ticker} ${result.by.period.text}` : result.status })
   workspace.on('marketChange', change => { state.symbol = change.requested.symbol; state.period = change.requested.period; sync() })
+  workspace.annotations.setDimming({ focus: focusState.dim, lead: focusState.lead })
+  workspace.onAnnotationHover(hit => { hoverLine.textContent = hit === null ? 'Hover a mark on the chart.' : `Hovering ${hit.key}${hit.group !== undefined ? ` (step ${hit.group})` : ''}` })
 }
 
 // ---- small DOM helpers -------------------------------------------------------------------------------------------
@@ -150,6 +153,82 @@ group('Drawings and indicators',
   })
 )
 
+// ---- agent marks and focus ---------------------------------------------------------------------------------------
+// A crowded analysis in four steps (each a `group`), the way an agent leaves it. Hover a mark or its label on the chart, or a
+// phrase in the answer below: that step lights up and the rest dims. "Draw step by step" lets the newest step lead.
+const AGENT_LAYER = 'agent'
+const STEPS = [
+  { group: 'structure', title: 'Step 1 · structure' },
+  { group: 'blocks', title: 'Step 2 · order blocks' },
+  { group: 'trend', title: 'Step 3 · trend' },
+  { group: 'plan', title: 'Step 4 · plan' }
+] as const
+const focusState = { dim: 0.22, lead: 0.55 }
+let stepTimers: number[] = []
+function agentMarks (): EngineAnnotationSpec[] {
+  const bars = workspace.getBars()
+  if (bars.length < 90) return []
+  const at = (offset: number) => bars[Math.max(0, bars.length - 1 - offset)]
+  const recent = bars.slice(-90)
+  const high = Math.max(...recent.map(b => b.high)), low = Math.min(...recent.map(b => b.low))
+  const span = high - low, last = at(0).close, first = at(89).timestamp
+  const p = (fraction: number): number => low + span * fraction
+  const t = (offset: number): number => at(offset).timestamp
+  return [
+    { key: 'range-high', group: 'structure', kind: 'level', anchors: [{ time: first, price: high }], tone: 'bear', text: 'Range high' },
+    { key: 'lower-high', group: 'structure', kind: 'level', anchors: [{ time: first, price: p(0.78) }], tone: 'bear', text: 'Lower high' },
+    { key: 'lower-low', group: 'structure', kind: 'level', anchors: [{ time: first, price: p(0.12) }], tone: 'bull', text: 'Lower low' },
+    { key: 'eqh', group: 'structure', kind: 'zone', anchors: [{ time: t(70), price: p(0.74) }, { time: t(40), price: p(0.7) }], tone: 'neutral', text: 'EQH' },
+    { key: 'ob-bear', group: 'blocks', kind: 'zone', anchors: [{ time: t(55), price: p(0.66) }, { time: t(5), price: p(0.5) }], tone: 'bear', text: 'OB↓' },
+    { key: 'ob-bull', group: 'blocks', kind: 'zone', anchors: [{ time: t(30), price: p(0.36) }, { time: t(2), price: p(0.22) }], tone: 'bull', text: 'OB↑' },
+    { key: 'trend', group: 'trend', kind: 'trend', anchors: [{ time: t(85), price: p(0.95) }, { time: t(20), price: p(0.45) }], params: { extend: 'right' }, tone: 'accent', text: 'Falling trend' },
+    { key: 'swing', group: 'trend', kind: 'marker', anchors: [{ time: t(48), price: at(48).high }], tone: 'accent', text: 'Swing high' },
+    { key: 'entry', group: 'plan', kind: 'zone', anchors: [{ time: t(12), price: p(0.6) }, { time: t(0), price: p(0.56) }], tone: 'accent', text: 'Entry' },
+    { key: 'stop', group: 'plan', kind: 'level', anchors: [{ time: first, price: p(0.8) }], tone: 'bear', text: 'Stop' },
+    { key: 't1', group: 'plan', kind: 'level', anchors: [{ time: first, price: Math.min(last, p(0.4)) }], tone: 'bull', text: 'T1' },
+    { key: 't2', group: 'plan', kind: 'level', anchors: [{ time: first, price: p(0.14) }], tone: 'bull', text: 'T2' }
+  ]
+}
+function showAgentMarks (groups: readonly string[] | null = null): void {
+  const marks = agentMarks()
+  if (marks.length === 0) { statusLine.textContent = 'Agent marks need 90 loaded bars'; return }
+  const result = workspace.annotations.setAnnotations(AGENT_LAYER, groups === null ? marks : marks.filter(mark => groups.includes(mark.group!)))
+  if (result.rejected.length > 0) statusLine.textContent = `rejected: ${result.rejected.map(r => `${r.key} ${r.code}`).join(', ')}`
+}
+function drawStepByStep (): void {
+  for (const timer of stepTimers) window.clearTimeout(timer)
+  workspace.annotations.clearAnnotations(AGENT_LAYER)
+  stepTimers = STEPS.map((step, index) => window.setTimeout(() => {
+    showAgentMarks(STEPS.slice(0, index + 1).map(s => s.group))
+    workspace.annotations.setLeadGroup(step.group, AGENT_LAYER)
+  }, index * 1400))
+  // The run settles: every step reads alike again.
+  stepTimers.push(window.setTimeout(() => { workspace.annotations.setLeadGroup(null) }, STEPS.length * 1400 + 1200))
+}
+const pointAt = (target: Parameters<typeof workspace.annotations.setEmphasis>[0]) => (): void => { workspace.annotations.setEmphasis(target, AGENT_LAYER) }
+const phrase = (text: string, enter: () => void): HTMLElement => {
+  const span = el('a', { href: '#', textContent: text, className: 'ref' })
+  span.addEventListener('pointerenter', enter); span.addEventListener('focus', enter)
+  const leave = (): void => { workspace.annotations.setEmphasis(null); workspace.annotations.setRangeHighlight(null) }
+  span.addEventListener('pointerleave', leave); span.addEventListener('blur', leave)
+  span.addEventListener('click', event => { event.preventDefault() })
+  return span
+}
+const lastBars = (count: number): { from: number, to: number } => { const bars = workspace.getBars(); return { from: bars[Math.max(0, bars.length - count)].timestamp, to: bars[bars.length - 1].timestamp } }
+const hoverLine = el('small', { textContent: 'Hover a mark on the chart.' })
+group('Agent marks (focus)',
+  el('div', { className: 'row' }, button('Show all marks', () => { showAgentMarks() }), button('Draw step by step', drawStepByStep),
+    button('Clear', () => { for (const timer of stepTimers) window.clearTimeout(timer); workspace.annotations.setLeadGroup(null); workspace.annotations.clearAnnotations(AGENT_LAYER) })),
+  el('p', { className: 'answer' },
+    'Price is making ', phrase('lower highs and lower lows', pointAt({ groups: ['structure'] })), ' under the ', phrase('range high', pointAt(['range-high'])),
+    '. Sellers defended the ', phrase('bearish order block', pointAt(['ob-bear'])), ' twice, and the ', phrase('falling trend', pointAt({ groups: ['trend'] })),
+    ' still caps every bounce. ', phrase('The last 20 bars', () => { workspace.annotations.setRangeHighlight(lastBars(20)) }), ' stayed inside the range. Scenario: a short from the ',
+    phrase('entry zone', pointAt(['entry'])), ' with the ', phrase('plan', pointAt({ groups: ['plan'] })), ' (stop above the lower high, T1 and T2 below).'),
+  range('Others while focused (%)', 0, 100, focusState.dim * 100, value => { focusState.dim = value / 100; workspace.annotations.setDimming({ focus: focusState.dim }) }),
+  range('Older steps while drawing (%)', 0, 100, focusState.lead * 100, value => { focusState.lead = value / 100; workspace.annotations.setDimming({ lead: focusState.lead }) }),
+  hoverLine
+)
+
 // ---- release checklist and the error counter -----------------------------------------------------------------------
 const CHECKS = [
   'Dark and light themes look right; the gold preset recolours accent and candles',
@@ -163,6 +242,7 @@ const CHECKS = [
   'Phone 390 and Small 320: no horizontal scroll, controls reachable',
   'Replay starts, steps and exits',
   'Indicators: add EMA, BOLL, RSI, MACD; remove one',
+  'Agent marks: hovering a mark, its label or a phrase lights that step and dims the rest; step by step lets the newest lead',
   'Overrides (accent, radius, height, font size) change the chrome and reset cleanly',
   'The error counter below stays at 0 through all of the above'
 ]
