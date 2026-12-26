@@ -3,7 +3,7 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
-## 0.24.0 (unreleased)
+## 0.24.0
 
 Two behaviour changes to check before upgrading:
 
