@@ -8,9 +8,11 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Svg, { G, Line, Rect, Text as SvgText } from 'react-native-svg'
 import {
   clampContinuousViewport, derivePrecision, normalizeBars, resolveMotion, toHeikinAshi, viewportSpan, zoomContinuousViewport,
+  inspectDepthHeatmap, projectDepthHeatmap, type DepthHeatmapInspection,
   type DrawingPoint, type EngineFrame, type EngineIndicatorSpec, type IndicatorDefinition, type MarketBar, type MotionOptions,
   type PriceScaleOptions, type Timespan, type Viewport
 } from '@supersolutions/super-chart-core'
+import { DepthHeatmap, type NativeDepthHeatmap } from './DepthHeatmap'
 import { bufferedFrame, dragPriceRange } from './camera'
 import { useChartMotion } from './nativeMotion'
 import { usePriceGlide, useViewportGlide } from './glide'
@@ -59,6 +61,12 @@ avTau and priceTau (see core MotionOptions). */
   testID?: string
   onInspect?: (bar: MarketBar | null) => void
   onChartPress?: (point: DrawingPoint, frame: EngineFrame) => void
+  /** Host-supplied market depth drawn behind the candles using the shared, anchored heatmap projection. */
+  depthHeatmap?: NativeDepthHeatmap
+  /** A tap in the heatmap returns the selected cell and its neighbours, or null outside the grid. */
+  onDepthHeatmapPress?: (cell: DepthHeatmapInspection | null) => void
+  /** Draw SVG below the candles. Uses buffered coordinates, including the area just outside the viewport. */
+  renderUnderlay?: (frame: EngineFrame) => React.ReactNode
   /** Add SVG content in plot coordinates, clipped to the price pane. */
   renderOverlay?: (frame: EngineFrame) => React.ReactNode
 }
@@ -73,7 +81,7 @@ export interface SuperChartHandle {
 const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(function NativeSurface (props, ref) {
   const {
     period, symbol, indicators = DEFAULT_STUDIES, indicatorDefinitions, mode = 'candles', showVolume = true,
-    showLegend = true, priceScale, onInspect, onChartPress, renderOverlay, locale, timeZone, symbolTimezone,
+    showLegend = true, priceScale, onInspect, onChartPress, depthHeatmap, onDepthHeatmapPress, renderUnderlay, renderOverlay, locale, timeZone, symbolTimezone,
     interactionMode = 'chart', style, testID, animation = true
   } = props
   const reducedMotion = useReducedMotion()
@@ -128,6 +136,14 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
   const buffer = React.useMemo(() => frame && interactionMode !== 'none' && frame.moving !== true
     ? bufferedFrame(frame, size.width, size.height, raw, display, studies, layout)
     : { frame, extra: 0, width: size.width }, [frame, size, raw, display, studies, layout, interactionMode])
+  const heat = React.useMemo(() => buffer.frame && depthHeatmap
+    ? projectDepthHeatmap(buffer.frame, buffer.frame.drawingContext.bars, depthHeatmap.snapshots,
+      { maxRows: 84, maxColumns: 180, ...depthHeatmap.options })
+    : null, [buffer.frame, depthHeatmap])
+  const heatUnderlay = React.useMemo(() => buffer.frame && (heat || renderUnderlay) ? <>
+    {heat && <DepthHeatmap frame={heat} palette={depthHeatmap?.palette} />}
+    {renderUnderlay?.(buffer.frame)}
+  </> : null, [buffer.frame, depthHeatmap?.palette, heat, renderUnderlay])
   const layers = useNativeLayers(buffer.frame, { ...props, markers: market.markers, annotations: market.annotations, layerColors }, frame && buffer.extra ? {
     left: frame.model.geometry.left + buffer.extra, right: frame.model.geometry.right + buffer.extra, offsetX: -buffer.extra
   } : undefined)
@@ -170,7 +186,11 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
     const target = zoomContinuousViewport(viewport, raw.length, factor, 0.5, CHART_LIMITS)
     if (animate) glide.start(viewport, target, zoomTau, () => setViewport(target)); else changeViewport(target)
   }
-  const gesture = useChartGestures({ frame, mode: interactionMode, drawing: !!props.drawingTool, layers: hits, inspect, changeViewport, reset, onPress: onChartPress, aim })
+  const press = (point: DrawingPoint, visible: EngineFrame) => {
+    onChartPress?.(point, visible)
+    if (heat && onDepthHeatmapPress) onDepthHeatmapPress(inspectDepthHeatmap(heat, point.x + buffer.extra, point.y))
+  }
+  const gesture = useChartGestures({ frame, mode: interactionMode, drawing: !!props.drawingTool, layers: hits, inspect, changeViewport, reset, onPress: depthHeatmap || onChartPress ? press : undefined, aim })
   const axisDrag = React.useRef<{ range: readonly [number, number], fraction: number, height: number } | null>(null)
   const motion = useChartMotion({ frame, mode: interactionMode, input: gesture, drawing: !!props.drawingTool, regions: layers.regions,
     extra: buffer.extra, stripWidth: buffer.width, commit: changeViewport, navigation,
@@ -235,7 +255,7 @@ const NativeSurface = React.forwardRef<SuperChartHandle, SuperChartProps>(functi
         <Animated.View renderToHardwareTextureAndroid style={[styles.strip, { left: -buffer.extra, width: buffer.width, height: size.height }, motion.animatedStyle]}>
           <Svg width={buffer.width} height={size.height} accessible={false}>
             <ChartPlot part="plot" frame={buffer.frame} theme={theme} mode={mode} precision={precision} timespan={timespan}
-              locale={locale} timeZone={timeZone} symbolTimezone={symbolTimezone} clipPrefix={clipPrefix} />
+              locale={locale} timeZone={timeZone} symbolTimezone={symbolTimezone} clipPrefix={clipPrefix} underlay={heatUnderlay} />
             <G clipPath={'url(#' + clipPrefix + 'pane0)'}>{layers.nodes}
               {renderOverlay && <G translateX={buffer.extra}>{renderOverlay(frame)}</G>}
             </G>

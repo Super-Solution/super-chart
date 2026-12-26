@@ -17,3 +17,9 @@ While placing a drawing anchor, drag to aim with the offset crosshair and magnif
 Use `annotations` for host-owned AI marks and `markers` for time-and-price events. Avatars share stable candle-index buckets at a given zoom. Overlapping AI labels expose a count that opens the full list. Screen-reader users can focus the visible groups and annotations. `onMarkerPress` receives its members so the app can show a native sheet. Keep market selection, authentication, networking, AI prompts, persistent storage and source links in the host.
 
 Run the [standalone Expo example](https://github.com/Super-Solution/super-chart/tree/main/examples/react-native) to try the package from a checkout.
+
+## Depth heatmap
+
+Pass `depthHeatmap={{ snapshots, options: { maxAgeMs: 60_000 } }}` to paint snapshots beneath the candles. Each snapshot has a millisecond `timestamp` and `levels` of `[price, size]` pairs. Use one unit per chart. Set `maxAgeMs` to limit how long the renderer carries each snapshot forward. Use `onDepthHeatmapPress` for the selected cell and its surrounding values. The chart and heatmap use the same buffered scale and coordinates.
+
+For a grid calculated by the host, `renderUnderlay(frame)` accepts React Native SVG elements in the buffered price-pane coordinates. Draw cursor overlays through `renderOverlay`, which uses visible viewport coordinates.
