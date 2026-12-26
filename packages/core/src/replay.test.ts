@@ -17,13 +17,19 @@ function started (bars: KLineData[], at?: number): ReplayState {
 const at = (n: number, close = 100): ReturnType<typeof bar> => bar(T0 + n * HOUR, close)
 
 describe('mergeBar (snapshot semantics)', () => {
-  it('replaces the same timestamp, appends a newer bar, ignores an older one', () => {
+  it('replaces the same timestamp, appends a newer bar, corrects a recently closed one', () => {
     const list = [at(0), at(1)]
     expect(mergeBar(list, at(1, 5)).map(b => b.close)).toEqual([100, 5])
     expect(mergeBar(list, at(2)).length).toBe(3)
-    expect(mergeBar(list, at(0, 7))).toBe(list)
+    expect(mergeBar(list, at(0, 7)).map(b => b.close)).toEqual([7, 100])
     expect(list.map(b => b.close)).toEqual([100, 100]) // pure
     expect(mergeBar([], at(0)).length).toBe(1)
+  })
+
+  it('ignores a bar more than two closed bars back, or at a time that names none', () => {
+    const list = [at(0), at(1), at(2), at(3)]
+    expect(mergeBar(list, at(0, 7))).toBe(list)
+    expect(mergeBar(list, at(1.5, 7))).toBe(list)
   })
 })
 

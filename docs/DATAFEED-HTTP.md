@@ -146,6 +146,9 @@ every few seconds. The answer starts with the newest bar again (its values may h
 that replaces the one with the same timestamp) followed by any newer bars. This works through every proxy and
 cache and needs no connection state on the server.
 
+The chart also accepts a correction of either of the two bars closed before the newest (same `timestamp`). An adapter whose server
+revises a candle after the next one opened polls from two bars earlier.
+
 A server may additionally offer `GET /v1/stream?ticker=&period=` as Server-Sent Events: each `event: bar` carries
 the same JSON as a `bars` member (one bar object or an array, oldest first), and the server sends a comment line
 (`: keep-alive`) every 15 s. A client that finds the route missing or failing falls back to polling.

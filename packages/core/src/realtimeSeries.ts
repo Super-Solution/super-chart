@@ -1,6 +1,7 @@
 import type { ChartDataPort } from './chartPort'
 import type { MarketBar } from './types'
 import { toHeikinAshi } from './heikinAshi'
+import { correctionIndex, sameBarValues } from './liveCorrection'
 
 export type CandleMode = 'raw' | 'heikin-ashi'
 
@@ -12,13 +13,13 @@ export interface RealtimeSeriesChange {
   version: number
 }
 
+const OLDER_REQUEST_EXPIRY_MS = 3000
+
 /**
  * Renderer-free sink for DataLoader. MA20 and EMA21 use the native first-close
  * EMA seed (not the Web SMA seed). Inputs must be normalized, ascending bars.
  * History changes rebuild; live updates only calculate the changed tail.
  */
-const OLDER_REQUEST_EXPIRY_MS = 3000
-
 export class RealtimeSeries implements ChartDataPort {
   private _bars: MarketBar[] = []
   private _ha: MarketBar[] | null = null
@@ -122,7 +123,10 @@ export class RealtimeSeries implements ChartDataPort {
 
   updateData (bar: MarketBar): void { this.updateDataBatch([bar]) }
 
-  /** One notification per batch. Old ticks are ignored; equal-tail ticks replace. */
+  /**
+   * One notification per batch. A tick for the newest bar replaces it; one for a recently closed bar (see
+   * `LIVE_CORRECTION_BARS`) corrects that bar; older ticks, and older times that name no loaded bar, are ignored.
+   */
   updateDataBatch (bars: MarketBar[], more?: boolean): void {
     // Validate the complete batch before changing state. Equal timestamps are valid.
     this._validate(bars, true)
@@ -133,7 +137,16 @@ export class RealtimeSeries implements ChartDataPort {
     for (const bar of bars) {
       const index = this._bars.length - 1
       const last = this._bars[index]
-      if (last !== undefined && bar.timestamp < last.timestamp) continue
+      if (last !== undefined && bar.timestamp < last.timestamp) {
+        const at = correctionIndex(this._bars, bar.timestamp)
+        if (at < 0 || sameBarValues(this._bars[at], bar)) continue
+        this._bars[at] = { ...bar }
+        // Averages and Heikin Ashi candles carry forward, so a change behind the newest bar recalculates them.
+        this._rebuild()
+        from = Math.min(from, at)
+        changed = true
+        continue
+      }
       if (last !== undefined && bar.timestamp === last.timestamp) {
         this._bars[index] = { ...bar }
         this._sum = this._sumBeforeLast

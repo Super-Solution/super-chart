@@ -329,14 +329,14 @@ describe('SC-001: ticks are coalesced into one pass per frame', () => {
     expect(t.c.list[t.c.list.length - 1].close).toBe(129)
   })
 
-  it('a bar closing inside the frame: both bars, in order; a late tick for the closed bar is dropped', async () => {
+  it('a bar closing inside the frame: both bars, in order; a late tick for the closed bar corrects it', async () => {
     const t = setup()
     await loaded(t)
     t.feed.tick(bar(LAST, 101))
     t.feed.tick(bar(LAST + HOUR, 102))
-    t.feed.tick(bar(LAST, 999)) // late
+    t.feed.tick(bar(LAST, 999)) // the closed bar's final values, after the next one opened
     t.env.frame()
-    expect(t.c.calls.updateData.map(b => [b.timestamp - LAST, b.close])).toEqual([[0, 101], [HOUR, 102]])
+    expect(t.c.calls.updateData.map(b => [b.timestamp - LAST, b.close])).toEqual([[0, 101], [HOUR, 102], [0, 999]])
   })
 
   it('a hidden page flushes on a timeout (frames do not run there), also when it hides with a frame pending', async () => {
@@ -380,14 +380,25 @@ describe('SC-001: ticks are coalesced into one pass per frame', () => {
     }
   })
 
-  it('a live bar older than the newest bar is ignored with one warning', async () => {
+  it('a revised bar up to two closed bars back is applied; the same values again are not', async () => {
     const t = setup()
     await loaded(t)
-    t.feed.tick(bar(LAST - HOUR, 1))
-    t.feed.tick(bar(LAST - 2 * HOUR, 1))
+    t.feed.tick({ ...t.c.list[t.c.list.length - 2] }) // a polling feed repeating itself
+    expect(t.c.calls.updateData).toEqual([])
+    t.feed.tick(bar(LAST - HOUR, 5))
+    t.feed.tick(bar(LAST - 2 * HOUR, 6))
+    expect(t.c.calls.updateData.map(b => [b.timestamp - LAST, b.close])).toEqual([[-HOUR, 5], [-2 * HOUR, 6]])
+    expect(t.env.warnings).toEqual([])
+  })
+
+  it('a live bar too old to correct, or at a time that names no bar, is ignored with one warning', async () => {
+    const t = setup()
+    await loaded(t)
+    t.feed.tick(bar(LAST - 3 * HOUR, 1))
+    t.feed.tick(bar(LAST - HOUR - 1, 1))
     t.env.frame()
     expect(t.c.calls.updateData).toEqual([])
-    expect(t.env.warnings.filter(w => w.includes('older than the newest bar')).length).toBe(1)
+    expect(t.env.warnings.filter(w => w.includes('older than the last 3 bars')).length).toBe(1)
   })
 })
 
@@ -937,6 +948,19 @@ describe('SC-027: the history cache paints a revisited pair at once, and still a
     expect(t.c.list.length).toBe(300)
     expect(t.c.list[t.c.list.length - 1].close).toBeLessThan(150)
     expect(t.feed.fetched().length).toBe(beforeRevisit + 1) // it still asked
+  })
+
+  it('a revisited pair takes the final values of the bars that closed just before the cached newest one', async () => {
+    const t = setup({ loader: { historyCache: { max: 8 } } })
+    const base = hours(300, LAST)
+    await loaded(t, 'SUPER', H1, base)
+    await loaded(t, 'OTHER', H1, hours(300, LAST, 200))
+    t.loader.request(sym('SUPER'), H1)
+    await settle()
+    const updatesBefore = t.c.calls.updateData.length
+    t.feed.last().resolve(base.map((item, i) => i >= base.length - 3 ? { ...item, close: item.close + 0.5 } : item))
+    await settle()
+    expect(t.c.calls.updateData.slice(updatesBefore).map(item => (item.timestamp - LAST) / HOUR)).toEqual([-2, -1, 0])
   })
 
   it('when the fresh answer\'s tail lines up with the cached bars, it is merged with updateData, not a second applyNewData', async () => {

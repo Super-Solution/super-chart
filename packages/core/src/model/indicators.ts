@@ -17,10 +17,25 @@ export interface IndicatorFigure {
   readonly momentum?: boolean
   /** Bar figure only: colour each bar by whether it rose or fell from the bar before (up colour for a rise), not by its sign. */
   readonly byChange?: boolean
+  /** Decimal places for the values written for this figure (legend, readout, crosshair tag): a whole number from 0 to 16. */
+  readonly precision?: number
+  /** Write the value yourself, for a unit or a sign (`v => `${v.toFixed(3)}%``); used instead of `precision`. */
+  readonly format?: (value: number) => string
+  /**
+   * A line on the price pane that is read relative to the market (another market, an index): while the price scale is in
+   * percentage mode it is moved to start at the same 0% bar as the candles. Its `calculate` values are in price units.
+   */
+  readonly rebase?: boolean
   /** Shade the area between this line and the line of another figure of the same indicator (a band), under the lines. */
   readonly fillTo?: string
   /** With `fillTo`: the shade where this line is above the other, and where it is below (a cloud). The line's own colour when unset. */
   readonly fillColors?: readonly [string, string]
+}
+
+/** A figure's value as text when the figure says how (`format`, then `precision`), else null so the renderer keeps its own way. */
+export function formatFigureValue (figure: Pick<IndicatorFigure, 'precision' | 'format'> | undefined, value: number): string | null {
+  if (figure?.format !== undefined) return String(figure.format(value))
+  return figure?.precision === undefined ? null : value.toFixed(figure.precision)
 }
 
 export type IndicatorRow = Readonly<Record<string, number | null>>
@@ -340,6 +355,9 @@ export class EngineIndicators {
       }
       if (figure.lineWidth !== undefined && (!Number.isFinite(figure.lineWidth) || figure.lineWidth <= 0 || figure.lineWidth > 32)) throw new RangeError('Figure width must be greater than zero and at most 32')
       if (figure.base !== undefined && !Number.isFinite(figure.base)) throw new RangeError('Figure base must be finite')
+      if (figure.precision !== undefined && (!Number.isSafeInteger(figure.precision) || figure.precision < 0 || figure.precision > 16)) throw new RangeError('Figure precision must be a whole number from 0 to 16')
+      if (figure.format !== undefined && typeof figure.format !== 'function') throw new TypeError('Figure format must be a function')
+      if (figure.rebase !== undefined && typeof figure.rebase !== 'boolean') throw new TypeError('Figure rebase must be true or false')
       if (figure.dash !== undefined && (!Array.isArray(figure.dash) || figure.dash.length > 16 || figure.dash.some(value => !Number.isFinite(value) || value < 0))) throw new RangeError('Invalid figure dash pattern')
       if (figure.momentum !== undefined && (typeof figure.momentum !== 'boolean' || (figure.momentum && figure.type !== 'bar'))) throw new TypeError('Only a bar figure can be coloured by momentum')
       if (figure.byChange !== undefined && (typeof figure.byChange !== 'boolean' || (figure.byChange && (figure.type !== 'bar' || figure.momentum === true)))) throw new TypeError('Only a bar figure can be coloured by change, and not together with momentum')
@@ -405,6 +423,18 @@ export class EngineIndicators {
     if (changed || instance.visible !== entry.instance.visible) entry.result = null
     else if (entry.result !== null) entry.result = { ...entry.result, pane, paneId: instance.paneId }
     entry.instance = instance; this.structureDirty = true
+    return true
+  }
+
+  /**
+   * Forget the calculated values of one instance, so the next `compute` runs its calculation again. For a custom
+   * calculation that reads something besides the bars (another market, a model's output) when that changes.
+   */
+  invalidateInstance (id: string): boolean {
+    this.assertLive()
+    const entry = this.entries.get(id)
+    if (entry === undefined) return false
+    entry.result = null; this.structureDirty = true
     return true
   }
 

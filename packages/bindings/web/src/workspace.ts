@@ -2,8 +2,8 @@
 import { EngineChart, type EngineChartOptions, type EngineConfiguration } from './chart'
 import { formatDateQuery, parseDateQuery } from './goToDate'
 import { barsToCsv } from './csv'
-import { CompareOverlays, type CompareInfo } from './compareOverlay'
-import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, indicatorShortName, searchIndicators, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
+import { CompareOverlays, type CompareInfo, type CompareMode, type CompareOptions } from './compareOverlay'
+import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, indicatorShortName, searchIndicators, type CompareBar, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
 import { EngineAnnotations, attachAnnotationIntents, attachAnnotationFocus, type AnnotationIntentEvent, type EngineAnnotationHit, type EngineAnnotationTheme } from './annotations'
 import { themeName, colors as themeColors } from './tokens'
@@ -355,6 +355,8 @@ export class ChartWorkspace {
   private readonly hideAllButton: HTMLButtonElement
   private compares!: CompareOverlays
   private searchPurpose: 'symbol' | 'compare' = 'symbol'
+  private compareMode: CompareMode = 'rebased'
+  private readonly compareModes: HTMLDivElement
   private readonly drawingButtons: { undo: HTMLButtonElement, redo: HTMLButtonElement, lock: HTMLButtonElement, remove: HTMLButtonElement }
   private readonly unsubscribe: Array<() => void> = []
   private readonly drawingDocuments: DrawingDocuments
@@ -846,6 +848,14 @@ export class ChartWorkspace {
     this.searchPanel = this.node('div'); this.searchPanel.hidden = true
     this.searchPanel.setAttribute('role', 'dialog'); this.bind(() => { this.searchPanel.setAttribute('aria-label', this.t('search.title')); })
     this.searchPanel.className = 'sc-search'
+    this.compareModes = this.node('div'); this.compareModes.className = 'sc-compare-modes'; this.compareModes.hidden = true
+    this.compareModes.setAttribute('role', 'group')
+    this.bind(() => { this.compareModes.setAttribute('aria-label', this.t('compare.mode')) })
+    for (const mode of ['rebased', 'price', 'spread'] as const) {
+      const button = this.control(`compare.mode.${mode}`, () => { this.setCompareMode(mode); this.searchInput.focus() }, { title: `compare.mode.${mode}.hint` })
+      button.dataset.compareMode = mode; button.setAttribute('aria-pressed', String(mode === this.compareMode))
+      this.compareModes.append(button)
+    }
     this.searchInput = this.node('input'); this.searchInput.type = 'search'
     this.bind(() => { this.syncSearchPlaceholder() })
     this.searchInput.autocomplete = 'off'; this.searchInput.spellcheck = false; this.searchInput.className = 'sc-input sc-search-input'
@@ -855,7 +865,7 @@ export class ChartWorkspace {
     const searchHeader = this.node('div'); searchHeader.className = 'sc-panel-header'
     const searchTitle = this.node('h2'); this.bind(() => { searchTitle.textContent = this.t('search.title') })
     searchHeader.append(searchTitle, this.control('search.close', () => { this.closeSearch(); }))
-    this.searchPanel.append(searchHeader, this.searchInput, this.searchStatus, this.searchResults)
+    this.searchPanel.append(searchHeader, this.searchInput, this.compareModes, this.searchStatus, this.searchResults)
     this.listen(this.searchInput, 'input', () => { this.queueSearch(200); })
     this.listen(this.searchPanel, 'keydown', event => { this.searchKey(event as KeyboardEvent); })
     this.palette = new CommandPalette({
@@ -1212,12 +1222,19 @@ export class ChartWorkspace {
   }
 
   /**
-   * Lay another market over the chart, rebased to start at the chart's own price so the lines show relative performance.
-   * Resolves with an id for `removeCompare`. The bars come from the datafeed for the range loaded; they are fetched again
-   * when the market changes or older bars load, and every 30 seconds for the latest ones (not streamed live). Shown as a
-   * line indicator, so the Indicators list, legend and Objects tree can hide or remove it. At most 6 at once.
+   * Show another market with the chart's own. `mode`: 'rebased' (default) starts it at the chart's own price so the lines
+   * show relative performance, 'price' draws it at its own price on the same scale, 'spread' draws how far it is from the
+   * chart's close, in percent, in a pane below. Resolves with an id for `updateCompare` and `removeCompare`. The bars come
+   * from the datafeed for the range loaded; they are fetched again when the market changes or older bars load, and every
+   * 30 seconds for the latest ones unless `updateCompare` is feeding them. Shown as a line indicator, so the Indicators
+   * list, legend and Objects tree can hide or remove it. At most 6 at once.
    */
-  addCompare (symbol: SymbolInfo): Promise<string> { this.assertLive(); return this.compares.add(validSymbol(symbol)) }
+  addCompare (symbol: SymbolInfo, options?: CompareOptions): Promise<string> { this.assertLive(); return this.compares.add(validSymbol(symbol), options) }
+  /**
+   * The newest bar of a compared market from your own live feed, or a correction of a recent one (`timestamp` in
+   * milliseconds, on the chart's period). False when `id` names no comparison.
+   */
+  updateCompare (id: string, bar: CompareBar): boolean { this.assertLive(); return this.compares.update(id, bar) }
   removeCompare (id: string): boolean { this.assertLive(); return this.compares.remove(id) }
   listCompares (): CompareInfo[] { this.assertLive(); return this.compares.list() }
 
@@ -1892,6 +1909,12 @@ export class ChartWorkspace {
   private syncSearchPlaceholder (): void {
     const text = this.t(this.searchPurpose === 'compare' ? 'compare.placeholder' : 'search.placeholder')
     this.searchInput.placeholder = text; this.searchInput.setAttribute('aria-label', text)
+    this.compareModes.hidden = this.searchPurpose !== 'compare'
+  }
+
+  private setCompareMode (mode: CompareMode): void {
+    this.compareMode = mode
+    for (const button of this.compareModes.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.compareMode === mode))
   }
 
   private openSearch (initialQuery?: string, trigger: SymbolSearchRequest['trigger'] = 'api', purpose: 'symbol' | 'compare' = 'symbol'): boolean {
@@ -1914,7 +1937,7 @@ export class ChartWorkspace {
 
   private closeSearch (focus = true): void {
     this.cancelSearch(); this.searchPanel.hidden = true; this.symbolButton.setAttribute('aria-expanded', 'false')
-    if (this.searchPurpose !== 'symbol') { this.searchPurpose = 'symbol'; this.syncSearchPlaceholder() }
+    if (this.searchPurpose !== 'symbol') { this.searchPurpose = 'symbol'; this.syncSearchPlaceholder(); this.setCompareMode('rebased') }
     if (focus && !this.disposed) this.symbolButton.focus()
   }
 
@@ -1975,8 +1998,9 @@ export class ChartWorkspace {
     if (decision.action !== 'select') return
     const symbol = this.searchSymbols[decision.index]
     if (this.searchPurpose === 'compare') {
+      const mode = this.compareMode
       this.closeSearch()
-      void this.compares.add(symbol).catch((error: unknown) => { this.showNotice(error) })
+      void this.compares.add(symbol, { mode }).catch((error: unknown) => { this.showNotice(error) })
       return
     }
     if (this.run(() => { void this.setSymbol(symbol) })) {
@@ -2656,7 +2680,11 @@ export class ChartWorkspace {
     const add = (id: string, title: string, group: string, run: () => void | Promise<void>, extra: Partial<WorkspaceCommand> = {}): void => { commands.push({ id, title, group: t(group), run, ...extra }) }
     add('workspace.search', t('palette.search'), 'palette.group.general', () => { this.openSearch('', 'command') }, { keywords: ['symbol', 'ticker'] })
     add('workspace.compare', t('palette.compare'), 'palette.group.chart', () => { this.openSearch('', 'command', 'compare') }, { keywords: ['compare', 'overlay', 'symbol', 'versus', 'vs'] })
-    for (const item of this.compares.list()) add(`compare.remove.${item.id}`, t('palette.compare.remove', { name: item.symbol.ticker }), 'palette.group.chart', () => { this.compares.remove(item.id) })
+    for (const item of this.compares.list()) {
+      const market = [item.symbol.ticker, item.symbol.exchange].filter(Boolean).join(' · ')
+      const name = item.mode === 'rebased' ? market : `${market} (${t(`compare.mode.${item.mode}`)})`
+      add(`compare.remove.${item.id}`, t('palette.compare.remove', { name }), 'palette.group.chart', () => { this.compares.remove(item.id) })
+    }
     add('workspace.copyImage', t('png.copy'), 'palette.group.general', () => { void this.copyImage() }, { keywords: ['image', 'png', 'screenshot', 'clipboard', 'snapshot'] })
     add('workspace.reload', t('palette.reload'), 'palette.group.general', () => { void this.reload() })
     for (const name of [AUTO_THEME, ...listWorkspaceThemes()]) add(`theme.${name}`, t('palette.theme', { name: t(`theme.${name}`) }), 'palette.group.general', () => { this.setTheme(name) }, { keywords: ['theme', 'dark', 'light'], when: () => this.themeName !== name })

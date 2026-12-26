@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { EngineRenderFrame, EngineRenderOptions } from '@supersolutions/super-chart-core'
-import { nearestChartIndex } from '@supersolutions/super-chart-core'
+import { nearestChartIndex, formatFigureValue, type EngineRenderFrame, type EngineRenderOptions, type IndicatorFigure } from '@supersolutions/super-chart-core'
 import { CANVAS_FONT, FONT_SANS } from './tokens'
 
 /** The colour each line series was painted with, per model, so the legend names it in the same colour. */
 /** The id the folded legend line reports in place of an indicator's. */
 export const LEGEND_FOLDED_ID = '*folded*'
 export const seriesColors = new WeakMap<object, Map<string, string>>()
+
+/** The figure that says how an indicator pane writes a value: its first line with a `format`, else one with a `precision`. */
+export function paneFigure (frame: EngineRenderFrame): IndicatorFigure | undefined {
+  const figures = frame.model.plottedSeries.map(series => frame.figureStyles?.get(series.source.id))
+  return figures.find(figure => figure?.format !== undefined) ?? figures.find(figure => figure?.precision !== undefined)
+}
 
 export interface LegendPalette {
   readonly background: string
@@ -87,7 +92,7 @@ export function legendRows (frame: EngineRenderFrame, index: number, options: En
       const value = valueAt(series.points, index)
       const bar = series.source.type === 'bar'
       spans.push({
-        text: value === null ? '—' : bar ? compactNumber(value) : price(value),
+        text: value === null ? '—' : formatFigureValue(frame.figureStyles?.get(id), value) ?? (bar ? compactNumber(value) : price(value)),
         color: bar ? dir : colors?.get(id) ?? p.ink,
         font: mono,
         gapBefore: 8
@@ -106,7 +111,7 @@ export function indicatorLegendRows (frame: EngineRenderFrame, index: number, p:
     const value = valueAt(series.points, index)
     const bar = series.source.type === 'bar'
     spans.push({
-      text: value === null ? '—' : bar ? compactNumber(value) : String(Number(value.toPrecision(5))),
+      text: value === null ? '—' : formatFigureValue(frame.figureStyles?.get(series.source.id), value) ?? (bar ? compactNumber(value) : String(Number(value.toPrecision(5)))),
       color: bar ? p.ink : colors?.get(series.source.id) ?? p.ink,
       font: p.font,
       gapBefore: spans.length === 0 ? 0 : 8

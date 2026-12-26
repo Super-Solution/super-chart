@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from 'vitest'
 import { CLASSIC_INDICATOR_DEFINITIONS } from './classicIndicators'
-import { EngineIndicators, type IndicatorDefinition } from './indicators'
+import { EngineIndicators, formatFigureValue, type IndicatorDefinition, type IndicatorFigure } from './indicators'
 import { TECHNICAL_INDICATOR_DEFINITIONS } from './indicatorPack'
 
 const all: readonly IndicatorDefinition[] = [...CLASSIC_INDICATOR_DEFINITIONS, ...TECHNICAL_INDICATOR_DEFINITIONS]
@@ -102,5 +102,39 @@ describe('histograms coloured by change', () => {
     for (const bad of [define({ byChange: true }, 'line'), define({ byChange: true, momentum: true }), define({ byChange: 'yes' })]) {
       expect(() => { new EngineIndicators().register(bad) }).toThrow(TypeError)
     }
+  })
+})
+
+describe('how a figure is written', () => {
+  it('uses the format, then the precision, else leaves it to the renderer', () => {
+    expect(formatFigureValue({ precision: 1 }, 2.345678)).toBe('2.3')
+    expect(formatFigureValue({ precision: 1, format: value => `${value.toFixed(0)} bps` }, 12.4)).toBe('12 bps')
+    expect(formatFigureValue({}, 1.5)).toBeNull()
+    expect(formatFigureValue(undefined, 1.5)).toBeNull()
+  })
+
+  it('refuses a precision, format or rebase that cannot be used', () => {
+    const registry = new EngineIndicators()
+    const define = (figure: Partial<IndicatorFigure>): void => { registry.register({ name: 'X', pane: 'separate', figures: [{ key: 'v', title: 'v', type: 'line', ...figure }], calculate: bars => bars.map(() => ({ v: 1 })) }) }
+    expect(() => { define({ precision: 1.5 }) }).toThrow(RangeError)
+    expect(() => { define({ precision: 17 }) }).toThrow(RangeError)
+    expect(() => { define({ format: 'x' as never }) }).toThrow(TypeError)
+    expect(() => { define({ rebase: 1 as never }) }).toThrow(TypeError)
+  })
+})
+
+describe('invalidateInstance', () => {
+  it('calculates that instance again on the next compute', () => {
+    const registry = new EngineIndicators()
+    let outside = 1
+    registry.register({ name: 'EXT', pane: 'separate', figures: [{ key: 'v', title: 'v', type: 'line' }], calculate: bars => bars.map(() => ({ v: outside })) })
+    const id = registry.add({ name: 'EXT' })
+    const data = [{ timestamp: 0, open: 1, high: 1, low: 1, close: 1 }]
+    expect(registry.compute(data)[0].rows[0].v).toBe(1)
+    outside = 2
+    expect(registry.compute(data)[0].rows[0].v).toBe(1)
+    expect(registry.invalidateInstance(id)).toBe(true)
+    expect(registry.compute(data)[0].rows[0].v).toBe(2)
+    expect(registry.invalidateInstance('nope')).toBe(false)
   })
 })

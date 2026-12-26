@@ -14,6 +14,7 @@ function setup (options: { feed?: CompareHost['datafeed']['getHistoryKLineData']
     unregisterIndicator: (name: string) => { calls.push(`unregister ${name}`); return definitions.delete(name) },
     addIndicator: (spec: { name: string }) => { const id = `i${++next}`; instances.set(id, { id, name: spec.name, visible: true }); return id },
     removeIndicator: (id: string) => instances.delete(id),
+    invalidateIndicator: (id: string) => { calls.push(`invalidate ${id}`); return instances.has(id) },
     listIndicators: () => [...instances.values()],
     updateIndicator: (id: string, changes: { visible?: boolean }) => { const item = instances.get(id); if (item === undefined) return false; if (changes.visible !== undefined) item.visible = changes.visible; return true }
   }
@@ -72,5 +73,49 @@ describe('CompareOverlays', () => {
     await overlays.add(symbol('ETH'))
     replay.on = true; await overlays.refresh('range'); expect(fetches.count).toBe(1)
     replay.on = false; await overlays.refresh('range'); expect(fetches.count).toBe(2)
+  })
+  it('shows one market at its own price and as a spread, each once, and refuses an unknown mode', async () => {
+    const { overlays, definitions } = setup({ feed: async () => [bar(0, 110), bar(1, 100), bar(2, 102)] })
+    const price = await overlays.add(symbol('ETH'), { mode: 'price' }), spread = await overlays.add(symbol('ETH'), { mode: 'spread' })
+    expect(price).not.toBe(spread)
+    expect(await overlays.add(symbol('ETH'), { mode: 'spread' })).toBe(spread)
+    expect(overlays.list().map(item => item.mode)).toEqual(['price', 'spread'])
+    const main = [bar(0, 100), bar(1, 101), bar(2, 102)]
+    const [own, gap] = [...definitions.values()]
+    expect([own.pane, gap.pane]).toEqual(['price', 'separate'])
+    expect(own.calculate(main, []).map(row => row.c)).toEqual([110, 100, 102])
+    expect(gap.calculate(main, []).map(row => row.c?.toFixed(2))).toEqual(['10.00', '-0.99', '0.00'])
+    expect(gap.figures[0].format?.(10)).toBe('+10.000%')
+    await expect(overlays.add(symbol('BTC'), { mode: 'ratio' as never })).rejects.toThrow(RangeError)
+  })
+  it('takes live bars for every comparison of the market, and does not poll while they keep coming', async () => {
+    const { overlays, definitions, clock, fetches, calls } = setup()
+    const id = await overlays.add(symbol('ETH'), { mode: 'price' })
+    await overlays.add(symbol('ETH'), { mode: 'spread' })
+    const fetched = fetches.count
+    clock.now = 40_000
+    expect(overlays.update(id, bar(2, 50))).toBe(true)
+    expect(calls.filter(call => call.startsWith('invalidate'))).toHaveLength(2)
+    const main = [bar(0, 100), bar(1, 100), bar(2, 100)]
+    expect([...definitions.values()].map(definition => definition.calculate(main, [])[2].c)).toEqual([50, -50])
+    await overlays.refresh('tail')
+    expect(fetches.count).toBe(fetched)
+    // A later fetch that is behind the live bar does not take it back.
+    await overlays.refresh('range')
+    expect([...definitions.values()][0].calculate(main, [])[2].c).toBe(50)
+    expect(overlays.update('nope', bar(2, 1))).toBe(false)
+    expect(() => overlays.update(id, { timestamp: NaN, close: 1 })).toThrow(TypeError)
+  })
+  it('keeps the answer of a range fetch when a tick asks for nothing while it runs', async () => {
+    let release: ((bars: MarketBar[]) => void) | null = null, slow = false
+    const feed: CompareHost['datafeed']['getHistoryKLineData'] = async () => slow ? await new Promise<MarketBar[]>(resolve => { release = resolve }) : [bar(0, 10), bar(1, 11), bar(2, 12)]
+    const { overlays, definitions } = setup({ feed })
+    await overlays.add(symbol('ETH'), { mode: 'price' })
+    slow = true
+    const running = overlays.refresh('range')
+    await overlays.refresh('tail') // not due yet
+    release!([bar(0, 20), bar(1, 21), bar(2, 22)])
+    await running
+    expect([...definitions.values()][0].calculate([bar(0, 1), bar(1, 1), bar(2, 1)], []).map(row => row.c)).toEqual([20, 21, 22])
   })
 })

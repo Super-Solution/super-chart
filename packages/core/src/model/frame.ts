@@ -3,7 +3,7 @@ import type { RealtimeViewSnapshot } from '../realtimeView'
 import type { MarketBar } from '../types'
 import { nearestBarIndex } from '../series'
 import { createPriceScale, type PriceScale, type PriceScaleOptions } from './priceScale'
-import type { IndicatorFigure } from './indicators'
+import type { IndicatorFigure, IndicatorRow } from './indicators'
 import { applyRealtimeViewport } from '../realtimeModel'
 import type { DrawingContext } from './drawings'
 import { derivePrecision } from '../precision'
@@ -147,6 +147,33 @@ function overlayMap (source: FinancialSeries, base: number, bottom: number, plot
   const band = Math.max(16, plotHeight * ratio), span = hi - lo
   const y = (value: number): number => !(span > 0) ? bottom : bottom - (value - lo) / span * band
   return { y, zeroY: y(bar ? base : lo) }
+}
+
+/**
+ * The bar whose close reads 0% on a percentage scale: the leftmost bar in view, or the one a given time falls in. A bar
+ * that closed at zero cannot be a reference, so the next one is taken.
+ */
+export function percentageBaseIndex (bars: readonly MarketBar[], firstVisible: number, base: PriceScaleOptions['base']): number {
+  if (bars.length === 0) return 0
+  let index: number
+  if (typeof base === 'number') {
+    let lo = 0, hi = bars.length
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (bars[mid].timestamp <= base) lo = mid + 1; else hi = mid }
+    index = lo - 1
+  } else index = Math.ceil(firstVisible - 1e-6)
+  index = Math.max(0, Math.min(bars.length - 1, index))
+  while (index < bars.length - 1 && bars[index].close === 0) index++
+  while (index > 0 && bars[index].close === 0) index--
+  return index
+}
+
+/** What a relative line is multiplied by so that, at the first bar from `from` where it has a value, it meets the close. */
+function rebaseFactor (bars: readonly MarketBar[], rows: readonly IndicatorRow[], key: string, from: number): number {
+  for (let i = from; i < bars.length; i++) {
+    const value = rows[i]?.[key]
+    if (value != null && Number.isFinite(value) && value !== 0) return bars[i].close / value
+  }
+  return 1
 }
 
 function rescale (model: FinancialChartModel, values: readonly number[], options: PriceScaleOptions, base: number, overlays: ReadonlyMap<string, OverlayMap> = new Map()): PriceScale {
@@ -295,6 +322,7 @@ export function buildEngineFrame (
     for (const index of small) { heights[index] = minimums[index]; available -= minimums[index]; totalWeight -= normalized[index]; pending.delete(index) }
   }
   const panes: EnginePane[] = []
+  const percentBase = percentageBaseIndex(rawBars, snapshot.viewport.i0, layout.priceScale?.base)
   // A malformed external snapshot keeps the generic model's filtering semantics.
   const aligned = snapshot.bars.every((bar, index, bars) => Number.isFinite(bar.timestamp) &&
     (index === 0 || bar.timestamp > bars[index - 1].timestamp) &&
@@ -349,6 +377,11 @@ export function buildEngineFrame (
           const value = indicator.rows[dataStart + i]?.[figure.key]
           if (value != null && Number.isFinite(value)) points.push([snapshot.bars[i].timestamp, value])
         }
+        // A relative line starts where the candles read 0%: scaled, not shifted, so its own percentage moves stay true.
+        if (primary && figure.rebase === true && layout.priceScale?.mode === 'percentage') {
+          const factor = rebaseFactor(rawBars, indicator.rows, figure.key, percentBase)
+          if (factor !== 1) for (let i = 0; i < points.length; i++) points[i] = [points[i][0], points[i][1] * factor]
+        }
         const seriesId = JSON.stringify([indicator.id, figure.key])
         figureStyles.set(seriesId, figure)
         entry.seriesIds.push(seriesId)
@@ -370,7 +403,7 @@ export function buildEngineFrame (
       }
       for (const point of item.points) values.push(point[1]); if (item.type === 'bar') values.push(figureStyles.get(item.id)?.base ?? 0)
     }
-    const scaleOptions = primary ? layout.priceScale ?? {} : layout.paneScales?.[id] ?? {}, base = rawBars[0]?.close ?? 1
+    const scaleOptions = primary ? layout.priceScale ?? {} : layout.paneScales?.[id] ?? {}, base = rawBars[percentBase]?.close ?? 1
     if (scaleOptions.range === undefined && hold !== undefined) {
       // Automatic: cover the data, but keep the range steady while it still does (see holdEnvelope).
       const envelope = holdEnvelope(values, hold.held?.get(id), false, primary ? layout.priceScale?.mode : 'linear')

@@ -51,6 +51,8 @@ export class RealtimeView {
   private _navigationStart: NavigationState | null = null
   /** Where an animated navigation is heading; `_viewport` is where it is now. */
   private _glide: Viewport | null = null
+  private _glideIsNavigation = false
+  private _navigations = 0
   /** Let programmatic navigation (latest bar, a range, a date, a new bar) glide there instead of jumping. Needs `continuous`. Default off. */
   animation = false
   /** Time constant of that glide, milliseconds. */
@@ -92,6 +94,13 @@ export class RealtimeView {
 
   getLimits (): Readonly<Required<ViewportLimits>> { return this._limits }
 
+  /**
+   * Counts the moves somebody asked for (a pan, a zoom, a jump, each step of the glide that follows one), not the ones
+   * that come from data arriving or the plot changing size. A listener compares it to tell the two apart, which is what
+   * keeps linked charts from chasing each other.
+   */
+  get navigations (): number { return this._navigations }
+
   /** Apply host zoom bounds without discarding a pinned viewport or its follow state. */
   setLimits (limits: ViewportLimits): void {
     if (this._disposed) return
@@ -114,6 +123,7 @@ export class RealtimeView {
     this._viewport = next
     this._count = viewportSpan(next)
     if (before !== null) this._recordNavigation(before)
+    this._navigations++
     this._publish()
     this.prefetchHistory()
   }
@@ -161,7 +171,8 @@ export class RealtimeView {
     this._following = true
     this._viewport = next
     if (before !== null) this._recordNavigation(before)
-    this._startGlide(from)
+    this._startGlide(from, true)
+    this._navigations++
     this._publish()
   }
 
@@ -182,6 +193,7 @@ export class RealtimeView {
     const next = { i0: i1 - (nextSpan - 1), i1 }
     const done = Math.abs(goal.i1 - i1) < 0.02 && Math.abs(Math.log(goalSpan / nextSpan)) < 0.002
     if (done) { this._glide = null; this._viewport = goal } else this._viewport = this._clamp(next)
+    if (this._glideIsNavigation) this._navigations++
     this._publish()
     return true
   }
@@ -195,6 +207,7 @@ export class RealtimeView {
     if (this._disposed || goal === null) return
     this._glide = null
     this._viewport = goal
+    if (this._glideIsNavigation) this._navigations++
     this._publish()
   }
 
@@ -202,7 +215,8 @@ export class RealtimeView {
    * Turn the move that was just made (the viewport is already at its goal) into a glide from `from`. The goal state,
    * follow flag and count are already final, so a host reading them mid-glide sees where the view is going.
    */
-  private _startGlide (from: Viewport): void {
+  private _startGlide (from: Viewport, navigation: boolean): void {
+    this._glideIsNavigation = navigation
     if (!this.animation || !this._continuous || this._length === 0) return
     const goal = this._viewport
     if (Math.abs(goal.i0 - from.i0) < 1e-6 && Math.abs(goal.i1 - from.i1) < 1e-6) return
@@ -285,7 +299,7 @@ export class RealtimeView {
     const start = index - (this._continuous ? offset : Math.round(offset))
     const from = this._viewport
     this.setViewport({ i0: start, i1: start + span - 1 })
-    this._startGlide(from)
+    this._startGlide(from, true)
     if (this._glide !== null) this._publish()
     return true
   }
@@ -327,6 +341,7 @@ export class RealtimeView {
     this._count = this._validCount(state.count)
     this._viewport = this._following ? this._default(this._count) : this._clamp(state.viewport)
     if (!this._following) this._count = viewportSpan(this._viewport)
+    this._navigations++
     this._publish()
   }
 
@@ -378,7 +393,7 @@ export class RealtimeView {
     if (gliding !== null && this._length === oldLength && change.kind !== 'reset' && change.kind !== 'truncate' && change.kind !== 'prepend') {
       // A live tick or a page of availability news must not cut a glide short.
       this._glide = gliding; this._viewport = shown
-    } else if (change.kind === 'tail' && this._length > oldLength && oldLength > 0) this._startGlide(shown)
+    } else if (change.kind === 'tail' && this._length > oldLength && oldLength > 0) this._startGlide(shown, false)
     // An offscreen replacement cannot affect earlier candles or indicator values.
     // Appends still notify because the range rail and total length changed.
     const lastSample = this._continuous ? Math.ceil(this._viewport.i1) : this._viewport.i1

@@ -3,6 +3,23 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.24.0 (unreleased)
+
+Two behaviour changes to check before upgrading:
+
+- **A percentage scale now reads 0% at the leftmost bar in view**, as TradingView does, and follows it while you pan and zoom. It used to read 0% at the first loaded bar, however far off screen. For a fixed point, set `priceScale.base` to a time in milliseconds (the close of the bar it falls in is 0%); a rebased comparison starts at the same 0%.
+- **A live bar may now correct one of the two bars closed before the newest.** Feeds that revise a candle after the next one opened were ignored before; the revised bar is applied and the indicators recalculated. Older bars, and times that match no bar, are still ignored.
+
+Also:
+
+- **Compare three ways.** `addCompare(symbol, { mode })`: `rebased` (default, as before), `price` (the other market at its own price on the same axis, for two venues of one market) and `spread` (its distance from the chart's close in percent, in a pane below; only bars with the same open time are compared). The search box offers the three; core adds `alignCompare` and `spreadCompare`. `listCompares()` now reports each `mode`, and a comparison is named with its venue.
+- **`workspace.updateCompare(id, bar)`** takes a compared market's newest bar from your own live feed; a market fed this way is not polled.
+- **`chart.invalidateIndicator(id)`** recalculates an indicator that reads data of your own.
+- **`linkCharts(charts, options)`** makes charts share their crosshair and time range; it returns an unlink function. Built on the new `chart.onVisibleTimeRange(listener)`, which reports navigation by the reader, not data arriving.
+- **Indicator figures take `precision` or `format`** for the legend and readout (`format` also labels the indicator pane's axis).
+- **Short containers**: `--sc-min-height` (default 280px) lowers the workspace's minimum height.
+- Fixed: the 30-second comparison refresh could discard the result of a fetch already running after older bars loaded.
+
 ## 0.23.0
 
 - **Scaling the price axis no longer jumps.** A drag on the axis and a burst of wheel events scaled the range the previous frame had already scaled by the factor of the whole gesture so far, so the factor compounded: a 150 px drag scaled the range ten times instead of one and a half, a trackpad stroke of 160 px shrank it 160-fold, and each further mouse notch scaled more than the last. Each gesture now scales the range it started from (a drag) or a target that each event multiplies (the wheel), by `exp(gain * pixels)`, about the price under the pointer, in the axis's own space (log prices on a log axis), so zooming in and out by the same distance returns to the same range and the price under the pointer stays put on every frame.

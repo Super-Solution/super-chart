@@ -180,6 +180,7 @@ light palette should also set `--sc-color-scheme: light`.
 | `--sc-control-background`, `--sc-hover-background`, `--sc-active-background`, `--sc-error-background` | Control and feedback surfaces |
 | `--sc-font`, `--sc-font-size`, `--sc-color-scheme` | Typography and native controls |
 | `--sc-control-height`, `--sc-touch-target`, `--sc-bar-height` | Control and bar sizes (32px, 40px on coarse pointers, 44px) |
+| `--sc-min-height` | The workspace's minimum height (280px) |
 | `--sc-icon-size`, `--sc-rail-icon-size`, `--sc-rail-width` | Icon sizes (18px, 22px) and the rail width (48px) |
 | `--sc-button-background`, `--sc-button-border` | Bar buttons are flat (transparent) by default; set these for filled or outlined buttons |
 | `--sc-radius`, `--sc-radius-small`, `--sc-panel-radius`, `--sc-panel-shadow` | Shape and panel elevation (6px, 4px, 8px) |
@@ -521,22 +522,69 @@ own picker.
 
 ## Compare with another symbol
 
-`addCompare(symbol)` lays another market over the chart (palette: **Compare with another symbol…**, which opens the
-built-in symbol list even when the host handles symbol search itself). The other market's closes are rebased to start at
-the chart's own price at the first bar both have, so the two lines show relative performance on one scale (in percentage
-mode both read as a change from that bar). It is a line indicator named `Compare TICKER · EXCHANGE`: the Indicators list,
-legend and Objects tree hide or remove it, and `removeCompare(id)` / `listCompares()` do the same from code. Up to 6.
+`addCompare(symbol, { mode })` shows another market with the chart's own (palette: **Compare with another symbol…**, which
+opens the built-in symbol list even when the host handles symbol search itself, with the three modes under the search box).
+It is an indicator, so the Indicators list, legend and Objects tree hide or remove it, and `removeCompare(id)` /
+`listCompares()` do the same from code. Up to 6.
+
+| `mode` | What is drawn | Name |
+| --- | --- | --- |
+| `rebased` (default) | Its closes moved to start at the chart's own price, so the lines show relative performance | `Compare TICKER · EXCHANGE` |
+| `price` | Its own closes on the chart's price axis: the gap between two venues is the gap you see | `Compare TICKER · EXCHANGE (price)` |
+| `spread` | `(its close / the chart's close − 1)` in percent, in a pane below with a zero line | `Spread TICKER · EXCHANGE` |
+
+The same market can be added once in each mode. In percentage mode a `rebased` line starts at the same 0% bar as the chart
+(see below); in linear mode it starts at the first bar both markets have.
 
 - The bars come from the host's datafeed (`getHistoryKLineData`) for the range loaded. They are fetched again when the
   market changes (a comparison that becomes the chart's own market is dropped), when older bars load, and every 30 seconds
-  for the latest bars. The feed's single live subscription belongs to the chart's own market, so a compare line is
-  refreshed, not streamed.
-- A gap or a slower period carries the last close forward; before the other market's first bar the line is not drawn.
-- The legend shows the rebased value, not the other market's own price. A feed that serves fewer bars per request than
-  the chart shows is asked further back (up to 12 requests) until the shown range is covered; where the feed has no
-  history the line is not drawn. While replay runs the other market is not fetched again, and the chart's own times cut
-  its line at the replayed bar.
-- Core: `rebaseCompare(main, other)` is the pure alignment and rebasing.
+  for the latest bars. The feed's single live subscription belongs to the chart's own market, so the chart does not stream
+  a compared one.
+- A host that has a live price for it calls `updateCompare(id, { timestamp, close })` with the newest bar (or a correction
+  of a recent one), on the chart's period. Every mode of that market takes it, and it is not polled while bars keep coming.
+- `rebased` and `price` carry the last close over a gap or a slower period; before the other market's first bar the line is
+  not drawn. `spread` compares only bars with the same open time, because a carried-over price would show a spread that
+  never existed.
+- The legend of a `rebased` line shows the rebased value, not the other market's own price. A feed that serves fewer bars
+  per request than the chart shows is asked further back (up to 12 requests) until the shown range is covered; where the
+  feed has no history the line is not drawn. While replay runs the other market is not fetched again, and the chart's own
+  times cut its line at the replayed bar.
+- Core: `rebaseCompare`, `alignCompare` and `spreadCompare` `(main, other)` are the pure calculations.
+
+## The percentage base
+
+`priceScale: { mode: 'percentage' }` reads 0% at the leftmost bar in view and follows it while the reader pans and zooms,
+as TradingView does. `base: <time in milliseconds>` fixes it instead: the close of the bar that time falls in is 0% (the
+first loaded bar if the time is earlier). `base: 'visible'` is the default. It is saved in the workspace document.
+
+## Several charts
+
+`linkCharts([a, b, c], { crosshair: true, range: true })` (both on by default) makes `EngineChart`s show one moment
+together, and returns a function that unlinks them. Pass `workspace.chart` for a `ChartWorkspace`. The range follows what
+the reader does (pan, zoom, keyboard, going to a date), not new data arriving, and charts of different periods show the
+same span of time. How the charts are arranged on the page is the host's.
+
+`chart.onVisibleTimeRange(listener)` is the piece underneath, for any other kind of syncing.
+
+## Your own indicators
+
+An indicator that reads data outside the bars (a funding rate, another service) is recalculated with
+`chart.invalidateIndicator(id)` when that data changes. A figure may set `precision: 1` (decimals in the legend and
+readout) or `format: value => …`; `format` also labels the ticks of an indicator pane (the pane uses the first figure that
+has one). A price-pane line in the units of the chart's price may set `rebase: true` to start at the same 0% as the chart on
+a percentage scale.
+
+## Corrections to closed bars
+
+A live feed may send a bar again after the next one opened. The newest bar and the two closed before it can be replaced by
+sending the same `timestamp`; indicators are recalculated. An older bar, or a time that matches no loaded bar, is ignored
+with one console warning.
+
+## Short containers
+
+The workspace keeps at least 280px of height, so a shorter container cuts off the time axis. A dashboard of small windows
+sets `--sc-min-height` (for example `ui: { variables: { '--sc-min-height': '160px' } }`, or on the host element). The
+legend then covers more of the plot.
 
 ## Scale bar
 

@@ -1,9 +1,9 @@
-import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, futureBarTime, sessionLayout, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType, type TickFader } from '@supersolutions/super-chart-core'
+import { nearestChartIndex, axisStrip, derivePrecision, formatBarDate, timeAxisTicks, futureBarTime, sessionLayout, formatFigureValue, type FinancialChartModel, type ChartCandlePoint, type EngineRenderFrame, type EngineRenderOptions, type BarDateRequestType, type TickFader } from '@supersolutions/super-chart-core'
 import { rectPainter, meanSpacing } from './rectPainter'
 import { paintPriceSeries } from './seriesRenderer'
 import { typicalPrice, halfBarWidth } from './geometry'
 import { timeLabelCentre } from './badge'
-import { paintLegend, legendRowBoxes, seriesColors, type LegendPalette, type LegendRowBox } from './legend'
+import { paintLegend, legendRowBoxes, paneFigure, seriesColors, type LegendPalette, type LegendRowBox } from './legend'
 import { colors, withAlpha, CANVAS_FONT, CANVAS_LABEL_FONT, FONT_SANS } from './tokens'
 
 export type { EngineRenderOptions } from '@supersolutions/super-chart-core'
@@ -810,7 +810,7 @@ export function paintEngineCursor (
           let lo = 0, hi = series.points.length
           while (lo < hi) { const mid = (lo + hi) >>> 1; if (series.points[mid].index < index) lo = mid + 1; else hi = mid }
           const point = series.points[lo]?.index === index ? series.points[lo] : undefined
-          return [`${series.source.name ?? series.source.id} `, point === undefined ? '—' : String(Number(point.value.toPrecision(6)))]
+          return [`${series.source.name ?? series.source.id} `, point === undefined ? '—' : formatFigureValue(frame.figureStyles?.get(series.source.id), point.value) ?? String(Number(point.value.toPrecision(6)))]
         })
         : [[hit.mode === 'heikin-ashi' ? 'HA O ' : 'O ', bar.open.toFixed(digits)], ['H ', bar.high.toFixed(digits)], ['L ', bar.low.toFixed(digits)], ['C ', bar.close.toFixed(digits)]]
       const gap = 10
@@ -829,7 +829,7 @@ export function paintEngineCursor (
     ctx.textBaseline = 'middle'
     if (Number.isFinite(py) && (free || !indicator)) {
       const y = Math.round(py)
-      const text = indicator ? String(Number(displayed.toPrecision(6))) : options.formatPrice?.(displayed, digits) ?? displayed.toFixed(digits)
+      const text = indicator ? formatFigureValue(paneFigure(frame), displayed) ?? String(Number(displayed.toPrecision(6))) : options.formatPrice?.(displayed, digits) ?? displayed.toFixed(digits)
       const strip = axisStrip(g)
       ctx.fillStyle = p.tagFill; ctx.fillRect(strip.from + 2, y - 9, Math.max(1, strip.width - 4), 18)
       ctx.fillStyle = p.tagText; ctx.textAlign = strip.align

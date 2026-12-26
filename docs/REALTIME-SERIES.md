@@ -16,9 +16,11 @@ It does not install a renderer or gesture handler, or change the deployed Mobile
   native first-close seed and 20 hidden warmup rows. This is deliberately not the
   Web indicator's SMA-seeded EMA. Both series are always calculated by this sink.
 - `updateDataBatch` validates the whole ordered batch before changing anything,
-  ignores ticks older than the current tail, and sends one notification for the
-  accepted batch. Equal timestamps replace the last bar; timestamps cannot decrease
-  inside a batch. Historical corrections require a reset, not a tail update.
+  sends one notification for the accepted batch. Equal timestamps replace the last
+  bar; timestamps cannot decrease inside a batch. A tick with the exact time of one
+  of the two bars before the newest replaces it and rebuilds the values; any other
+  older tick is ignored. Other historical corrections require a reset, not a tail
+  update.
 - The loader already coalesces same-candle ticks per frame. It now uses an optional
   `updateDataBatch` sink for live flushes and cached-history tail refreshes. Existing
   Web sinks without this method retain ordered `updateData` calls. Cached tail

@@ -11,6 +11,12 @@ export interface PriceScaleOptions {
    * so candles keep their shape (TradingView's "Lock price to bar ratio"). The range stops following the data while on.
    */
   lockBarRatio?: boolean
+  /**
+   * Percentage mode only: which bar reads 0%. `'visible'` (the default) is the leftmost bar in view, so the figures say
+   * how far price has moved across what you are looking at; a time (epoch milliseconds) pins 0% to the close of the bar
+   * that time falls in, such as the start of a session or an event. Loading older history moves neither.
+   */
+  base?: 'visible' | number
 }
 export interface PriceScale {
   min: number
@@ -26,6 +32,7 @@ export interface PriceScale {
 export function validatePriceScale (options: PriceScaleOptions): void {
   if (options.mode !== undefined && !['linear', 'log', 'percentage'].includes(options.mode)) throw new RangeError('Unknown price scale')
   if (options.lockBarRatio !== undefined && typeof options.lockBarRatio !== 'boolean') throw new TypeError('lockBarRatio must be true or false')
+  if (options.base !== undefined && options.base !== 'visible' && !Number.isFinite(options.base)) throw new RangeError('The percentage base is \'visible\' or a time in milliseconds')
   if (options.range !== undefined) {
     const [min, max] = options.range
     if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max || (options.mode === 'log' && min <= 0)) throw new RangeError('Invalid price scale range')
