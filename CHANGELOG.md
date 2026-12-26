@@ -3,6 +3,10 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.24.1
+
+- `@supersolutions/super-chart-chat-plugin` depends on `@supersolutions/super-protocol` 0.6.0 (it was 0.5.0), the version Super Chat 0.11.0 uses, so a project with the plugin and Super Chat installs one copy of the protocol. No chart behaviour changes.
+
 ## 0.24.0
 
 Two behaviour changes to check before upgrading:
