@@ -4,10 +4,11 @@ import type { TradingSession } from './tradingSession'
 /**
  * The canvas colour sets. The two `-colorblind` sets keep the light or dark surface and replace the
  * green/red candles with the Okabe-Ito blue/orange pair, which stays distinguishable in the common
- * forms of colour-vision deficiency (and the indicator lines move off blue/orange too).
+ * forms of colour-vision deficiency (and the indicator lines move off blue/orange too). The two
+ * `-red-up` sets draw a rise in red and a fall in green, the convention of the Taiwan, China and Japan markets.
  */
-export type EngineRenderTheme = 'light' | 'dark' | 'light-colorblind' | 'dark-colorblind'
-export const ENGINE_RENDER_THEMES: readonly EngineRenderTheme[] = Object.freeze(['light', 'dark', 'light-colorblind', 'dark-colorblind'] as const)
+export type EngineRenderTheme = 'light' | 'dark' | 'light-colorblind' | 'dark-colorblind' | 'light-red-up' | 'dark-red-up'
+export const ENGINE_RENDER_THEMES: readonly EngineRenderTheme[] = Object.freeze(['light', 'dark', 'light-colorblind', 'dark-colorblind', 'light-red-up', 'dark-red-up'] as const)
 
 /** A rising and a falling colour, as CSS colours; one left out takes the chart's `up` or `down`. */
 export interface CandlePartColors { readonly up?: string, readonly down?: string }

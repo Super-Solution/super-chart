@@ -12,6 +12,7 @@ Two behaviour changes to check before upgrading:
 
 Also:
 
+- **Red for up.** Themes `dark-red-up` and `light-red-up` draw a rise in red and a fall in green (candles, volume, zones and tones together).
 - **Compare three ways.** `addCompare(symbol, { mode })`: `rebased` (default, as before), `price` (the other market at its own price on the same axis, for two venues of one market) and `spread` (its distance from the chart's close in percent, in a pane below; only bars with the same open time are compared). The search box offers the three; core adds `alignCompare` and `spreadCompare`. `listCompares()` now reports each `mode`, and a comparison is named with its venue.
 - **`workspace.updateCompare(id, bar)`** takes a compared market's newest bar from your own live feed; a market fed this way is not polled.
 - **`chart.invalidateIndicator(id)`** recalculates an indicator that reads data of your own.

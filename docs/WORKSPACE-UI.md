@@ -657,6 +657,13 @@ server-rendered shell, an old WebView) `auto` reads as dark.
 The pieces are exported on their own for hosts and sibling libraries: `resolveThemeName(name, window)`,
 `followColorScheme(window, onChange)` (returns the stop function) and `prefersDark(window)`.
 
+### A rise in red
+
+`theme: 'dark-red-up'` and `theme: 'light-red-up'` draw a rise in red and a fall in green, as the Taiwan, China and
+Japan markets are read. Candles, volume bars, zones, annotation tones and indicator histograms change sides together;
+surfaces and the meaning of the interface's success and danger colours stay. The chart does not pick this from the
+language: the host chooses it, for example `theme: locale.startsWith('zh') ? 'dark-red-up' : 'dark'`.
+
 ### Colour-blind safe themes
 
 `theme: 'dark-colorblind'` and `theme: 'light-colorblind'` (also `render.theme` on `EngineChart`, and in the
