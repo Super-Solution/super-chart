@@ -16,7 +16,7 @@
 
 import type { EngineRenderTheme } from '@supersolutions/super-chart-core'
 
-/** A canvas colour set; the `-colorblind` sets share their base theme's surfaces and swap the market colours. */
+/** A canvas colour set; the `-colorblind` and `-red-up` sets share their base theme's surfaces and swap the market colours. */
 export type ThemeName = EngineRenderTheme
 
 export interface SuperChartColors {
@@ -153,11 +153,26 @@ const COLORBLIND_COLORS: Readonly<Record<'light' | 'dark', Readonly<SuperChartCo
   })
 })
 
+/** A rise in red and a fall in green: every market colour of the base set changes sides. `success` and `danger` keep their meaning. */
+function redUp (base: Readonly<SuperChartColors>): Readonly<SuperChartColors> {
+  return Object.freeze({
+    ...base,
+    up: base.down,
+    down: base.up,
+    upBar: base.downBar,
+    downBar: base.upBar,
+    upZone: base.downZone,
+    downZone: base.upZone
+  })
+}
+
 export const SUPER_CHART_COLORS: Readonly<Record<ThemeName, Readonly<SuperChartColors>>> = Object.freeze({
   light: BASE_COLORS.light,
   dark: BASE_COLORS.dark,
   'light-colorblind': COLORBLIND_COLORS.light,
-  'dark-colorblind': COLORBLIND_COLORS.dark
+  'dark-colorblind': COLORBLIND_COLORS.dark,
+  'light-red-up': redUp(BASE_COLORS.light),
+  'dark-red-up': redUp(BASE_COLORS.dark)
 })
 
 /** Interface text. The library downloads no fonts; without Inter the system face is used. */
@@ -174,12 +189,12 @@ export const CANVAS_LABEL_FONT = `500 11px ${FONT_SANS}`
 
 /** Unknown or missing values fall back to dark, the engine's long-standing default. */
 export function themeName (value: unknown): ThemeName {
-  return value === 'light' || value === 'light-colorblind' || value === 'dark-colorblind' ? value : 'dark'
+  return typeof value === 'string' && Object.hasOwn(SUPER_CHART_COLORS, value) ? value as ThemeName : 'dark'
 }
 
 /** The surface a colour set sits on, for code that only cares about light against dark. */
 export function baseTheme (value: unknown): 'light' | 'dark' {
-  return value === 'light' || value === 'light-colorblind' ? 'light' : 'dark'
+  return value === 'light' || value === 'light-colorblind' || value === 'light-red-up' ? 'light' : 'dark'
 }
 
 export function colors (theme: unknown): Readonly<SuperChartColors> {

@@ -7,9 +7,10 @@ import { SUPER_CHART_COLORS, baseTheme, withAlpha, type ThemeName } from './toke
  * switching live. It is a mode, not a preset, so it has no `WORKSPACE_THEMES` entry and cannot be registered.
  *
  * The built-in presets are `dark` and `light` plus their colour-vision-safe twins `dark-colorblind` and
- * `light-colorblind` (blue/orange candles); hosts add more with `registerWorkspaceTheme`.
+ * `light-colorblind` (blue/orange candles), and `dark-red-up` and `light-red-up` (a rise in red); hosts add more with
+ * `registerWorkspaceTheme`.
  */
-export type WorkspaceThemeName = 'auto' | 'dark' | 'light' | 'dark-colorblind' | 'light-colorblind' | (string & Record<never, never>)
+export type WorkspaceThemeName = 'auto' | 'dark' | 'light' | 'dark-colorblind' | 'light-colorblind' | 'dark-red-up' | 'light-red-up' | (string & Record<never, never>)
 export type WorkspaceChromeKey = 'background' | 'text' | 'surface' | 'border' | 'divider' | 'danger' | 'toolbar' | 'muted' | 'hover' | 'hoverBorder' | 'focus' | 'accent' | 'active' | 'panelBorder' | 'panel' | 'panelShadow' | 'error' | 'colorScheme'
 
 /** The existing scoped workspace variables; host styles and `ui.variables` use these same names. */
@@ -73,11 +74,13 @@ function workspaceTheme (name: ThemeName, panelShadow: string): WorkspaceTheme {
 }
 
 /** The built-in presets. Use `getWorkspaceTheme` to also reach presets a host registered. */
-export const WORKSPACE_THEMES: Readonly<Record<'dark' | 'light' | 'dark-colorblind' | 'light-colorblind', WorkspaceTheme>> = Object.freeze({
+export const WORKSPACE_THEMES: Readonly<Record<'dark' | 'light' | 'dark-colorblind' | 'light-colorblind' | 'dark-red-up' | 'light-red-up', WorkspaceTheme>> = Object.freeze({
   dark: workspaceTheme('dark', '0 10px 30px rgba(0, 0, 0, 0.45)'),
   light: workspaceTheme('light', '0 10px 30px rgba(17, 17, 19, 0.12)'),
   'dark-colorblind': workspaceTheme('dark-colorblind', '0 10px 30px rgba(0, 0, 0, 0.45)'),
-  'light-colorblind': workspaceTheme('light-colorblind', '0 10px 30px rgba(17, 17, 19, 0.12)')
+  'light-colorblind': workspaceTheme('light-colorblind', '0 10px 30px rgba(17, 17, 19, 0.12)'),
+  'dark-red-up': workspaceTheme('dark-red-up', '0 10px 30px rgba(0, 0, 0, 0.45)'),
+  'light-red-up': workspaceTheme('light-red-up', '0 10px 30px rgba(17, 17, 19, 0.12)')
 })
 
 /** The mode name that follows the system colour scheme. */
@@ -114,7 +117,7 @@ export interface WorkspaceThemeInput {
   readonly extends?: WorkspaceThemeName
   /** Chrome variable values to override, by `WORKSPACE_CHROME_VARS` key. */
   readonly chrome?: Readonly<Partial<Record<WorkspaceChromeKey, string>>>
-  /** Canvas colours to override. `theme` picks the base token set for everything not listed (`dark`, `light` or a `-colorblind` set). */
+  /** Canvas colours to override. `theme` picks the base token set for everything not listed (`dark`, `light`, a `-colorblind` or a `-red-up` set). */
   readonly render?: Readonly<Partial<WorkspaceTheme['render']>>
 }
 
@@ -126,7 +129,7 @@ export interface WorkspaceThemeInput {
  */
 export function registerWorkspaceTheme (name: string, input: WorkspaceThemeInput): WorkspaceTheme {
   if (typeof name !== 'string' || !THEME_NAME.test(name)) throw new TypeError('A theme name is lowercase letters, digits and hyphens, starting with a letter')
-  if (BUILT_IN_THEMES.has(name)) throw new RangeError('The built-in themes dark, light, dark-colorblind and light-colorblind, and the mode auto, cannot be replaced')
+  if (BUILT_IN_THEMES.has(name)) throw new RangeError(`The built-in themes ${Object.keys(WORKSPACE_THEMES).join(', ')}, and the mode auto, cannot be replaced`)
   if (input === null || typeof input !== 'object') throw new TypeError('Theme input must be an object')
   const base = registry.get(input.extends ?? 'dark')
   if (base === undefined) throw new RangeError(`${input.extends === AUTO_THEME ? 'Pick a preset to extend, not the mode auto: unknown base theme' : 'Unknown base theme'} ${JSON.stringify(input.extends)}`)
