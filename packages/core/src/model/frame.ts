@@ -67,6 +67,8 @@ export interface ScaleHold {
   shown?: ScaleEnvelopes
   dt?: number
   tau?: number
+  /** Raw prices the price pane's automatic scale also covers, beyond the visible bars (marks with `autoscale`). */
+  include?: readonly number[]
 }
 /** How far the held range may exceed the data, as a share of the held range, before it is fitted again: small, so the axis follows what is in view. */
 const HOLD_SLACK = 0.04
@@ -390,6 +392,8 @@ export function buildEngineFrame (
     }
     const values: number[] = []
     if (primary) for (const bar of snapshot.bars) values.push(bar.high, bar.low)
+    // Prices a layer asked to keep in view (a mark with `autoscale`). A log axis has no place for zero or below.
+    if (primary) for (const price of hold?.include ?? []) if (Number.isFinite(price) && (layout.priceScale?.mode !== 'log' || price > 0)) values.push(price)
     // An indicator pane keeps its reference lines inside the scale, as an RSI keeps 30 and 70 in view.
     const levels = primary ? [] : [...new Set(indicators.filter(item => item.pane === id && item.overlay !== true).flatMap(item => item.levels ?? []).filter(Number.isFinite))]
     for (const level of levels) values.push(level)

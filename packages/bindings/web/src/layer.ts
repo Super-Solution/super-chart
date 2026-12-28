@@ -17,5 +17,11 @@ export interface EngineLayer {
   paint: (context: CanvasRenderingContext2D) => void
   /** Painted on the drawing canvas after the person's drawings. */
   paintLabels?: (context: CanvasRenderingContext2D) => void
+  /**
+   * Prices the price pane's automatic scale should also cover while the plot shows `from` to `to` (milliseconds). Read
+   * before each frame is built, and again on `requestPaint`, which rebuilds the frame when the answer changed. A
+   * hand-set price range is left alone.
+   */
+  priceExtent?: (from: number, to: number) => readonly number[]
   dispose?: () => void
 }

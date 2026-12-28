@@ -95,8 +95,8 @@ interception of the symbol search (`search.onRequest`), registered locales
 on the chart (`drawByHolding`) and draw a shape: it is recognized into a line,
 ray, rectangle, ellipse or triangle, and a scribble erases drawings. Host marks
 (levels, zones, markers, trend lines, Fibonacci, trade plans, custom templates)
-go through the annotation layer; a draggable level only emits an intent event, the
-host decides what the new price means. See [docs/WORKSPACE-UI.md](docs/WORKSPACE-UI.md)
+go through the annotation layer; a click reports which mark was hit and a drag on a
+draggable mark only emits an intent event, so the host decides what happens. See [docs/WORKSPACE-UI.md](docs/WORKSPACE-UI.md)
 and [docs/API-LAYERS.md](docs/API-LAYERS.md).
 
 - Fourteen price series styles, plus Heikin Ashi display; indicators use raw OHLC.

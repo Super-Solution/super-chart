@@ -235,3 +235,63 @@ describe('registering a template', () => {
     expect(find(annotations, 'far').status).toBe('offscreen')
   })
 })
+
+describe('mark options and drag handles', () => {
+  const planAnchors = [{ time: 100, price: 100 }, { time: 500, price: 120 }, { time: 500, price: 90 }]
+  const texts = (annotations: EngineAnnotations, key: string): string[] => (find(annotations, key).figures ?? []).flatMap(figure => figure.type === 'text' ? [figure.text] : [])
+
+  it('keeps a rect\'s width as its width and takes the border from strokeWidth', () => {
+    const annotations = layer()
+    annotations.registerTemplate({ name: 'box', anchors: 1, create: ({ anchors: [a] }) => [{ type: 'rect', x: a.x, y: a.y, width: 80, height: 20 }, { type: 'rect', x: a.x, y: a.y, width: 80, height: 20, strokeWidth: 4 }] })
+    annotations.setAnnotations('mine', [spec({ key: 'b', kind: 'box', anchors: [{ time: 200, price: 100 }] })])
+    const [plain, thick] = (find(annotations, 'b').figures ?? []) as Array<{ width: number, strokeWidth?: number }>
+    expect(plain).toMatchObject({ width: 80 })
+    expect(plain.strokeWidth).toBeUndefined()
+    expect(thick).toMatchObject({ width: 80, strokeWidth: 4 })
+  })
+
+  it('draws further plan targets and the host\'s own words', () => {
+    const annotations = layer()
+    annotations.setAnnotations('mine', [
+      spec({ key: 'p', kind: 'plan', anchors: planAnchors, params: { targets: '130, 150', targetLabel: '目標', stopLabel: '停損', longLabel: '做多', ratioLabel: '風報比' } }),
+      spec({ key: 'wrong', kind: 'plan', anchors: planAnchors, params: { targets: '80', invalidLabel: '計劃有誤' } })
+    ])
+    expect(texts(annotations, 'p')).toEqual([
+      '目標 1 120.00 (+20.00%)', '目標 2 130.00 (+30.00%)', '目標 3 150.00 (+50.00%)', '停損 90.00 (-10.00%)', '做多 · 風報比 2.00 / 3.00 / 5.00'
+    ])
+    expect(texts(annotations, 'wrong')).toEqual(['計劃有誤'])
+  })
+
+  it('takes the new spec fields and refuses values out of range', () => {
+    const annotations = layer()
+    const anchors = [{ time: 100, price: 100 }]
+    const result = annotations.setAnnotations('mine', [
+      spec({ key: 'ok', kind: 'marker', anchors, opacity: 0.4, priority: 2, axisTag: false, autoscale: true, author: 'user', draggable: true }),
+      spec({ key: 'opacity', kind: 'marker', anchors, opacity: 2 }),
+      spec({ key: 'priority', kind: 'marker', anchors, priority: NaN }),
+      spec({ key: 'author', kind: 'marker', anchors, author: 'robot' as never }),
+      spec({ key: 'event', kind: 'event', anchors, draggable: true })
+    ])
+    expect(result.applied).toHaveLength(1)
+    expect(result.rejected).toEqual(['opacity', 'priority', 'author', 'event'].map(key => ({ key, code: 'bad_style' })))
+  })
+
+  it('asks for the prices of autoscale marks in the time range, and only those', () => {
+    const annotations = layer()
+    annotations.setAnnotations('mine', [
+      spec({ key: 'plan', kind: 'plan', anchors: planAnchors, params: { targets: '150' }, autoscale: true }),
+      spec({ key: 'plain', kind: 'level', anchors: [{ time: 100, price: 999 }] })
+    ])
+    expect([...annotations.priceExtent(0, 900)].sort((a, b) => a - b)).toEqual([90, 100, 120, 150])
+    expect(annotations.priceExtent(600, 900)).toEqual([])
+  })
+
+  it('picks up a plan stop under the entry and moves it in price only', () => {
+    const annotations = layer()
+    annotations.setAnnotations('mine', [spec({ key: 'p', kind: 'plan', anchors: planAnchors, draggable: true })])
+    // Entry (90, 200); the stop's handle sits at the entry's x, y = 220.
+    expect(annotations.hitTestHandle(90, 220, 6)).toMatchObject({ key: 'p', anchor: 2, axis: 'price', price: 90 })
+    expect(annotations.hitTestHandle(90, 200, 6)).toMatchObject({ anchor: 0, axis: 'both', time: 100, price: 100 })
+    expect(annotations.hitTestHandle(400, 100, 6)).toBeNull()
+  })
+})

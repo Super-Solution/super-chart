@@ -87,3 +87,13 @@ describe('an automatic scale holds still between frames', () => {
     expect(second.panes[1].scale.y(70)).toBeGreaterThan(0)
   })
 })
+
+describe('prices a layer asks to keep in view', () => {
+  const top = (frame: ReturnType<typeof frameOf>): number => frame.panes[0].scale.max
+  it('widens the price pane to them, and leaves a log scale alone for zero or below', () => {
+    expect(top(frameOf(100, { include: [500] }))).toBeGreaterThanOrEqual(500)
+    expect(frameOf(100, { include: [20] }).panes[0].scale.min).toBeLessThanOrEqual(20)
+    const log = { priceScale: { mode: 'log' as const } }
+    expect(frameOf(100, { include: [0, -5] }, log).panes[0].scale.min).toBe(frameOf(100, undefined, log).panes[0].scale.min)
+  })
+})

@@ -706,14 +706,51 @@ itself is pure (`recognizeStroke` in core) and runs without a DOM.
 
 `workspace.annotations` is the scoped annotation layer. Besides the built-in
 `level`, `zone` and `marker` there are templates: `trend`, `ray`, `fibonacci`
-(`params.levels`, `params.extend`, `params.prices`) and `plan` (entry, target,
-stop; shows reward:risk and refuses an inconsistent plan). `registerTemplate`
-adds your own: a pure function from projected anchors to a bounded list of
-figures; the layer validates, clips, themes and paints, so a faulty template
-loses only its own annotation. A `level` with `draggable: true` can be grabbed
-by the person; the chart emits `start`, `move`, `commit` or `cancel` through
-`onAnnotationIntent`, and never edits the annotation itself. The host validates
-the price and writes it back with `setAnnotations`. See
+(`params.levels`, `params.extend`, `params.prices`), `plan`, `event`, `arrow`
+and `callout`. `registerTemplate` adds your own: a pure function from projected
+anchors to a bounded list of figures; the layer validates, clips, themes and
+paints, so a faulty template loses only its own annotation. In a figure,
+`width` on a `rect` is the rectangle's width and `strokeWidth` its border.
+
+The host owns every mark. The chart never edits or removes one; it reports what
+the person did, and the host answers with `setAnnotations`:
+
+| The person | The host hears | Notes |
+| --- | --- | --- |
+| clicks or taps the plot | `chart.onPlotClick(({ timestamp, price, x, y, pointerType }) => ...)` | Not for a pan, pinch or long press, nor while a drawing tool is armed |
+| clicks or taps a mark or its label | `workspace.onAnnotationClick(({ id, layer, key, group }) => ...)` | Open it, or ask and then write the layer without it. Without a workspace: `onPlotClick` + `annotations.hitTest(x, y)` |
+| drags a `draggable` mark | `workspace.onAnnotationIntent(event)`: `start`, `move`, `commit`, `cancel` with `key`, `anchor`, `time`, `price` | Write `anchors[event.anchor] = { time, price }` on `commit`, or nothing to refuse |
+
+`draggable: true` works on a `level` (price only), a `marker`, and any template
+with prices (`trend`, `ray`, `fibonacci`, `plan`, `arrow`, `callout`, your own),
+one anchor at a time. A `plan` stop moves in price only. An `event` has no price
+and is rejected with `bad_style`.
+
+| Spec field | Does |
+| --- | --- |
+| `opacity` (0 to 1) | Fades the whole mark, words included |
+| `priority` (number, default 0) | When labels would overlap, higher keeps its words; a label with no room is drawn as a dot, which opens on hover. A label never moves up or down: it stays level with the price it names |
+| `axisTag: false` | No price-axis tags for this mark |
+| `autoscale: true` | The automatic price scale widens to show the mark's prices (only while its time is in view; a hand-set range is left alone) |
+| `author: 'user'` | A person's own mark: solid, with a plain chip in the mark's colour. The default, `'assistant'`, is dashed with a violet chip and diamond |
+
+`plan` takes entry, target and stop, shows reward:risk and draws only a note for
+an inconsistent plan. `params.targets` adds further targets on the same side
+(`'71000,74000'`: commas separate prices, so no thousands separators; up to 6),
+and `params.targetLabel`, `stopLabel`, `longLabel`, `shortLabel`, `ratioLabel`
+and `invalidLabel` replace its words.
+
+```ts
+workspace.annotations.setAnnotations('notes', [{
+  key: 'setup', kind: 'plan', author: 'user', draggable: true, autoscale: true,
+  anchors: [{ time: t0, price: 100 }, { time: t1, price: 112 }, { time: t1, price: 94 }],
+  params: { targets: '120', targetLabel: '目標', stopLabel: '停損', longLabel: '做多', ratioLabel: '風報比' }
+}])
+const offClick = workspace.onAnnotationClick(({ key }) => openNote(key))
+```
+
+React Native draws the same templates, plan targets and words included. Clicks,
+drags and the other spec fields above are web only. See
 [API-LAYERS.md](API-LAYERS.md) and [TRADE-HEADS.md](TRADE-HEADS.md).
 
 ## Event marks

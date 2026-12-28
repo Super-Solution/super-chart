@@ -42,12 +42,15 @@ export interface AnnotationPolylineFigure extends FigureStyle {
   /** Draw the outline. Default true. */
   readonly stroke?: boolean
 }
-export interface AnnotationRectFigure extends FigureStyle {
+export interface AnnotationRectFigure extends Omit<FigureStyle, 'width'> {
   readonly type: 'rect'
   readonly x: number
   readonly y: number
+  /** The rectangle's own width; its border is `strokeWidth`. */
   readonly width: number
   readonly height: number
+  /** Border width in CSS pixels, 0.5 to 8. Default 1.5. */
+  readonly strokeWidth?: number
   readonly fillOpacity?: number
   readonly stroke?: boolean
 }
@@ -85,6 +88,11 @@ export interface AnnotationTemplateInput {
   /** The price in the symbol's own precision, as the axis shows it. */
   readonly formatPrice: (price: number) => string
 }
+/** Where a person picks up one anchor of a draggable mark, and what moving it may change. */
+export interface AnnotationHandle extends AnnotationPoint {
+  /** `price` moves up and down only. Default `both`: time and price. */
+  readonly axis?: 'price' | 'both'
+}
 export interface AnnotationTemplate {
   /** The `kind` a spec uses to select this template. Lowercase letters, digits and `-`, up to 48 characters. */
   readonly name: string
@@ -98,6 +106,16 @@ export interface AnnotationTemplate {
    * project; the template must not draw anything at that price. Default false: every anchor needs a price.
    */
   readonly priceless?: boolean
+  /**
+   * Prices the mark is about beyond its anchors' (further targets, extension levels). They are tagged on the price axis
+   * when the template has `axisTags`, and kept in view by a spec with `autoscale`. Pure, like `create`.
+   */
+  readonly prices?: (anchors: ReadonlyArray<{ readonly time: number, readonly price: number }>, params: AnnotationParams) => readonly number[]
+  /**
+   * Where anchor `index` is picked up on a draggable mark, when that is not the anchor's own point (the trade plan's
+   * stop, whose time is ignored). Default: the anchor's point. A `priceless` template's marks are not draggable.
+   */
+  readonly handle?: (anchors: readonly ProjectedAnchor[], index: number) => AnnotationHandle
   /** Called on every projection. Pure; must finish quickly and must not retain `input`. */
   readonly create: (input: AnnotationTemplateInput) => readonly AnnotationFigure[]
 }
@@ -145,6 +163,7 @@ function fibonacciLevels (params: AnnotationParams): readonly number[] {
 const fibonacci: AnnotationTemplate = {
   name: 'fibonacci',
   anchors: 2,
+  prices: ([a, b], params) => fibonacciLevels(params).map(level => b.price + (a.price - b.price) * level),
   create: input => {
     const [a, b] = input.anchors
     // Like the Fibonacci drawing tool: level 0 sits at the second anchor (where the move ended) and level 1 at the first (where it began),
@@ -166,35 +185,63 @@ const fibonacci: AnnotationTemplate = {
   }
 }
 
+/** The most targets a plan takes beyond its second anchor. */
+const PLAN_EXTRA_TARGETS = 6
+/** `params.targets`: further target prices after the second anchor, a comma-separated list (or one number). */
+function planTargets (params: AnnotationParams): readonly number[] {
+  const raw = params.targets
+  if (typeof raw === 'number') return [raw]
+  if (typeof raw !== 'string') return []
+  return raw.split(',').map(item => item.trim()).filter(item => item !== '').map(Number).filter(Number.isFinite).slice(0, PLAN_EXTRA_TARGETS)
+}
+
 /**
  * A trade plan: entry at anchor 0, target at anchor 1, stop at anchor 2. The first two anchors set where
  * it starts and ends; the stop's time is ignored. A long has its target above the entry, a short below;
  * a stop on the wrong side of the entry draws nothing but a note, so a typo never looks like a plan.
+ * `params.targets` adds further targets on the same side. Every word can be replaced (`targetLabel`,
+ * `stopLabel`, `longLabel`, `shortLabel`, `ratioLabel`, `invalidLabel`), so a plan reads in the host's language.
  */
 const plan: AnnotationTemplate = {
   name: 'plan',
   anchors: 3,
   axisTags: [0, 1, 2],
+  prices: (_anchors, params) => planTargets(params),
+  handle: ([entry, target, stop], index) => index === 2 ? { x: entry.x, y: stop.y, axis: 'price' } : index === 1 ? target : entry,
   create: input => {
     const [entry, target, stop] = input.anchors
     const left = Math.min(entry.x, target.x), right = Math.max(entry.x, target.x), width = right - left
     const long = target.price > entry.price
-    const valid = target.price !== entry.price && (long ? stop.price < entry.price : stop.price > entry.price)
-    if (!valid) return [{ type: 'text', x: entry.x + 6, y: entry.y - 10, text: 'Invalid plan: the stop must sit opposite the target' }]
-    if (width < 1) return [{ type: 'text', x: entry.x + 6, y: entry.y - 10, text: 'Invalid plan: entry and target need different times' }]
-    const win = Math.abs(target.price - entry.price), risk = Math.abs(entry.price - stop.price)
+    const targets = [target.price, ...planTargets(input.params)]
+    const valid = target.price !== entry.price && (long ? stop.price < entry.price : stop.price > entry.price) &&
+      targets.every(price => long ? price > entry.price : price < entry.price)
+    const note = (fallback: string): AnnotationFigure[] => [{ type: 'text', x: entry.x + 6, y: entry.y - 10, text: paramText(input.params, 'invalidLabel', fallback) }]
+    if (!valid) return note('Invalid plan: the stop must sit opposite the target')
+    if (width < 1) return note('Invalid plan: entry and target need different times')
+    const risk = Math.abs(entry.price - stop.price)
     const percent = (price: number): string => `${price >= entry.price ? '+' : '-'}${(Math.abs(price - entry.price) / Math.abs(entry.price) * 100).toFixed(2)}%`
-    const ratio = risk > 0 ? win / risk : Infinity
+    const ratio = (price: number): string => risk > 0 ? (Math.abs(price - entry.price) / risk).toFixed(2) : '∞'
+    const placed = targets.flatMap(price => {
+      const at = price === target.price ? target : input.project(target.time, price)
+      return at === null ? [] : [{ price, y: at.y }]
+    })
+    const far = placed.reduce((a, b) => Math.abs(b.price - entry.price) > Math.abs(a.price - entry.price) ? b : a)
+    const targetLabel = paramText(input.params, 'targetLabel', 'Target')
     const figures: AnnotationFigure[] = [
-      { type: 'rect', x: left, y: Math.min(entry.y, target.y), width, height: Math.abs(target.y - entry.y), fillOpacity: 0.14, stroke: false, tone: long ? 'bull' : 'bear' },
+      { type: 'rect', x: left, y: Math.min(entry.y, far.y), width, height: Math.abs(far.y - entry.y), fillOpacity: 0.14, stroke: false, tone: long ? 'bull' : 'bear' },
       { type: 'rect', x: left, y: Math.min(entry.y, stop.y), width, height: Math.abs(stop.y - entry.y), fillOpacity: 0.14, stroke: false, tone: long ? 'bear' : 'bull' },
-      { type: 'line', from: { x: left, y: entry.y }, to: { x: right, y: entry.y }, dash: 'solid' },
-      { type: 'line', from: { x: left, y: target.y }, to: { x: right, y: target.y }, dash: [3, 3], width: 1 },
-      { type: 'line', from: { x: left, y: stop.y }, to: { x: right, y: stop.y }, dash: [3, 3], width: 1 },
-      { type: 'text', x: left + 6, y: target.y + (long ? 10 : -10), text: `Target ${input.formatPrice(target.price)} (${percent(target.price)})` },
-      { type: 'text', x: left + 6, y: stop.y + (long ? -10 : 10), text: `Stop ${input.formatPrice(stop.price)} (${percent(stop.price)})` },
-      { type: 'text', x: left + 6, y: entry.y + (long ? 10 : -10), text: `${input.text ?? (long ? 'Long' : 'Short')} · R:R ${Number.isFinite(ratio) ? ratio.toFixed(2) : '∞'}` }
+      { type: 'line', from: { x: left, y: entry.y }, to: { x: right, y: entry.y }, dash: 'solid' }
     ]
+    for (const item of placed) figures.push({ type: 'line', from: { x: left, y: item.y }, to: { x: right, y: item.y }, dash: [3, 3], width: 1 })
+    figures.push({ type: 'line', from: { x: left, y: stop.y }, to: { x: right, y: stop.y }, dash: [3, 3], width: 1 })
+    placed.forEach((item, index) => {
+      figures.push({ type: 'text', x: left + 6, y: item.y + (long ? 10 : -10), text: `${targetLabel}${placed.length > 1 ? ` ${index + 1}` : ''} ${input.formatPrice(item.price)} (${percent(item.price)})` })
+    })
+    const side = long ? paramText(input.params, 'longLabel', 'Long') : paramText(input.params, 'shortLabel', 'Short')
+    figures.push(
+      { type: 'text', x: left + 6, y: stop.y + (long ? -10 : 10), text: `${paramText(input.params, 'stopLabel', 'Stop')} ${input.formatPrice(stop.price)} (${percent(stop.price)})` },
+      { type: 'text', x: left + 6, y: entry.y + (long ? 10 : -10), text: `${input.text ?? side} · ${paramText(input.params, 'ratioLabel', 'R:R')} ${placed.map(item => ratio(item.price)).join(' / ')}` }
+    )
     return figures
   }
 }

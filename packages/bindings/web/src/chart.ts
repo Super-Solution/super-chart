@@ -16,6 +16,17 @@ import { indexAtTime, timeAtIndex } from './timeIndex'
 import { paneFigure } from './legend'
 
 export type CursorMode = 'cross' | 'dot' | 'arrow'
+/** A click or tap on the price plot: the time and price under it, and where it landed. */
+export interface PlotClickEvent {
+  readonly timestamp: number
+  readonly price: number
+  /** CSS pixels from the chart host's top-left, as `EngineAnnotations.hitTest` takes them. */
+  readonly x: number
+  readonly y: number
+  readonly clientX: number
+  readonly clientY: number
+  readonly pointerType: 'mouse' | 'touch' | 'pen'
+}
 const CURSOR_MODES: readonly CursorMode[] = ['cross', 'dot', 'arrow']
 // The cursor rules live in a style element inside the chart root so they apply wherever the chart is mounted. Inline cursors
 // set by the pane and drawing handlers (resize arrows, grab) are more specific and still win; `!important` ones are the modes
@@ -151,6 +162,9 @@ export class EngineChart {
   private readonly indicatorListeners = new Set<() => void>()
   private readonly layoutListeners = new Set<() => void>()
   private readonly frameListeners = new Set<() => void>()
+  private readonly clickListeners = new Set<(event: PlotClickEvent) => void>()
+  /** The layer prices the current frame was built with, to tell when `requestPaint` has to rebuild it. */
+  private extentKey = ''
   private readonly crosshairListeners = new Set<(timestamp: number | null) => void>()
   private lastTold: number | null = null
   private readonly rangeListeners = new Set<(range: { from: number, to: number }) => void>()
@@ -338,6 +352,7 @@ export class EngineChart {
         end: () => { this.measuringNow = false },
         dismiss: () => { this.dismissMeasure() }
       },
+      tap: (x, y, pointerType) => { this.tellPlotClick(x, y, pointerType) },
       frameScheduler
     })
     this.resizeObserver = new this.win.ResizeObserver(() => this.schedule())
@@ -714,6 +729,25 @@ export class EngineChart {
   }
 
   /**
+   * Told when the person clicks or taps the price plot, with the time and price there. Not told for a pan, a pinch, a long
+   * press, a click that placed or selected a drawing, or one on a `draggable` annotation's handle (the drag takes it; see
+   * `AnnotationIntentOptions.onClick`). `annotations.hitTest(x, y)` says whether a mark is under it.
+   */
+  onPlotClick (listener: (event: PlotClickEvent) => void): () => void {
+    this.assertLive(); this.clickListeners.add(listener)
+    return () => { this.clickListeners.delete(listener) }
+  }
+
+  private tellPlotClick (x: number, y: number, pointerType: string): void {
+    if (this.clickListeners.size === 0 || this.activeTool !== null) return
+    const rect = this.root.getBoundingClientRect(), clientX = rect.left + x, clientY = rect.top + y
+    const point = this.pointAt(clientX, clientY)
+    if (point === null) return
+    const event: PlotClickEvent = Object.freeze({ timestamp: point.timestamp, price: point.price, x, y, clientX, clientY, pointerType: pointerType === 'touch' || pointerType === 'pen' ? pointerType : 'mouse' })
+    for (const listener of [...this.clickListeners]) { try { listener(event) } catch (error) { this.win.console.warn('Plot click listener failed', error) } }
+  }
+
+  /**
    * Told when the pointer's crosshair lands on another bar (the bar's timestamp) and `null` when it leaves the plot. Only the
    * pointer (and the keyboard cursor) tells: a crosshair set with `setSyncedCrosshair` does not, so two charts can mirror each
    * other without an echo.
@@ -951,7 +985,25 @@ export class EngineChart {
   }
 
   /** Repaint owned layers after their model changes without rebuilding candle geometry. */
-  requestPaint (): void { this.assertLive(); this.paintDirty = true; this.drawingDirty = true; this.schedule() }
+  requestPaint (): void {
+    this.assertLive(); this.paintDirty = true; this.drawingDirty = true
+    // A layer whose marks ask to be kept in view may have changed what the price scale has to cover.
+    if (this.frame !== null && this.layerPrices(this.view.getSnapshot().viewport).join() !== this.extentKey) this.geometryDirty = true
+    this.schedule()
+  }
+
+  private layerPrices (view: { readonly i0: number, readonly i1: number }): number[] {
+    const prices: number[] = []
+    let range: { from: number, to: number } | null | undefined
+    for (const layer of this.layers) {
+      if (layer.priceExtent === undefined) continue
+      if (range === undefined) range = this.timeRangeOf(view)
+      if (range === null) break
+      for (const price of layer.priceExtent(range.from, range.to)) if (Number.isFinite(price)) prices.push(price)
+    }
+    // Only the ends of what is asked for matter to a scale.
+    return prices.length === 0 ? prices : [prices.reduce((a, b) => Math.min(a, b)), prices.reduce((a, b) => Math.max(a, b))]
+  }
 
   private hasLayerLabels (): boolean {
     for (const layer of this.layers) if (layer.paintLabels !== undefined) return true
@@ -1288,7 +1340,9 @@ export class EngineChart {
       })
       const snapshot = this.view.getSnapshot(), from = snapshot.dataStart ?? snapshot.viewport.i0
       const previousClose = from > 0 ? this.series.snapshot(from - 1, from, snapshot.mode).bars[0]?.close : undefined
-      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, ...(animate ? { shown: this.scaleShown, dt: this.frameDt, tau: this.motion.priceTau } : {}) })
+      const include = this.layerPrices(snapshot.viewport)
+      this.extentKey = include.join()
+      this.frame = buildEngineFrame(snapshot, bars, indicators, this.width, this.height, this.layout, previousClose, this.series.version, { held: this.scaleHeld, include, ...(animate ? { shown: this.scaleShown, dt: this.frameDt, tau: this.motion.priceTau } : {}) })
       this.scaleHeld = this.frame.envelopes
       this.scaleShown = this.frame.shown ?? new Map()
       this.priceMoving = this.frame.moving === true

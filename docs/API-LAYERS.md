@@ -32,7 +32,8 @@ the chrome (`ui: { headless: true }`).
   [the persistence example](../examples/workspace-persistence/README.md) for the save, upgrade, invalidate and sync flow.
 - **Chrome**: `setTheme`, `setLocale`, `setUi` (headless, layout, intervals, parts), `getSlot`, `registerCommand`,
   `openCommandPalette`, `openSymbolSearch`. See [WORKSPACE-UI.md](WORKSPACE-UI.md).
-- **Marks**: `annotations` (a ready `EngineAnnotations`, scoped to the displayed market) and `onAnnotationIntent`.
+- **Marks**: `annotations` (a ready `EngineAnnotations`, scoped to the displayed market), `onAnnotationClick`,
+  `onAnnotationHover` and `onAnnotationIntent` (drags).
 - **Lifecycle**: `dispose()` stops requests, subscriptions, timers and listeners and removes the DOM. It is safe to call
   twice. Create one per host element; do not share an element.
 
@@ -46,7 +47,8 @@ screenshot, a native shell) or when you build your own chrome.
 - Data in: `setData`, `prependData`, `update`, `updateBatch`. Data is normalized once at this boundary.
 - State: `view` (viewport, mode), `drawings` (the store), `listIndicators`, `getRenderOptions`, `getLayoutOptions`,
   `getMetrics` (frame counters).
-- Interaction: `setDrawingTool`, `setDrawByHolding`, `pointAt` and `drawingAt` (hit tests for your own menus).
+- Interaction: `setDrawingTool`, `setDrawByHolding`, `pointAt` and `drawingAt` (hit tests for your own menus), and
+  `onPlotClick` (the time and price of a click or tap on the price plot).
 - Extension: `addLayer(layer)` returns a remover. A layer paints shapes on the main canvas and words above the drawings.
 - `dispose()` removes the canvases, listeners and layers.
 
@@ -62,7 +64,7 @@ your own when you want the behaviour without the canvas (tests, workers, a nativ
 - **Raw prices are the data.** Heikin Ashi, log scale and percent scale are display transforms; nothing derived is
   written back.
 - **Hosts own what is theirs.** The chart never moves a host annotation, never sends an order and never persists code.
-  A drag on a `draggable` level emits an intent; the host validates and writes.
+  A drag on a `draggable` mark emits an intent; the host validates and writes.
 - **Failures stay local.** A template that throws, a listener that throws or a feed that fails reports through events and
   status; it does not stop the chart.
 - **Create in the browser, dispose on unmount.** Constructors touch the DOM; do not create them during server rendering

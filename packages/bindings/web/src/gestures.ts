@@ -34,6 +34,8 @@ export function attachEngineGestures (
      * fires on release (the measure stays up), and `dismiss` on the next ordinary press or Escape.
      */
     measure?: { begin: (x: number, y: number) => boolean, move: (x: number, y: number) => void, end: () => void, dismiss: () => void }
+    /** A press that ended where it began: a mouse click or a tap, not a pan, a pinch, a long press or a stop of the glide. */
+    tap?: (x: number, y: number, pointerType: string) => void
     frameScheduler?: { request: (callback: (time: number) => void) => number, cancel: (id: number) => void }
   } = {}
 ): (() => void) & { cancelInput: () => void } {
@@ -57,6 +59,7 @@ export function attachEngineGestures (
   let velocity = 0, sample = { x: 0, time: 0 }
   let coast: { frame: Frame, start: Viewport, velocity: number, started: number } | null = null
   let hold: { id: number, point: Point, timer: number } | null = null
+  let press: { id: number, point: Point, slop: number } | null = null
 
   const editable = (target: EventTarget | null): boolean =>
     target instanceof win.Element && target.closest('input,textarea,select,button,a,[contenteditable]:not([contenteditable="false"])') !== null
@@ -159,7 +162,7 @@ export function attachEngineGestures (
     sample = { x: p.x, time: win.performance.now() }; velocity = 0
   }
   const clear = (): void => {
-    delete element.dataset.scPanning; stop(); cancelHold(); endVertical(); endMeasuring(); drag = null; inspection = false
+    delete element.dataset.scPanning; stop(); cancelHold(); endVertical(); endMeasuring(); drag = null; inspection = false; press = null
     const ids = [...pointers.keys()]
     pointers.clear()
     for (const id of ids) if (element.hasPointerCapture(id)) element.releasePointerCapture(id)
@@ -171,6 +174,9 @@ export function attachEngineGestures (
   on('pointerdown', event => {
     const e = event as PointerEvent
     if (e.button !== 0 || pointers.size >= 2 || editable(e.target) || readFrame() === null) return
+    // A press that stops a glide means "stop", and a second finger means a pinch: neither is a click.
+    const gliding = coast !== null
+    press = null
     flush(); stop(); cancelHold()
     if (options.measure !== undefined && pointers.size === 0) {
       const at = bounds(), mx = e.clientX - at.left, my = e.clientY - at.top
@@ -185,6 +191,7 @@ export function attachEngineGestures (
     view.beginNavigation()
     const r = bounds(), point = { x: e.clientX - r.left, y: e.clientY - r.top }
     pointers.set(e.pointerId, point)
+    if (pointers.size === 1 && !gliding) press = { id: e.pointerId, point, slop: e.pointerType === 'mouse' ? 4 : 10 }
     element.setPointerCapture(e.pointerId); element.focus({ preventScroll: true }); rebase()
     if (e.pointerType === 'touch' && pointers.size === 1) {
       const id = e.pointerId
@@ -208,6 +215,7 @@ export function attachEngineGestures (
       return
     }
     pointers.set(e.pointerId, { x, y })
+    if (press !== null && press.id === e.pointerId && Math.hypot(x - press.point.x, y - press.point.y) > press.slop) press = null
     if (hold !== null) {
       if (Math.hypot(x - hold.point.x, y - hold.point.y) <= 8) return
       cancelHold()
@@ -264,6 +272,9 @@ export function attachEngineGestures (
       schedule()
     } else view.endNavigation()
     if (e.pointerType !== 'mouse' && !inspection) cursor(null)
+    const tapped = press !== null && press.id === e.pointerId && wasSingle && !inspection
+    press = null
+    if (tapped) options.tap?.(e.clientX - r.left, e.clientY - r.top, e.pointerType)
   })
   on('pointercancel', clear)
   on('lostpointercapture', event => { if (pointers.has((event as PointerEvent).pointerId)) clear() })

@@ -49,7 +49,7 @@ function Figure ({ figure: f, color, palette, scale }: { figure: AnnotationFigur
   const dash = f.dash === 'solid' ? undefined : [...(f.dash ?? [4, 3])]
   if (f.type === 'line') return <Line x1={f.from.x} y1={f.from.y} x2={f.to.x} y2={f.to.y} stroke={ink} strokeWidth={f.width ?? 1.5} strokeDasharray={dash} />
   const stroke = f.stroke === false ? 'none' : ink
-  if (f.type === 'rect') return <Rect x={f.x} y={f.y} width={f.width} height={f.height} fill={ink} fillOpacity={f.fillOpacity ?? 0} stroke={stroke} strokeDasharray={dash} strokeWidth={1} />
+  if (f.type === 'rect') return <Rect x={f.x} y={f.y} width={f.width} height={f.height} fill={ink} fillOpacity={f.fillOpacity ?? 0} stroke={stroke} strokeDasharray={dash} strokeWidth={f.strokeWidth ?? 1} />
   return <Path d={linePath(f.points) + (f.closed ? ' Z' : '')} fill={ink} fillOpacity={f.fillOpacity ?? 0} stroke={stroke} strokeWidth={f.width ?? 1.5} strokeDasharray={dash} />
 }
 
