@@ -711,6 +711,8 @@ and `callout`. `registerTemplate` adds your own: a pure function from projected
 anchors to a bounded list of figures; the layer validates, clips, themes and
 paints, so a faulty template loses only its own annotation. In a figure,
 `width` on a `rect` is the rectangle's width and `strokeWidth` its border.
+Within one mark, words take room in the order the template lists its `text` figures, so put the one that must
+stay readable first; across marks, `priority` decides.
 
 The host owns every mark. The chart never edits or removes one; it reports what
 the person did, and the host answers with `setAnnotations`:
@@ -735,7 +737,9 @@ and is rejected with `bad_style`.
 | `author: 'user'` | A person's own mark: solid, with a plain chip in the mark's colour. The default, `'assistant'`, is dashed with a violet chip and diamond |
 
 `plan` takes entry, target and stop, shows reward:risk and draws only a note for
-an inconsistent plan. `params.targets` adds further targets on the same side
+an inconsistent plan. The area towards the targets takes the theme's up colour
+and the area towards the stop its down colour, for a long and a short alike. When its words have no room, the entry
+line keeps them first, then the stop, then the targets in order. `params.targets` adds further targets on the same side
 (`'71000,74000'`: commas separate prices, so no thousands separators; up to 6),
 and `params.targetLabel`, `stopLabel`, `longLabel`, `shortLabel`, `ratioLabel`
 and `invalidLabel` replace its words.

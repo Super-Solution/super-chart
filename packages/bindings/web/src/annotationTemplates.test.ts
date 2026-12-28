@@ -257,9 +257,19 @@ describe('mark options and drag handles', () => {
       spec({ key: 'wrong', kind: 'plan', anchors: planAnchors, params: { targets: '80', invalidLabel: '計劃有誤' } })
     ])
     expect(texts(annotations, 'p')).toEqual([
-      '目標 1 120.00 (+20.00%)', '目標 2 130.00 (+30.00%)', '目標 3 150.00 (+50.00%)', '停損 90.00 (-10.00%)', '做多 · 風報比 2.00 / 3.00 / 5.00'
+      '做多 · 風報比 2.00 / 3.00 / 5.00', '停損 90.00 (-10.00%)', '目標 1 120.00 (+20.00%)', '目標 2 130.00 (+30.00%)', '目標 3 150.00 (+50.00%)'
     ])
     expect(texts(annotations, 'wrong')).toEqual(['計劃有誤'])
+  })
+
+  it('colours a plan by outcome and lists entry, stop, then targets, long or short', () => {
+    const annotations = layer()
+    const shortAnchors = [{ time: 100, price: 100 }, { time: 500, price: 80 }, { time: 500, price: 110 }]
+    annotations.setAnnotations('mine', [spec({ key: 'long', kind: 'plan', anchors: planAnchors }), spec({ key: 'short', kind: 'plan', anchors: shortAnchors })])
+    for (const key of ['long', 'short']) {
+      expect((find(annotations, key).figures ?? []).flatMap(figure => figure.type === 'rect' ? [figure.tone] : [])).toEqual(['bull', 'bear'])
+    }
+    expect(texts(annotations, 'short')).toEqual(['Short · R:R 2.00', 'Stop 110.00 (+10.00%)', 'Target 80.00 (-20.00%)'])
   })
 
   it('takes the new spec fields and refuses values out of range', () => {

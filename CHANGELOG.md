@@ -3,6 +3,13 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.25.1 (unreleased)
+
+Two changes to how the built-in `plan` looks:
+
+- **Profit and loss keep their colours, long or short.** The area towards the targets takes the theme's up colour and the area towards the stop its down colour. A short used to draw them the other way round.
+- **Entry and stop keep their words first.** When a plan's labels have no room, the targets shrink to dots before the stop, and the stop before the entry line. It was the reverse.
+
 ## 0.25.0
 
 Three behaviour changes to check before upgrading:
