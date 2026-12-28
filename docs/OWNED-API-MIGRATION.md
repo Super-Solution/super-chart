@@ -17,7 +17,7 @@ ones. The SupWallet monorepo is not changed by this package rewrite.
 | `/native` | Injected React Native AppState/reconnect lifecycle adapter; no bundled native renderer or gestures |
 | `/indicators` | Explicit optional technical/classic indicator definitions |
 | `/scripts` | Bounded SuperScript-to-owned-indicator bridge |
-| `/annotations` | Owned scoped level, zone, marker and template (trend, ray, Fibonacci, plan, host-registered) annotation layer, with draggable-level intent events |
+| `/annotations` | Owned scoped level, zone, marker and template (trend, ray, Fibonacci, plan, host-registered) annotation layer, with click and drag intent events |
 | `@supersolutions/super-chart-react` | Optional React component over `ChartWorkspace` (new in 0.2.0) |
 | `/overlays` | Optional volume profile, fair-value gap and order-block layer |
 | `/superscript` | Pure language runtime, TA helpers and AI helpers; JavaScript requires deliberate language registration |
@@ -52,7 +52,8 @@ a DOM; constructing a Web chart still requires a live document and Canvas 2D.
 | User drawings | `chart.drawings` (`DrawingStore`) and `chart.setDrawingTool(type)` |
 | Annotation API | `EngineAnnotations` from `/annotations`, attached as a layer; call `setScope` when market changes and `requestPaint` when the model changes. `ChartWorkspace` owns one as `workspace.annotations` and manages scope and theme itself |
 | `registerOverlay` (custom shapes) | `workspace.annotations.registerTemplate({ name, anchors, create })`: a pure function from projected anchors to figures; the layer validates, clips and paints. Not a hook into a canvas or a store |
-| Overlay drag callbacks | `draggable` level plus `workspace.onAnnotationIntent(listener)`: `start`, `move`, `commit`, `cancel`. The chart never edits the spec; the host validates and writes the new price |
+| Overlay drag callbacks | `draggable` mark plus `workspace.onAnnotationIntent(listener)`: `start`, `move`, `commit`, `cancel`. The chart never edits the spec; the host validates and writes the new anchor |
+| Overlay click callbacks | `workspace.onAnnotationClick(listener)`; `chart.onPlotClick(listener)` for the time and price of any click on the plot |
 | Hold-to-draw / shape recognition | `chart: { drawByHolding: true }`; `recognizeStroke` (core) is the pure recognizer |
 | Command palette, context menu, object tree | Built in: `registerCommand`, `openCommandPalette`, `contextMenu.items`, the Objects panel |
 | i18n and theme registries | `registerLocale`, `registerWorkspaceTheme`, `locale` / `theme` options, `setLocale` / `setTheme` |

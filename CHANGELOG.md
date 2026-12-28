@@ -3,6 +3,23 @@
 Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## Unreleased
+
+Three behaviour changes to check before upgrading:
+
+- **A label with no room is drawn as a dot** instead of over another label; hovering the dot or its mark opens it. `priority` decides which labels keep their words.
+- **A `rect` figure's `width` is only its width.** It was also used as the border thickness, which filled the block. A custom template that wants a thicker border sets `strokeWidth` (0.5 to 8, default 1.5).
+- **`draggable` is accepted on marks other than `level`** (before, `bad_style`), and `onAnnotationIntent` events now carry `anchor`, `time` and `fromTime`. A host that assumes every intent is a level's price should check `anchor` and the mark's kind.
+
+Also:
+
+- **Clicks and taps.** `chart.onPlotClick(listener)` gives the time and price on the price plot; `workspace.onAnnotationClick(listener)` gives the mark that was hit.
+- **Drag markers and template anchors**, time and price. The chart still only reports intent.
+- **Per-mark `opacity`, `priority`, `axisTag`, `autoscale` and `author`** (`user` draws solid with a plain chip, apart from the assistant's marks).
+- **Trade plan:** further targets (`params.targets`) and replaceable words (`params.targetLabel`, `stopLabel`, `longLabel`, `shortLabel`, `ratioLabel`, `invalidLabel`). Custom templates can declare `prices` and `handle`.
+- **Chat plugin:** `chart_annotate` describes the new plan params and warns on targets that are on the wrong side or not numbers.
+- Fixed: `registerTemplate` dropped a template's `priceless` flag.
+
 ## 0.24.1
 
 - `@supersolutions/super-chart-chat-plugin` depends on `@supersolutions/super-protocol` 0.6.0 (it was 0.5.0), the version Super Chat 0.11.0 uses, so a project with the plugin and Super Chat installs one copy of the protocol. No chart behaviour changes.

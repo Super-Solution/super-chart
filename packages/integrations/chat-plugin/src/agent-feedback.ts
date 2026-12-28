@@ -12,7 +12,7 @@ export interface DataSummary {
   readonly lastClose: number | null
 }
 
-export interface MarkWarning { readonly key: string, readonly code: 'time_in_seconds' | 'invalid_plan' | 'flat_range' | 'near_duplicate' | 'plan_no_width', readonly message: string }
+export interface MarkWarning { readonly key: string, readonly code: 'time_in_seconds' | 'invalid_plan' | 'ignored_target' | 'flat_range' | 'near_duplicate' | 'plan_no_width', readonly message: string }
 export interface MarkPlacement { readonly key: string, readonly status: 'offscreen' | 'unprojectable' | 'no-data', readonly why: string }
 
 interface BarLike { readonly timestamp: number, readonly high: number, readonly low: number, readonly close: number }
@@ -113,6 +113,14 @@ export function checkMarkShapes (annotations: readonly ChartAnnotation[]): MarkW
       const times = mark.anchors.slice(0, 2).map(anchor => anchor.time)
       if (valid && times.length === 2 && times[0] === times[1]) warnings.push({ key: mark.key, code: 'plan_no_width', message: `Plan "${mark.key}" has the same time at entry and target, so it has no width and is drawn as a note. Put the target's time after the entry's: the plan spans from one to the other.` })
       if (!valid) warnings.push({ key: mark.key, code: 'invalid_plan', message: `Plan "${mark.key}" is drawn as a note, not a plan: anchors are entry, target, stop in that order, and the stop must be on the other side of the entry from the target (entry ${entry}, target ${target}, stop ${stop}).` })
+      // The further targets of `params.targets`, read the way the `plan` template reads them.
+      const raw: unknown = mark.params?.targets
+      const items = typeof raw === 'number' ? [String(raw)] : typeof raw === 'string' ? raw.split(',').map(item => item.trim()).filter(item => item !== '') : []
+      const further = items.map(Number).filter(Number.isFinite)
+      const wrong = further.slice(0, 6).filter(price => target > entry ? price <= entry : price >= entry)
+      const how = 'Write params.targets as prices separated by commas, without thousands separators, such as "71000,74000".'
+      if (valid && wrong.length > 0) warnings.push({ key: mark.key, code: 'invalid_plan', message: `Plan "${mark.key}" is drawn as a note, not a plan: every further target must be on the same side of the entry as the target (entry ${entry}, target ${target}, wrong: ${wrong.join(', ')}). ${how}` })
+      if (further.length < items.length || further.length > 6) warnings.push({ key: mark.key, code: 'ignored_target', message: `Plan "${mark.key}" left out part of params.targets: only numbers count, at most 6. ${how}` })
     } else if ((mark.kind === 'zone' || mark.kind === 'fibonacci') && prices.length >= 2 && typeof prices[0] === 'number' && prices[0] === prices[1]) {
       warnings.push({ key: mark.key, code: 'flat_range', message: `"${mark.key}" has the same price at both anchors (${prices[0]}), so it has no height. Give the two ends different prices.` })
     }

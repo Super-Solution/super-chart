@@ -5,7 +5,7 @@ import { barsToCsv } from './csv'
 import { CompareOverlays, type CompareInfo, type CompareMode, type CompareOptions } from './compareOverlay'
 import { ENGINE_CHART_TYPES, DRAWING_TYPES, drawingAnchorCount, drawingUsesText, DERIVED_STYLES, createDerivedSeriesPort, DataLoader, resolvePricePrecision, symbolKey, periodKey, parsePeriod, WorkspaceEventBus, WorkspaceLoadQueue, createTimedReplay, createBarCountdown, compileSymbolSession, sessionBarClose, sessionKindAt, parseWorkspaceDocument, checkTimeZone, formatUtcOffset, timeZoneChoices, localTimeZone, COMMON_TIME_ZONES, INDICATOR_GROUPS, indicatorInfo, indicatorLabel, indicatorShortName, searchIndicators, type CompareBar, type IndicatorDefinition, type EngineChartType, type DrawingType, type PriceScaleOptions, type DataStatus, type LoaderOptions, type ChartDataPort, type DerivedSeriesPort, type DerivedStyle, type DerivedStyleOptions, type Datafeed, type Period, type SymbolInfo, type MarketBar, type WorkspaceEvents, type WorkspaceLoadResult, type WorkspaceLoadState, type WorkspaceMarket, type WorkspaceReplayState, type WorkspaceState, type TimedReplay, type BarCountdown, type WorkspaceDocumentV1, type SessionIssue, type TradingSession } from '@supersolutions/super-chart-core'
 import { DatafeedMarks, MARKS_LAYER, type WorkspaceMarksState } from './datafeedMarks'
-import { EngineAnnotations, attachAnnotationIntents, attachAnnotationFocus, type AnnotationIntentEvent, type EngineAnnotationHit, type EngineAnnotationTheme } from './annotations'
+import { EngineAnnotations, attachAnnotationIntents, attachAnnotationFocus, ANNOTATION_INTENT_REACH, type AnnotationIntentEvent, type EngineAnnotationHit, type EngineAnnotationTheme } from './annotations'
 import { themeName, colors as themeColors } from './tokens'
 import { createSettingsDialog, type SettingsDialog } from './settingsDialog'
 import type { HoldDrawEvent } from './holdDraw'
@@ -289,6 +289,7 @@ export class ChartWorkspace {
   private readonly holdNote: HTMLDivElement
   private readonly intentListeners = new Set<(event: AnnotationIntentEvent) => void>()
   private readonly hoverListeners = new Set<(hit: EngineAnnotationHit | null) => void>()
+  private readonly clickListeners = new Set<(hit: EngineAnnotationHit) => void>()
   private readonly objectsMenu: HTMLDetailsElement
   private objectsDirty = true
   private readonly refreshIndicatorsUi: () => void = () => {}
@@ -1062,7 +1063,14 @@ export class ChartWorkspace {
         if (!this.chart.plotAt(e.clientX, e.clientY) || this.chart.drawingAt(e.clientX, e.clientY) !== null) return
         e.preventDefault(); this.openSettings()
       })
-      this.unsubscribe.push(attachAnnotationIntents(this.chartHost, this.annotations, event => { for (const listener of [...this.intentListeners]) listener(event) }))
+      const clicked = (hit: EngineAnnotationHit): void => {
+        for (const listener of [...this.clickListeners]) { try { listener(hit) } catch (error) { this.win.console.warn('Annotation click listener failed', error) } }
+      }
+      this.unsubscribe.push(attachAnnotationIntents(this.chartHost, this.annotations, event => { for (const listener of [...this.intentListeners]) listener(event) }, { onClick: clicked }))
+      this.unsubscribe.push(this.chart.onPlotClick(event => {
+        const hit = this.annotations.hitTest(event.x, event.y, event.pointerType === 'touch' ? ANNOTATION_INTENT_REACH.touch : ANNOTATION_INTENT_REACH.mouse)
+        if (hit !== null) clicked(hit)
+      }))
       // Hovering an annotation (or its label) lights it and its group and dims the rest, as a sentence's link does.
       this.unsubscribe.push(attachAnnotationFocus(this.chartHost, this.annotations, { onHover: hit => { for (const listener of [...this.hoverListeners]) listener(hit) } }))
       this.marks = new DatafeedMarks({
@@ -1432,7 +1440,7 @@ export class ChartWorkspace {
   }
 
   /**
-   * Hear the person drag a `draggable` annotation level. Dragging is a request, never a change: the host checks it and,
+   * Hear the person drag a `draggable` annotation. Dragging is a request, never a change: the host checks it and,
    * if it agrees, writes the new price with `annotations.setAnnotations`. Returns a function that stops listening.
    */
   onAnnotationIntent (listener: (event: AnnotationIntentEvent) => void): () => void {
@@ -1451,6 +1459,17 @@ export class ChartWorkspace {
     if (typeof listener !== 'function') throw new TypeError('Annotation hover listener must be a function')
     this.hoverListeners.add(listener)
     return () => { this.hoverListeners.delete(listener) }
+  }
+
+  /**
+   * Hear a click or tap on an annotation or its label, for example to open it or to ask before removing it. The chart
+   * changes nothing: the host calls `annotations.setAnnotations`. Returns a function that stops listening.
+   */
+  onAnnotationClick (listener: (hit: EngineAnnotationHit) => void): () => void {
+    this.assertLive()
+    if (typeof listener !== 'function') throw new TypeError('Annotation click listener must be a function')
+    this.clickListeners.add(listener)
+    return () => { this.clickListeners.delete(listener) }
   }
 
   /**

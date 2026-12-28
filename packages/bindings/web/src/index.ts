@@ -1,6 +1,6 @@
 /** Web chart and workspace. Renderer-free models live in `@supersolutions/super-chart-core`. */
 export { EngineChart } from './chart'
-export type { EngineChartOptions, EngineConfiguration, CursorMode } from './chart'
+export type { EngineChartOptions, EngineConfiguration, CursorMode, PlotClickEvent } from './chart'
 export { paintEngineFrame, paintEngineCursor } from './canvasRenderer'
 export { linkCharts } from './linkCharts'
 export type { LinkableChart, LinkChartsOptions } from './linkCharts'
@@ -45,7 +45,8 @@ export type { WorkspaceMarksState } from './datafeedMarks'
 export { EngineAnnotations, ENGINE_ANNOTATION_LIMITS, ANNOTATION_TEMPLATE_LIMITS, BUILT_IN_ANNOTATION_TEMPLATES, DEFAULT_FIBONACCI_LEVELS } from './annotations'
 export type {
   EngineAnnotationSpec, EngineAnnotationKind, EngineAnnotationTone, EngineAnnotationAnchor, EngineAnnotationRange, EngineAnnotationSpan, EngineAnnotationFocus, EngineAnnotationHit, EngineAnnotationDrawIn, EngineAnnotationSnapshot, EngineProjectedAnnotation, EngineSetAnnotationsResult,
-  AnnotationTemplate, AnnotationTemplateInput, AnnotationFigure, AnnotationParams, AnnotationPoint, ProjectedAnchor
+  AnnotationTemplate, AnnotationTemplateInput, AnnotationFigure, AnnotationHandle, AnnotationParams, AnnotationPoint, ProjectedAnchor,
+  EngineAnnotationHandleHit, AnnotationIntentEvent, AnnotationIntentOptions
 } from './annotations'
 export { HOLD_DRAW_LIMITS } from './holdDraw'
 export type { DrawByHoldingOptions, HoldDrawEvent } from './holdDraw'

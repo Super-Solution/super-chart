@@ -2,17 +2,17 @@ import {
   ANNOTATION_TEMPLATE_LIMITS, ANNOTATION_TEMPLATE_NAME, BUILT_IN_ANNOTATION_TEMPLATES,
   axisStrip, derivePrecision, ENGINE_RENDER_THEMES,
   DEFAULT_DRAW_IN, drawInBox, drawInCorners, drawInEaseOut, drawInLine, drawInMarkerScale, drawInPolyline, drawInWords, resolveDrawIn,
-  type AnnotationFigure, type AnnotationParams, type AnnotationTemplate, type EngineFrame
+  type AnnotationFigure, type AnnotationHandle, type AnnotationParams, type AnnotationTemplate, type EngineFrame, type ProjectedAnchor
 } from '@supersolutions/super-chart-core'
 import type { EngineLayer } from './layer'
 import { colors, CANVAS_FONT, CANVAS_LABEL_FONT, type ThemeName } from './tokens'
 export type {
-  AnnotationFigure, AnnotationLineFigure, AnnotationMarkerFigure, AnnotationParams, AnnotationPoint, AnnotationPolylineFigure,
+  AnnotationFigure, AnnotationHandle, AnnotationLineFigure, AnnotationMarkerFigure, AnnotationParams, AnnotationPoint, AnnotationPolylineFigure,
   AnnotationRectFigure, AnnotationTemplate, AnnotationTemplateInput, AnnotationTextFigure, ProjectedAnchor
 } from '@supersolutions/super-chart-core'
 export { ANNOTATION_TEMPLATE_LIMITS, BUILT_IN_ANNOTATION_TEMPLATES, DEFAULT_FIBONACCI_LEVELS } from '@supersolutions/super-chart-core'
 export { attachAnnotationIntents, ANNOTATION_INTENT_REACH } from './annotationIntents'
-export type { AnnotationIntentEvent } from './annotationIntents'
+export type { AnnotationIntentEvent, AnnotationIntentOptions } from './annotationIntents'
 export { attachAnnotationFocus } from './annotationFocus'
 export type { AnnotationFocusOptions } from './annotationFocus'
 
@@ -31,10 +31,24 @@ export interface EngineAnnotationSpec {
   /** Options for a template (for example `{ extend: 'right' }` on a `trend`). Scalar values only. */
   readonly params?: AnnotationParams
   /**
-   * A `level` the person may drag up or down. The chart never moves it: dragging only reports intent through
-   * `attachAnnotationIntents`, and the host decides (validates, sends an order, then calls `setAnnotations`).
+   * A mark the person may drag: a `level` up and down, a `marker` anywhere, any other kind by each of its anchors (not
+   * an `event`, or another template without prices). The chart never moves it: dragging only reports intent through `attachAnnotationIntents`, and
+   * the host decides (validates, sends an order, then calls `setAnnotations`).
    */
   readonly draggable?: boolean
+  /** How opaque the mark draws, its words included: 0 to 1. Default 1. Focus dimming multiplies it. */
+  readonly opacity?: number
+  /** Which mark keeps its label when there is not room for all: higher first. Default 0; equals keep their order. */
+  readonly priority?: number
+  /** False leaves the mark's prices off the price axis. Default true. */
+  readonly axisTag?: boolean
+  /** True widens the automatic price scale so the mark's prices are in view. A hand-set range is left alone. Default false. */
+  readonly autoscale?: boolean
+  /**
+   * Who put the mark there. `assistant` (the default) draws dashed, with a violet chip and diamond; `user` draws solid,
+   * with a plain chip in the mark's colour, so a person's own marks never read as the assistant's.
+   */
+  readonly author?: 'assistant' | 'user'
   /**
    * Marks that belong together (one step of an analysis, one trade plan). Focusing a group lights all of its marks at once,
    * and `setLeadGroup` lets the newest group read first. Same limits as a key.
@@ -64,6 +78,17 @@ export interface EngineProjectedAnnotation {
   readonly rect?: EngineAnnotationRectangle
   /** For a template kind: the figures its template produced for this frame, in pixel space. */
   readonly figures?: readonly AnnotationFigure[]
+  /** For a draggable mark other than a `level`: where each anchor is picked up. */
+  readonly handles?: ReadonlyArray<AnnotationHandle & { readonly anchor: number }>
+}
+/** A draggable mark under the pointer, from `hitTestHandle`. */
+export interface EngineAnnotationHandleHit extends EngineAnnotationHit {
+  /** Which of the spec's anchors was picked up. */
+  readonly anchor: number
+  /** What moving it may change: `price` alone for a level, else time and price. */
+  readonly axis: 'price' | 'both'
+  readonly time: number
+  readonly price: number
 }
 export interface EngineAnnotationSnapshot {
   readonly version: number
@@ -108,6 +133,8 @@ export interface EngineAnnotationDrawIn {
 
 /** Explicit host-resource bounds. Exceeding a document bound leaves its previous contents intact. */
 export const ENGINE_ANNOTATION_LIMITS = Object.freeze({ scopes: 16, layersPerScope: 32, entriesPerLayer: 1024, entriesPerScope: 2048, keyLength: 128, symbolLength: 256, textLength: 2048, colorLength: 128 })
+/** How wide a label is once there is no room for its words. */
+const DOT_WIDTH = 14
 const EMPTY_SPECS: readonly EngineAnnotationSpec[] = Object.freeze([])
 const KINDS: readonly string[] = ['level', 'zone', 'marker']
 const TONES: readonly EngineAnnotationTone[] = ['bull', 'bear', 'neutral', 'accent']
@@ -164,7 +191,11 @@ function copiedSpec (value: EngineAnnotationSpec, templates: ReadonlyMap<string,
   if (count === 2 && anchors[0].time === anchors[1].time && anchors[0].price === anchors[1].price) return { code: 'out_of_range' }
   const params = copiedParams(value.params)
   if (params === null) return { code: 'bad_style' }
-  if (value.draggable !== undefined && (typeof value.draggable !== 'boolean' || (value.draggable && value.kind !== 'level'))) return { code: 'bad_style' }
+  if (value.draggable !== undefined && (typeof value.draggable !== 'boolean' || (value.draggable && template?.priceless === true))) return { code: 'bad_style' }
+  if (value.opacity !== undefined && !(typeof value.opacity === 'number' && value.opacity >= 0 && value.opacity <= 1)) return { code: 'bad_style' }
+  if (value.priority !== undefined && !Number.isFinite(value.priority)) return { code: 'bad_style' }
+  if ((value.axisTag !== undefined && typeof value.axisTag !== 'boolean') || (value.autoscale !== undefined && typeof value.autoscale !== 'boolean')) return { code: 'bad_style' }
+  if (value.author !== undefined && value.author !== 'assistant' && value.author !== 'user') return { code: 'bad_style' }
   if (value.group !== undefined && (typeof value.group !== 'string' || value.group.trim().length === 0 || value.group.length > ENGINE_ANNOTATION_LIMITS.keyLength)) return { code: 'bad_style' }
   if ((value.text !== undefined && (typeof value.text !== 'string' || value.text.length > ENGINE_ANNOTATION_LIMITS.textLength)) ||
       (value.tone !== undefined && !TONES.includes(value.tone)) ||
@@ -179,12 +210,18 @@ function copiedSpec (value: EngineAnnotationSpec, templates: ReadonlyMap<string,
       ...(value.color !== undefined ? { color: value.color } : {}),
       ...(params !== undefined ? { params } : {}),
       ...(value.draggable === true ? { draggable: true } : {}),
+      ...(value.opacity !== undefined ? { opacity: value.opacity } : {}),
+      ...(value.priority !== undefined ? { priority: value.priority } : {}),
+      ...(value.axisTag !== undefined ? { axisTag: value.axisTag } : {}),
+      ...(value.autoscale === true ? { autoscale: true } : {}),
+      ...(value.author !== undefined ? { author: value.author } : {}),
       ...(value.group !== undefined ? { group: value.group } : {})
     })
   }
 }
 function sameSpec (a: EngineAnnotationSpec, b: EngineAnnotationSpec): boolean {
   return a.key === b.key && a.kind === b.kind && a.text === b.text && a.tone === b.tone && a.color === b.color && sameParams(a.params, b.params) && a.draggable === b.draggable && a.group === b.group &&
+    a.opacity === b.opacity && a.priority === b.priority && a.axisTag === b.axisTag && a.autoscale === b.autoscale && a.author === b.author &&
     a.anchors.length === b.anchors.length && a.anchors.every((anchor, i) => anchor.time === b.anchors[i].time && anchor.price === b.anchors[i].price)
 }
 function opacity (value: unknown, fallback: number, name: string): number {
@@ -214,6 +251,8 @@ function diamond (context: CanvasRenderingContext2D, x: number, y: number, r: nu
   context.beginPath(); context.moveTo(x, y - r); context.lineTo(x + r, y); context.lineTo(x, y + r); context.lineTo(x - r, y); context.closePath(); context.fill()
 }
 const EMPTY_PARAMS: AnnotationParams = Object.freeze({})
+/** The assistant's marks are dashed, so they never pass for the person's own; a person's marks are solid. */
+const markDash = (spec: EngineAnnotationSpec): number[] => spec.author === 'user' ? [] : [4, 3]
 const finiteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < 1e7
 const pointOk = (point: unknown): boolean => point !== null && typeof point === 'object' && finiteNumber((point as { x?: unknown }).x) && finiteNumber((point as { y?: unknown }).y)
 /** Copies what a template returned and drops what cannot be painted. Null when the whole return is unusable. */
@@ -224,19 +263,20 @@ function sanitizeFigures (raw: unknown): readonly AnnotationFigure[] | null {
   for (const item of raw as unknown[]) {
     if (item === null || typeof item !== 'object') continue
     const figure = item as Record<string, unknown>
-    const style = {
+    const stroked = (width: unknown): width is number => typeof width === 'number' && width >= 0.5 && width <= 8
+    const paintStyle = {
       ...(typeof figure.color === 'string' && figure.color.length > 0 && figure.color.length <= ENGINE_ANNOTATION_LIMITS.colorLength ? { color: figure.color } : {}),
       ...(tones.includes(figure.tone) ? { tone: figure.tone as EngineAnnotationTone } : {}),
-      ...(typeof figure.width === 'number' && figure.width >= 0.5 && figure.width <= 8 ? { width: figure.width } : {}),
       ...(figure.dash === 'solid' ? { dash: 'solid' as const } : Array.isArray(figure.dash) && figure.dash.length <= 4 && figure.dash.every(part => typeof part === 'number' && part >= 0 && part <= 64) ? { dash: Object.freeze([...figure.dash] as number[]) } : {})
     }
+    const style = { ...paintStyle, ...(stroked(figure.width) ? { width: figure.width } : {}) }
     const fill = typeof figure.fillOpacity === 'number' && figure.fillOpacity >= 0 && figure.fillOpacity <= 1 ? { fillOpacity: figure.fillOpacity } : {}
     const stroke = figure.stroke === false ? { stroke: false } : {}
     if (figure.type === 'line' && pointOk(figure.from) && pointOk(figure.to)) {
       const from = figure.from as { x: number, y: number }, to = figure.to as { x: number, y: number }
       out.push(Object.freeze({ type: 'line', from: Object.freeze({ x: from.x, y: from.y }), to: Object.freeze({ x: to.x, y: to.y }), ...(figure.extend === 'right' || figure.extend === 'both' ? { extend: figure.extend } : {}), ...style }))
     } else if (figure.type === 'rect' && [figure.x, figure.y, figure.width, figure.height].every(finiteNumber) && (figure.width as number) >= 0 && (figure.height as number) >= 0) {
-      out.push(Object.freeze({ type: 'rect', x: figure.x as number, y: figure.y as number, width: figure.width as number, height: figure.height as number, ...fill, ...stroke, ...style }))
+      out.push(Object.freeze({ type: 'rect', x: figure.x as number, y: figure.y as number, width: figure.width as number, height: figure.height as number, ...fill, ...stroke, ...paintStyle, ...(stroked(figure.strokeWidth) ? { strokeWidth: figure.strokeWidth } : {}) }))
     } else if (figure.type === 'polyline' && Array.isArray(figure.points) && figure.points.length >= 2 && figure.points.length <= ANNOTATION_TEMPLATE_LIMITS.polylinePoints && figure.points.every(pointOk)) {
       out.push(Object.freeze({ type: 'polyline', points: Object.freeze((figure.points as Array<{ x: number, y: number }>).map(point => Object.freeze({ x: point.x, y: point.y }))), ...(figure.closed === true ? { closed: true } : {}), ...fill, ...stroke, ...style }))
     } else if (figure.type === 'marker' && finiteNumber(figure.x) && finiteNumber(figure.y)) {
@@ -284,7 +324,9 @@ export class EngineAnnotations implements EngineLayer {
   private symbol: string | null
   private currentTheme: EngineAnnotationTheme
   private frame: EngineFrame | null = null
-  private ghost: { id: string, price: number } | null = null
+  private ghost: { id: string, price: number, anchor: number, time: number | undefined } | null = null
+  /** Where each collapsed label's dot sits, so the pointer stays on its mark after the whole label opens. */
+  private dots = new Map<string, { id: string, left: number, right: number, top: number, bottom: number }>()
   private emphasis: { keys: ReadonlySet<string>, groups: ReadonlySet<string>, layer: string | undefined } | null = null
   private lead: { group: string, layer: string | undefined } | null = null
   private focusDim: number
@@ -350,14 +392,23 @@ export class EngineAnnotations implements EngineLayer {
   registerTemplate (template: AnnotationTemplate): () => void {
     this.assertLive()
     if (template === null || typeof template !== 'object') throw new TypeError('Annotation template must be an object')
-    const { name, anchors, create, axisTags } = template
+    const { name, anchors, create, axisTags, priceless, prices, handle } = template
     if (typeof name !== 'string' || name.length > ANNOTATION_TEMPLATE_LIMITS.nameLength || !ANNOTATION_TEMPLATE_NAME.test(name)) throw new TypeError('Annotation template name must be lowercase letters, digits and "-" starting with a letter, up to 48 characters')
     if (KINDS.includes(name)) throw new RangeError(`Annotation kind "${name}" is built in`)
     if (this.templates.has(name)) throw new RangeError(`Annotation template "${name}" is already registered`)
     if (!Number.isInteger(anchors) || anchors < 1 || anchors > ANNOTATION_TEMPLATE_LIMITS.anchors) throw new RangeError('Annotation template anchors must be an integer from 1 to 8')
     if (typeof create !== 'function') throw new TypeError('Annotation template needs a create function')
     if (axisTags !== undefined && (!Array.isArray(axisTags) || axisTags.some(index => !Number.isInteger(index) || index < 0 || index >= anchors))) throw new RangeError('Annotation template axisTags must be anchor indices')
-    const stored = Object.freeze({ name, anchors, create, ...(axisTags !== undefined ? { axisTags: Object.freeze([...axisTags]) } : {}) })
+    if ((prices !== undefined && typeof prices !== 'function') || (handle !== undefined && typeof handle !== 'function')) throw new TypeError('Annotation template prices and handle must be functions')
+    const stored = Object.freeze({
+      name,
+      anchors,
+      create,
+      ...(axisTags !== undefined ? { axisTags: Object.freeze([...axisTags]) } : {}),
+      ...(priceless === true ? { priceless: true } : {}),
+      ...(prices !== undefined ? { prices } : {}),
+      ...(handle !== undefined ? { handle } : {})
+    })
     this.templates.set(name, stored); this.changed()
     return () => { if (this.templates.get(name) === stored) { this.templates.delete(name); if (!this.disposed) this.changed() } }
   }
@@ -454,53 +505,82 @@ export class EngineAnnotations implements EngineLayer {
       // Focused marks paint last, so a dimmed band never washes over the one being read.
       const tips: typeof this.tips = []
       this.tips = tips
-      for (const annotation of this.paintOrder(annotations)) {
+      const ordered = this.paintOrder(annotations)
+      for (const annotation of ordered) {
         if (annotation.status !== 'visible') continue
         const progress = this.entryProgress(annotation)
         if (progress <= 0) continue
         this.paintAlpha = this.alphaOf(annotation)
+        this.paintShape(context, annotation, bounds, this.isEmphasised(annotation), progress, tips)
+      }
+      // The points a draggable mark is picked up by, above every shape.
+      context.setLineDash([]); context.lineWidth = 1.5
+      for (const annotation of ordered) {
+        if (annotation.handles === undefined || this.entryProgress(annotation) < 1) continue
+        this.paintAlpha = this.alphaOf(annotation)
         const tone = this.applyTone(context, annotation)
-        const emphasised = this.isEmphasised(annotation)
-        if (emphasised) { context.shadowColor = colors(this.currentTheme).violet; context.shadowBlur = 10; context.lineWidth = 3 }
-        // The assistant's marks are dashed, so they never pass for the person's own drawings.
-        context.setLineDash([4, 3])
-        if (annotation.figures !== undefined) {
-          this.paintFigures(context, annotation, bounds, emphasised, progress)
-        } else if (annotation.spec.kind === 'level' && annotation.point !== undefined) {
-          const y = Math.round(annotation.point.y) + 0.5
-          // Drawing in, the line runs out both ways from where it was placed.
-          const e = drawInEaseOut(progress)
-          const origin = Math.max(bounds.left, Math.min(bounds.right, annotation.point.x))
-          const left = origin - (origin - bounds.left) * e, right = origin + (bounds.right - origin) * e
-          context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke()
-          if (progress < 1) tips.push({ x: right, y, color: tone }, { x: left, y, color: tone })
-        } else if (annotation.spec.kind === 'zone' && annotation.rect !== undefined) {
-          // Drawing in, the band grows from its first anchor's corner to the opposite one, as if dragged out.
-          const rect = progress < 1 ? this.grownRect(annotation, annotation.rect, progress, tips, tone) : annotation.rect
-          if (annotation.spec.color === undefined) context.fillStyle = zoneFill(annotation.spec, this.currentTheme)
-          context.globalAlpha = (annotation.spec.color === undefined ? 1 : 0.12) * this.paintAlpha * (0.35 + 0.65 * progress)
-          context.fillRect(rect.x, rect.y, rect.width, rect.height); context.globalAlpha = this.paintAlpha
-          context.lineWidth = 1; context.strokeRect(Math.round(rect.x) + 0.5, Math.round(rect.y) + 0.5, Math.round(rect.width), Math.round(rect.height)); context.lineWidth = 1.5
-        } else if (annotation.point !== undefined) {
-          const scale = drawInMarkerScale(progress)
-          context.fillStyle = context.strokeStyle; diamond(context, annotation.point.x, annotation.point.y, (emphasised ? 7 : 4.5) * scale)
+        for (const handle of annotation.handles) {
+          context.fillStyle = colors(this.currentTheme).surface; context.strokeStyle = tone
+          context.beginPath(); context.arc(handle.x, handle.y, 3.5, 0, Math.PI * 2); context.fill(); context.stroke()
         }
-        if (emphasised) { context.shadowBlur = 0; context.shadowColor = 'transparent'; context.lineWidth = 1.5 }
       }
       this.paintAlpha = 1; context.globalAlpha = 1
       this.paintTips(context, tips)
       this.scheduleDrawIn()
       this.paintRange(context, bounds)
-      const ghost = this.ghost, source = ghost === null ? undefined : annotations.find(item => item.id === ghost.id)
-      if (ghost !== null && source !== undefined) {
-        const projected = this.frame?.project(source.spec.anchors[0].time, ghost.price)
-        if (projected != null && Number.isFinite(projected.y)) {
-          this.applyTone(context, source); context.globalAlpha = 0.9; context.setLineDash([2, 3]); context.lineWidth = 1.5
-          const y = Math.round(projected.y) + 0.5
-          context.beginPath(); context.moveTo(bounds.left, y); context.lineTo(bounds.right, y); context.stroke()
-        }
-      }
+      this.paintGhost(context, bounds)
     } finally { context.restore() }
+  }
+
+  private paintShape (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised: boolean, progress: number, tips: Array<{ x: number, y: number, color: string }>): void {
+    const tone = this.applyTone(context, annotation)
+    if (emphasised) { context.shadowColor = colors(this.currentTheme).violet; context.shadowBlur = 10; context.lineWidth = 3 }
+    context.setLineDash(markDash(annotation.spec))
+    if (annotation.figures !== undefined) {
+      this.paintFigures(context, annotation, bounds, emphasised, progress)
+    } else if (annotation.spec.kind === 'level' && annotation.point !== undefined) {
+      const y = Math.round(annotation.point.y) + 0.5
+      // Drawing in, the line runs out both ways from where it was placed.
+      const e = drawInEaseOut(progress)
+      const origin = Math.max(bounds.left, Math.min(bounds.right, annotation.point.x))
+      const left = origin - (origin - bounds.left) * e, right = origin + (bounds.right - origin) * e
+      context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke()
+      if (progress < 1) tips.push({ x: right, y, color: tone }, { x: left, y, color: tone })
+    } else if (annotation.spec.kind === 'zone' && annotation.rect !== undefined) {
+      // Drawing in, the band grows from its first anchor's corner to the opposite one, as if dragged out.
+      const rect = progress < 1 ? this.grownRect(annotation, annotation.rect, progress, tips, tone) : annotation.rect
+      if (annotation.spec.color === undefined) context.fillStyle = zoneFill(annotation.spec, this.currentTheme)
+      context.globalAlpha = (annotation.spec.color === undefined ? 1 : 0.12) * this.paintAlpha * (0.35 + 0.65 * progress)
+      context.fillRect(rect.x, rect.y, rect.width, rect.height); context.globalAlpha = this.paintAlpha
+      context.lineWidth = 1; context.strokeRect(Math.round(rect.x) + 0.5, Math.round(rect.y) + 0.5, Math.round(rect.width), Math.round(rect.height)); context.lineWidth = 1.5
+    } else if (annotation.point !== undefined) {
+      const radius = (emphasised ? 7 : 4.5) * drawInMarkerScale(progress)
+      context.fillStyle = context.strokeStyle
+      if (annotation.spec.author === 'user') { context.beginPath(); context.arc(annotation.point.x, annotation.point.y, radius * 0.85, 0, Math.PI * 2); context.fill() }
+      else diamond(context, annotation.point.x, annotation.point.y, radius)
+    }
+    if (emphasised) { context.shadowBlur = 0; context.shadowColor = 'transparent'; context.lineWidth = 1.5 }
+  }
+
+  /** A faint copy of a dragged mark where it would land. */
+  private paintGhost (context: CanvasRenderingContext2D, bounds: EngineAnnotationBounds): void {
+    const ghost = this.ghost, frame = this.frame
+    const source = ghost === null ? undefined : this.snapshot.annotations.find(item => item.id === ghost.id)
+    if (ghost === null || source === undefined || frame === null) return
+    if (source.spec.kind === 'level') {
+      const projected = frame.project(source.spec.anchors[0].time, ghost.price)
+      if (projected == null || !Number.isFinite(projected.y)) return
+      this.applyTone(context, source); context.globalAlpha = 0.9; context.setLineDash([2, 3]); context.lineWidth = 1.5
+      const y = Math.round(projected.y) + 0.5
+      context.beginPath(); context.moveTo(bounds.left, y); context.lineTo(bounds.right, y); context.stroke()
+      return
+    }
+    const anchors = source.spec.anchors.map((anchor, i) => i === ghost.anchor ? Object.freeze({ time: ghost.time ?? anchor.time, price: ghost.price }) : anchor)
+    const moved = this.projectSpec(frame, bounds, source.layer, Object.freeze({ ...source.spec, anchors: Object.freeze(anchors) }))
+    if (moved.status !== 'visible') return
+    this.paintAlpha = 0.55
+    this.paintShape(context, moved, bounds, false, 1, [])
+    this.paintAlpha = 1; context.globalAlpha = 1
   }
 
   /** The shaded stretch a sentence points at, over the marks and under their words. */
@@ -536,6 +616,7 @@ export class EngineAnnotations implements EngineLayer {
     const chips: Array<{ left: number, right: number, top: number }> = []
     const boxes: typeof this.labelBoxes = []
     this.labelBoxes = boxes
+    const dots: typeof this.dots = new Map()
     context.save()
     try {
       context.globalCompositeOperation = 'source-over'; context.globalAlpha = 1
@@ -549,16 +630,18 @@ export class EngineAnnotations implements EngineLayer {
         if (words <= 0) continue
         this.paintAlpha = this.alphaOf(annotation) * words
         const tone = this.applyTone(context, annotation)
-        const alpha = this.paintAlpha
+        const alpha = this.paintAlpha, tagged = annotation.spec.axisTag !== false
         if (annotation.figures !== undefined) {
-          this.paintFigureText(context, annotation, bounds, palette, chips, boxes)
-          for (const index of this.templates.get(annotation.spec.kind)?.axisTags ?? []) {
-            const point = annotation.spec.anchors[index], projected = point === undefined ? null : this.frame?.project(point.time, point.price!)
-            if (point !== undefined && projected != null && Number.isFinite(projected.y)) tags.push({ y: projected.y, price: point.price!, color: tone, alpha })
+          this.paintFigureText(context, annotation, bounds, palette, chips, boxes, dots)
+          if (tagged) {
+            for (const point of this.taggedPoints(annotation.spec)) {
+              const projected = this.frame?.project(point.time, point.price)
+              if (projected != null && Number.isFinite(projected.y)) tags.push({ y: projected.y, price: point.price, color: tone, alpha })
+            }
           }
           continue
         }
-        if (annotation.spec.kind !== 'marker') {
+        if (tagged && annotation.spec.kind !== 'marker') {
           for (const point of annotation.spec.kind === 'zone' ? annotation.spec.anchors : annotation.spec.anchors.slice(0, 1)) {
             const price = point.price
             if (price === undefined) continue
@@ -600,17 +683,18 @@ export class EngineAnnotations implements EngineLayer {
           const legendBottom = bounds.top + 6 + (2 + (this.frame?.legend?.length ?? 0)) * 17
           if (top < legendBottom && left < bounds.left + 380) left = bounds.right - width - 8
         }
-        // Two labels at nearly the same height would sit on each other. The later one moves sideways, past the earlier one,
-        // so it stays level with the price it names; when there is no room to its right it keeps its place.
-        left = this.clearOfLabels(left, top, width, 18, chips, bounds)
-        chips.push({ left, right: left + width, top })
-        boxes.push({ id: annotation.id, left, right: left + width, top, bottom: top + 18 })
-        context.fillStyle = palette.violetTint; context.fillRect(left, top, width, 18)
-        if (this.isEmphasised(annotation)) { context.strokeStyle = tone; context.lineWidth = 1.5; context.strokeRect(left + 0.5, top + 0.5, width - 1, 17) }
-        context.fillStyle = palette.violet; diamond(context, left + 10, top + 9, 3)
+        const placed = this.placeLabel(context, annotation, annotation.id, tone, left, top, width, 18, chips, boxes, dots, bounds)
+        if (placed === null) continue
+        left = placed
+        const own = annotation.spec.author === 'user', emphasised = this.isEmphasised(annotation)
+        context.fillStyle = own ? palette.surface : palette.violetTint; context.fillRect(left, top, width, 18)
+        if (emphasised || own) { context.strokeStyle = tone; context.lineWidth = emphasised ? 1.5 : 1; context.strokeRect(left + 0.5, top + 0.5, width - 1, 17) }
+        if (own) { context.fillStyle = tone; context.beginPath(); context.arc(left + 10, top + 9, 3, 0, Math.PI * 2); context.fill() } else { context.fillStyle = palette.violet; diamond(context, left + 10, top + 9, 3) }
         context.fillStyle = palette.ink; context.fillText(text, left + 19, top + 9.5, width - 25)
       }
-    } finally { this.paintAlpha = 1; context.restore() }
+      // An opened label still answers where its dot was, on top of whatever else is there.
+      for (const [key, dot] of this.dots) if (!dots.has(key) && boxes.some(box => box.id === dot.id && this.isEmphasisedId(dot.id))) { dots.set(key, dot); boxes.push(dot) }
+    } finally { this.dots = dots; this.paintAlpha = 1; context.restore() }
     // Each level's price and each zone's top and bottom on the price axis. A tag sits at its
     // exact y; when that spot is taken (the last-price tag, another mark) it moves the least
     // distance needed and a connector runs from the tag to the exact price at the plot edge.
@@ -674,7 +758,7 @@ export class EngineAnnotations implements EngineLayer {
 
   dispose (): void {
     if (this.disposed) return
-    this.disposed = true; this.scopes.clear(); this.frame = null; this.symbol = null; this.entering.clear()
+    this.disposed = true; this.scopes.clear(); this.frame = null; this.symbol = null; this.entering.clear(); this.dots.clear()
     if (this.animationFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.animationFrame)
     this.animationFrame = null
     this.project()
@@ -814,6 +898,10 @@ export class EngineAnnotations implements EngineLayer {
 
   /** How opaque a mark draws right now: 1, or dimmed while something else is focused or another group leads. */
   private alphaOf (annotation: EngineProjectedAnnotation): number {
+    return this.focusAlpha(annotation) * (annotation.spec.opacity ?? 1)
+  }
+
+  private focusAlpha (annotation: EngineProjectedAnnotation): number {
     if (this.emphasis !== null) return this.isEmphasised(annotation) ? 1 : this.focusDim
     if (this.range !== null) return this.inRange(annotation, this.range) ? 1 : this.focusDim
     const lead = this.lead
@@ -827,8 +915,76 @@ export class EngineAnnotations implements EngineLayer {
   }
 
   private labelOrder (annotations: readonly EngineProjectedAnnotation[]): readonly EngineProjectedAnnotation[] {
-    if (this.emphasis === null) return annotations
-    return [...annotations.filter(item => this.isEmphasised(item)), ...annotations.filter(item => !this.isEmphasised(item))]
+    const ranked = annotations.some(item => item.spec.priority !== undefined) ? [...annotations].sort((a, b) => (b.spec.priority ?? 0) - (a.spec.priority ?? 0)) : annotations
+    if (this.emphasis === null) return ranked
+    return [...ranked.filter(item => this.isEmphasised(item)), ...ranked.filter(item => !this.isEmphasised(item))]
+  }
+
+  private isEmphasisedId (id: string): boolean {
+    const found = this.snapshot.annotations.find(item => item.id === id)
+    return found !== undefined && this.isEmphasised(found)
+  }
+
+  /**
+   * Where a label goes: its own place, or beside the labels already there, level with the price it names. With no room on
+   * that row it shrinks to a dot (pointing at it opens the whole label) and this returns null.
+   */
+  private placeLabel (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, key: string, tone: string, left: number, top: number, width: number, height: number, chips: Array<{ left: number, right: number, top: number }>, boxes: Array<{ id: string, left: number, right: number, top: number, bottom: number }>, dots: Map<string, { id: string, left: number, right: number, top: number, bottom: number }>, bounds: EngineAnnotationBounds): number | null {
+    const free = this.clearOfLabels(left, top, width, height, chips, bounds)
+    if (free !== null) {
+      chips.push({ left: free, right: free + width, top })
+      boxes.push({ id: annotation.id, left: free, right: free + width, top, bottom: top + height })
+      return free
+    }
+    const at = this.clearOfLabels(left, top, DOT_WIDTH, height, chips, bounds) ?? left
+    const dot = { id: annotation.id, left: at, right: at + DOT_WIDTH, top, bottom: top + height }
+    chips.push({ left: at, right: at + DOT_WIDTH, top }); boxes.push(dot); dots.set(key, dot)
+    const x = at + DOT_WIDTH / 2, y = top + height / 2
+    context.fillStyle = colors(this.currentTheme).surface; context.beginPath(); context.arc(x, y, 6, 0, Math.PI * 2); context.fill()
+    context.fillStyle = tone
+    if (annotation.spec.author === 'user') { context.beginPath(); context.arc(x, y, 3.5, 0, Math.PI * 2); context.fill() } else diamond(context, x, y, 4)
+    return null
+  }
+
+  /** The prices a template mark puts on the axis: its tagged anchors, then the further prices it names. */
+  private taggedPoints (spec: EngineAnnotationSpec): ReadonlyArray<{ readonly time: number, readonly price: number }> {
+    const template = this.templates.get(spec.kind), indices = template?.axisTags ?? []
+    if (template === undefined || indices.length === 0) return []
+    const points = indices.flatMap(index => { const anchor = spec.anchors[index]; return anchor?.price === undefined ? [] : [{ time: anchor.time, price: anchor.price }] })
+    for (const price of this.extraPrices(template, spec)) points.push({ time: spec.anchors[0].time, price })
+    return points
+  }
+
+  private extraPrices (template: AnnotationTemplate, spec: EngineAnnotationSpec): readonly number[] {
+    if (template.prices === undefined) return []
+    try {
+      const anchors = spec.anchors.slice(0, template.anchors).map(anchor => ({ time: anchor.time, price: anchor.price! }))
+      const prices: unknown = template.prices(Object.freeze(anchors), spec.params ?? EMPTY_PARAMS)
+      return Array.isArray(prices) ? prices.slice(0, ANNOTATION_TEMPLATE_LIMITS.figures).filter((price): price is number => Number.isFinite(price)) : []
+    } catch { return [] }
+  }
+
+  /**
+   * The prices of the marks with `autoscale` that the plot between `from` and `to` shows, or would if the price axis
+   * reached them: the chart widens its automatic scale to take them in.
+   */
+  priceExtent (from: number, to: number): readonly number[] {
+    const layers = this.symbol === null || this.disposed ? undefined : this.scopes.get(this.symbol)
+    const prices: number[] = []
+    for (const specs of layers?.values() ?? []) {
+      for (const spec of specs) {
+        if (spec.autoscale !== true) continue
+        const template = KINDS.includes(spec.kind) ? undefined : this.templates.get(spec.kind)
+        const extend = spec.params?.extend
+        const openRight = spec.kind === 'level' || (spec.kind === 'ray' && extend !== 'none') || extend === 'right' || extend === 'both' || extend === true
+        const openLeft = spec.kind === 'level' || extend === 'both'
+        const times = spec.anchors.map(anchor => anchor.time)
+        if ((!openLeft && Math.min(...times) > to) || (!openRight && Math.max(...times) < from)) continue
+        for (const anchor of spec.anchors) if (anchor.price !== undefined) prices.push(anchor.price)
+        if (template !== undefined) prices.push(...this.extraPrices(template, spec))
+      }
+    }
+    return prices
   }
 
   /**
@@ -879,11 +1035,42 @@ export class EngineAnnotations implements EngineLayer {
     if (this.disposed || !Number.isFinite(y)) return null
     let best: { id: string, layer: string, key: string, price: number, time: number } | null = null, distance = tolerance
     for (const item of this.snapshot.annotations) {
-      if (item.status !== 'visible' || item.spec.draggable !== true || item.point === undefined) continue
+      if (item.status !== 'visible' || item.spec.draggable !== true || item.spec.kind !== 'level' || item.point === undefined) continue
       const gap = Math.abs(item.point.y - y)
       if (gap <= distance) { distance = gap; best = { id: item.id, layer: item.layer, key: item.spec.key, price: item.spec.anchors[0].price!, time: item.spec.anchors[0].time } }
     }
     return best === null ? null : Object.freeze(best)
+  }
+
+  /**
+   * The draggable mark to pick up at a point of the plot: the nearest anchor handle within `tolerance` px, else the
+   * nearest draggable level. Null when there is none. `hitTestDraggable` answers for levels alone.
+   */
+  hitTestHandle (x: number, y: number, tolerance = 6): EngineAnnotationHandleHit | null {
+    const bounds = this.snapshot.bounds
+    if (this.disposed || bounds === null || !Number.isFinite(x) || !Number.isFinite(y) || x < bounds.left || x > bounds.right) return null
+    let best: { item: EngineProjectedAnnotation, anchor: number, axis: 'price' | 'both' } | null = null, distance = tolerance, line = true
+    const consider = (item: EngineProjectedAnnotation, anchor: number, axis: 'price' | 'both', gap: number, isLine: boolean): void => {
+      // A point handle wins over a level's line under the same pointer: it is the smaller target.
+      if (gap > tolerance || (isLine && !line) || (isLine === line && gap > distance)) return
+      best = { item, anchor, axis }; distance = gap; line = isLine
+    }
+    for (const item of this.snapshot.annotations) {
+      if (item.status !== 'visible' || item.spec.draggable !== true) continue
+      if (item.spec.kind === 'level') { if (item.point !== undefined) consider(item, 0, 'price', Math.abs(item.point.y - y), true) } else for (const handle of item.handles ?? []) consider(item, handle.anchor, handle.axis ?? 'both', Math.hypot(handle.x - x, handle.y - y), false)
+    }
+    const found = best as { item: EngineProjectedAnnotation, anchor: number, axis: 'price' | 'both' } | null
+    if (found === null) return null
+    const { item, anchor, axis } = found, spec = item.spec
+    return Object.freeze({ id: item.id, layer: item.layer, key: spec.key, ...(spec.group !== undefined ? { group: spec.group } : {}), anchor, axis, time: spec.anchors[anchor].time, price: spec.anchors[anchor].price! })
+  }
+
+  /** The time and price under a point of the plot, held inside its bounds; null before a frame exists. */
+  anchorAt (x: number, y: number): { time: number, price: number } | null {
+    const frame = this.frame, bounds = this.snapshot.bounds
+    if (this.disposed || frame === null || bounds === null || !Number.isFinite(x) || !Number.isFinite(y)) return null
+    const anchor = frame.unproject(Math.max(bounds.left, Math.min(bounds.right, x)), Math.max(bounds.top, Math.min(bounds.bottom, y)))
+    return anchor !== null && Number.isFinite(anchor.price) && Number.isFinite(anchor.timestamp) ? { time: anchor.timestamp, price: anchor.price } : null
   }
 
   /** The price at a pane y position under the current scale, or null before a frame exists. */
@@ -894,11 +1081,14 @@ export class EngineAnnotations implements EngineLayer {
     return anchor !== null && Number.isFinite(anchor.price) ? anchor.price : null
   }
 
-  /** Paints a ghost of a draggable level at `price` while the host decides; pass null to remove it. Never changes the spec. */
-  setGhost (id: string | null, price?: number): void {
+  /**
+   * Paints a ghost of a draggable mark while the host decides: a level at `price`, another mark with its anchor
+   * `move.anchor` (default 0) at `move.time` and `price`. Pass null to remove it. Never changes the spec.
+   */
+  setGhost (id: string | null, price?: number, move: { readonly anchor?: number, readonly time?: number } = {}): void {
     this.assertLive()
-    const next = id === null || price === undefined || !Number.isFinite(price) ? null : { id, price }
-    if (this.ghost?.id === next?.id && this.ghost?.price === next?.price) return
+    const next = id === null || price === undefined || !Number.isFinite(price) ? null : { id, price, anchor: move.anchor ?? 0, time: move.time !== undefined && Number.isFinite(move.time) ? move.time : undefined }
+    if (this.ghost?.id === next?.id && this.ghost?.price === next?.price && this.ghost?.anchor === next?.anchor && this.ghost?.time === next?.time) return
     this.ghost = next; this.onChange?.()
   }
 
@@ -933,14 +1123,28 @@ export class EngineAnnotations implements EngineLayer {
     } catch { return fail() }
     if (figures === null) return fail()
     const visible = figures.some(figure => figureTouches(figure, bounds))
-    return Object.freeze({ ...base, status: visible ? 'visible' : 'offscreen', ...(visible ? { figures } : {}) })
+    const handles = visible && spec.draggable === true ? this.handlesOf(bounds, anchors, template) : []
+    return Object.freeze({ ...base, status: visible ? 'visible' : 'offscreen', ...(visible ? { figures } : {}), ...(handles.length > 0 ? { handles } : {}) })
+  }
+
+  /** Where each anchor of a draggable mark is picked up, keeping only those inside the plot. */
+  private handlesOf (bounds: EngineAnnotationBounds, anchors: readonly ProjectedAnchor[], template?: AnnotationTemplate): ReadonlyArray<AnnotationHandle & { readonly anchor: number }> {
+    const out: Array<AnnotationHandle & { anchor: number }> = []
+    for (let index = 0; index < anchors.length; index++) {
+      let handle: AnnotationHandle = anchors[index]
+      try { handle = template?.handle?.(Object.freeze([...anchors]), index) ?? handle } catch { continue }
+      if (!pointOk(handle) || handle.x < bounds.left || handle.x > bounds.right || handle.y < bounds.top || handle.y > bounds.bottom) continue
+      out.push(Object.freeze({ anchor: index, x: handle.x, y: handle.y, ...(handle.axis === 'price' ? { axis: 'price' as const } : {}) }))
+    }
+    return Object.freeze(out)
   }
 
   private paintFigures (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, emphasised = false, progress = 1): void {
     for (const figure of annotation.figures ?? []) {
       if (figure.type === 'text') continue
       const color = this.figureColor(context, figure.color, figure.tone, annotation)
-      context.setLineDash(figure.dash === undefined ? [4, 3] : figure.dash === 'solid' ? [] : [...figure.dash]); context.lineWidth = (figure.width ?? 1.5) + (emphasised ? 1.5 : 0)
+      context.setLineDash(figure.dash === undefined ? markDash(annotation.spec) : figure.dash === 'solid' ? [] : [...figure.dash])
+      context.lineWidth = ((figure.type === 'rect' ? figure.strokeWidth : figure.width) ?? 1.5) + (emphasised ? 1.5 : 0)
       if (figure.type === 'line') {
         let { from, to } = figure
         const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy)
@@ -987,8 +1191,8 @@ export class EngineAnnotations implements EngineLayer {
     }
   }
 
-  private paintFigureText (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, palette: ReturnType<typeof colors>, chips: Array<{ left: number, right: number, top: number }>, boxes: Array<{ id: string, left: number, right: number, top: number, bottom: number }>): void {
-    for (const figure of annotation.figures ?? []) {
+  private paintFigureText (context: CanvasRenderingContext2D, annotation: EngineProjectedAnnotation, bounds: EngineAnnotationBounds, palette: ReturnType<typeof colors>, chips: Array<{ left: number, right: number, top: number }>, boxes: Array<{ id: string, left: number, right: number, top: number, bottom: number }>, dots: Map<string, { id: string, left: number, right: number, top: number, bottom: number }>): void {
+    for (const [index, figure] of (annotation.figures ?? []).entries()) {
       if (figure.type !== 'text') continue
       const tone = this.figureColor(context, figure.color, undefined, annotation)
       const width = Math.min(Math.max(1, bounds.right - bounds.left - 8), context.measureText(figure.text).width + 12)
@@ -998,9 +1202,9 @@ export class EngineAnnotations implements EngineLayer {
       // Under the legend's text a label would be unreadable: it goes to the right end of the plot, still level with its price.
       const legendBottom = bounds.top + 6 + (2 + (this.frame?.legend?.length ?? 0)) * 17
       if (top < legendBottom && left < bounds.left + 380) left = Math.max(bounds.left + 4, bounds.right - width - 8)
-      left = this.clearOfLabels(left, top, width, 16, chips, bounds)
-      chips.push({ left, right: left + width, top })
-      boxes.push({ id: annotation.id, left, right: left + width, top, bottom: top + 16 })
+      const placed = this.placeLabel(context, annotation, `${annotation.id}#${index}`, tone, left, top, width, 16, chips, boxes, dots, bounds)
+      if (placed === null) continue
+      left = placed
       context.globalAlpha = 0.88 * this.paintAlpha; context.fillStyle = palette.surface; context.fillRect(left, top, width, 16); context.globalAlpha = this.paintAlpha
       context.lineWidth = 1; context.strokeStyle = tone; context.strokeRect(left + 0.5, top + 0.5, width - 1, 15)
       context.fillStyle = palette.ink; context.fillText(figure.text, left + 6, top + 8.5, width - 10)
@@ -1010,9 +1214,9 @@ export class EngineAnnotations implements EngineLayer {
   /**
    * Where a label of this size can sit so it does not cover one already placed at about the same height: its own place if that
    * is free, else the free spot nearest to it beside a label in its way (to its right or left), so it stays level with the
-   * price it names; when the row has no free spot it keeps its own place.
+   * price it names; null when the row has no free spot.
    */
-  private clearOfLabels (left: number, top: number, width: number, height: number, placed: ReadonlyArray<{ left: number, right: number, top: number }>, bounds: EngineAnnotationBounds): number {
+  private clearOfLabels (left: number, top: number, width: number, height: number, placed: ReadonlyArray<{ left: number, right: number, top: number }>, bounds: EngineAnnotationBounds): number | null {
     const min = bounds.left + 4, max = bounds.right - width - 4
     const hits = (x: number): boolean => placed.some(chip => x < chip.right && x + width > chip.left && top < chip.top + 18 && top + height > chip.top)
     if (!hits(left)) return left
@@ -1023,7 +1227,7 @@ export class EngineAnnotations implements EngineLayer {
     }
     candidates.sort((a, b) => Math.abs(a - left) - Math.abs(b - left))
     for (const x of candidates) if (x >= min && x <= max && !hits(x)) return x
-    return left
+    return null
   }
 
   /** A figure's own colour or tone, else the annotation's; a malformed value keeps the annotation's colour. */
@@ -1038,32 +1242,36 @@ export class EngineAnnotations implements EngineLayer {
 
   private assertLive (): void { if (this.disposed) throw new Error('Annotations have been disposed') }
   private changed (): void { this.project(); this.onChange?.() }
+  private projectSpec (frame: EngineFrame | null, bounds: EngineAnnotationBounds | null, layer: string, spec: EngineAnnotationSpec): EngineProjectedAnnotation {
+    const base = { id: annotationId(layer, spec.key), layer, spec, color: resolveColor(spec, this.currentTheme) }
+    if (frame === null || bounds === null || frame.snapshot.bars.length === 0) return Object.freeze({ ...base, status: 'no-data' })
+    if (!KINDS.includes(spec.kind)) return this.projectTemplate(frame, bounds, base, spec)
+    const a = frame.project(spec.anchors[0].time, spec.anchors[0].price!)
+    const b = spec.kind === 'zone' ? frame.project(spec.anchors[1].time, spec.anchors[1].price!) : a
+    if (a === null || b === null || ![a.x, a.y, b.x, b.y].every(Number.isFinite)) return Object.freeze({ ...base, status: 'unprojectable' })
+    const points = (): ProjectedAnchor[] => (spec.kind === 'zone' ? [a, b] : [a]).map((point, i) => ({ time: spec.anchors[i].time, price: spec.anchors[i].price!, x: point.x, y: point.y }))
+    const handles = spec.draggable === true && spec.kind !== 'level' ? this.handlesOf(bounds, points()) : []
+    const held = handles.length > 0 ? { handles } : {}
+    if (spec.kind === 'zone') {
+      const left = Math.max(bounds.left, Math.min(a.x, b.x)), right = Math.min(bounds.right, Math.max(a.x, b.x))
+      const top = Math.max(bounds.top, Math.min(a.y, b.y)), bottom = Math.min(bounds.bottom, Math.max(a.y, b.y))
+      return Object.freeze({
+        ...base,
+        status: right >= left && bottom >= top ? 'visible' : 'offscreen',
+        ...(right >= left && bottom >= top ? { rect: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top }), ...held } : {})
+      })
+    }
+    const visible = a.y >= bounds.top && a.y <= bounds.bottom && (spec.kind === 'level' || (a.x >= bounds.left && a.x <= bounds.right))
+    return Object.freeze({ ...base, status: visible ? 'visible' : 'offscreen', ...(visible ? { point: Object.freeze({ x: a.x, y: a.y }), ...held } : {}) })
+  }
+
   private project (): void {
     const frame = this.frame, geometry = frame?.model.geometry
     const usable = geometry !== undefined && [geometry.left, geometry.right, geometry.top, geometry.bottom].every(Number.isFinite) && geometry.right > geometry.left && geometry.bottom > geometry.top
     const bounds = usable ? Object.freeze({ left: geometry.left, right: geometry.right, top: geometry.top, bottom: geometry.bottom }) : null
     const annotations: EngineProjectedAnnotation[] = []
     const layers = this.symbol === null ? undefined : this.scopes.get(this.symbol)
-    for (const [layer, specs] of layers ?? []) { for (const spec of specs) {
-      const base = { id: annotationId(layer, spec.key), layer, spec, color: resolveColor(spec, this.currentTheme) }
-      if (frame === null || bounds === null || frame.snapshot.bars.length === 0) { annotations.push(Object.freeze({ ...base, status: 'no-data' })); continue }
-      if (!KINDS.includes(spec.kind)) { annotations.push(this.projectTemplate(frame, bounds, base, spec)); continue }
-      const a = frame.project(spec.anchors[0].time, spec.anchors[0].price!)
-      const b = spec.kind === 'zone' ? frame.project(spec.anchors[1].time, spec.anchors[1].price!) : a
-      if (a === null || b === null || ![a.x, a.y, b.x, b.y].every(Number.isFinite)) { annotations.push(Object.freeze({ ...base, status: 'unprojectable' })); continue }
-      if (spec.kind === 'zone') {
-        const left = Math.max(bounds.left, Math.min(a.x, b.x)), right = Math.min(bounds.right, Math.max(a.x, b.x))
-        const top = Math.max(bounds.top, Math.min(a.y, b.y)), bottom = Math.min(bounds.bottom, Math.max(a.y, b.y))
-        annotations.push(Object.freeze({
-          ...base,
-          status: right >= left && bottom >= top ? 'visible' : 'offscreen',
-          ...(right >= left && bottom >= top ? { rect: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top }) } : {})
-        }))
-      } else {
-        const visible = a.y >= bounds.top && a.y <= bounds.bottom && (spec.kind === 'level' || (a.x >= bounds.left && a.x <= bounds.right))
-        annotations.push(Object.freeze({ ...base, status: visible ? 'visible' : 'offscreen', ...(visible ? { point: Object.freeze({ x: a.x, y: a.y }) } : {}) }))
-      }
-    } }
+    for (const [layer, specs] of layers ?? []) for (const spec of specs) annotations.push(this.projectSpec(frame, bounds, layer, spec))
     this.snapshot = Object.freeze({ version: ++this.version, symbol: this.symbol, bounds, annotations: Object.freeze(annotations) })
   }
 }

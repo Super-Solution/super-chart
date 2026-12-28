@@ -92,3 +92,14 @@ describe('swingsOf', () => {
     expect(explainProblem('annotation.kind must be level.', [{ anchors: [{ time: 'x' }] }])).toBe('annotation.kind must be level.')
   })
 })
+
+describe('checkMarkShapes on further plan targets', () => {
+  const plan = (targets: string): ChartAnnotation => ({ key: 'p', kind: 'plan', anchors: [100, 110, 95].map((price, index) => ({ time: 1_700_000_000_000 + index * 60_000, price })), params: { targets } }) as ChartAnnotation
+  it('passes targets on the target side and flags the rest with how to write them', () => {
+    expect(checkMarkShapes([plan('120,130')])).toEqual([])
+    const wrong = checkMarkShapes([plan('1,120')])
+    expect(wrong.map(warning => warning.code)).toEqual(['invalid_plan'])
+    expect(wrong[0].message).toContain('without thousands separators')
+    expect(checkMarkShapes([plan('120,higher')]).map(warning => warning.code)).toEqual(['ignored_target'])
+  })
+})
