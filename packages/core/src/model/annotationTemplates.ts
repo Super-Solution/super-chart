@@ -201,6 +201,7 @@ function planTargets (params: AnnotationParams): readonly number[] {
  * a stop on the wrong side of the entry draws nothing but a note, so a typo never looks like a plan.
  * `params.targets` adds further targets on the same side. Every word can be replaced (`targetLabel`,
  * `stopLabel`, `longLabel`, `shortLabel`, `ratioLabel`, `invalidLabel`), so a plan reads in the host's language.
+ * The reward area takes the theme's up colour and the risk area its down colour, long or short.
  */
 const plan: AnnotationTemplate = {
   name: 'plan',
@@ -228,20 +229,21 @@ const plan: AnnotationTemplate = {
     const far = placed.reduce((a, b) => Math.abs(b.price - entry.price) > Math.abs(a.price - entry.price) ? b : a)
     const targetLabel = paramText(input.params, 'targetLabel', 'Target')
     const figures: AnnotationFigure[] = [
-      { type: 'rect', x: left, y: Math.min(entry.y, far.y), width, height: Math.abs(far.y - entry.y), fillOpacity: 0.14, stroke: false, tone: long ? 'bull' : 'bear' },
-      { type: 'rect', x: left, y: Math.min(entry.y, stop.y), width, height: Math.abs(stop.y - entry.y), fillOpacity: 0.14, stroke: false, tone: long ? 'bear' : 'bull' },
+      { type: 'rect', x: left, y: Math.min(entry.y, far.y), width, height: Math.abs(far.y - entry.y), fillOpacity: 0.14, stroke: false, tone: 'bull' },
+      { type: 'rect', x: left, y: Math.min(entry.y, stop.y), width, height: Math.abs(stop.y - entry.y), fillOpacity: 0.14, stroke: false, tone: 'bear' },
       { type: 'line', from: { x: left, y: entry.y }, to: { x: right, y: entry.y }, dash: 'solid' }
     ]
     for (const item of placed) figures.push({ type: 'line', from: { x: left, y: item.y }, to: { x: right, y: item.y }, dash: [3, 3], width: 1 })
     figures.push({ type: 'line', from: { x: left, y: stop.y }, to: { x: right, y: stop.y }, dash: [3, 3], width: 1 })
+    const side = long ? paramText(input.params, 'longLabel', 'Long') : paramText(input.params, 'shortLabel', 'Short')
+    // Listed by what a reader needs most: when the words have no room, the later ones shrink to dots first.
+    figures.push(
+      { type: 'text', x: left + 6, y: entry.y + (long ? 10 : -10), text: `${input.text ?? side} · ${paramText(input.params, 'ratioLabel', 'R:R')} ${placed.map(item => ratio(item.price)).join(' / ')}` },
+      { type: 'text', x: left + 6, y: stop.y + (long ? -10 : 10), text: `${paramText(input.params, 'stopLabel', 'Stop')} ${input.formatPrice(stop.price)} (${percent(stop.price)})` }
+    )
     placed.forEach((item, index) => {
       figures.push({ type: 'text', x: left + 6, y: item.y + (long ? 10 : -10), text: `${targetLabel}${placed.length > 1 ? ` ${index + 1}` : ''} ${input.formatPrice(item.price)} (${percent(item.price)})` })
     })
-    const side = long ? paramText(input.params, 'longLabel', 'Long') : paramText(input.params, 'shortLabel', 'Short')
-    figures.push(
-      { type: 'text', x: left + 6, y: stop.y + (long ? -10 : 10), text: `${paramText(input.params, 'stopLabel', 'Stop')} ${input.formatPrice(stop.price)} (${percent(stop.price)})` },
-      { type: 'text', x: left + 6, y: entry.y + (long ? 10 : -10), text: `${input.text ?? side} · ${paramText(input.params, 'ratioLabel', 'R:R')} ${placed.map(item => ratio(item.price)).join(' / ')}` }
-    )
     return figures
   }
 }
