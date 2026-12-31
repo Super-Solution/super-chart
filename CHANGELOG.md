@@ -1,7 +1,14 @@
 # Changelog
 
-Releases of the five `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
+Releases of the `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
+
+## 0.26.0
+
+### Added
+
+- **`@supersolutions/super-chart-vue`, `-svelte` and `-solid`**: `<SuperChart>` for Vue 3.5+, Svelte 5+ and Solid 2, with the props, events and disposal of the React component, access to the workspace (template ref, `bind:workspace`, `ref`) and `useWorkspaceEvent`. No React. The Solid package is the one place Solid is a peer dependency.
+- `mountSuperChart(element, props)` in `super-chart-web`: keeps a workspace in step with a component's props. The three new packages are built on it.
 
 ## 0.25.1
 

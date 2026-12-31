@@ -50,3 +50,5 @@ export type {
 } from './annotations'
 export { HOLD_DRAW_LIMITS } from './holdDraw'
 export type { DrawByHoldingOptions, HoldDrawEvent } from './holdDraw'
+export { mountSuperChart } from './mount'
+export type { MountSuperChartProps, SuperChartHandlers, SuperChartMount } from './mount'

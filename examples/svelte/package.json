@@ -1,0 +1,8 @@
+{
+  "name": "super-chart-example-svelte",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supersolutions/super-chart-svelte": "file:../../packages/bindings/svelte"
+  }
+}

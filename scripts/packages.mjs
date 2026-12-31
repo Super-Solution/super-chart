@@ -1,10 +1,10 @@
 // Single source of truth for the package set: build order, entries, licences.
-// Dependencies only point down: core <- superscript, core <- web <- chat-plugin, web <- react; core <- react-native.
+// Dependencies only point down: core <- superscript, core <- web <- chat-plugin, web <- react/vue/svelte/solid; core <- react-native.
 // `peers` are runtime libraries the host app supplies; everyone else may not import a UI framework.
 // `dir` is the short id used by the build; `path` is where the package lives (grouped by role:
 // packages/bindings/<framework>, packages/integrations/<host>).
 export const SCOPE = '@supersolutions'
-export const VERSION = '0.25.1'
+export const VERSION = '0.26.0'
 export const AUTHOR = 'SUPER SOLUTION LABS INC'
 export const LICENSE = 'GPL-3.0-or-later'
 export const REPO = 'Super-Solution/super-chart'
@@ -36,6 +36,32 @@ export const PACKAGES = [
     description: 'React component and hooks for the Super Chart workspace: lifecycle-safe mount, Strict Mode, market and theme props, events.',
     deps: ['core', 'web'],
     peers: { react: '>=18' },
+    entries: { '.': ['src/index.ts', 'index'] }
+  },
+  {
+    dir: 'vue', path: 'packages/bindings/vue', name: `${SCOPE}/super-chart-vue`,
+    description: 'Vue component and event helper for the Super Chart workspace: market and theme props, events. No React.',
+    deps: ['core', 'web'],
+    peers: { vue: '^3.5.0' },
+    // Its types need a newer compiler than the workspace's, so the package brings its own.
+    ownTsc: true,
+    entries: { '.': ['src/index.ts', 'index'] }
+  },
+  {
+    dir: 'svelte', path: 'packages/bindings/svelte', name: `${SCOPE}/super-chart-svelte`,
+    description: 'Svelte component and event helper for the Super Chart workspace: market and theme props, events. No React.',
+    deps: ['core', 'web'],
+    peers: { svelte: '^5.0.0' },
+    // Svelte libraries ship their source and the app compiles it.
+    source: true,
+    entries: { '.': ['src/index.js', 'index'] }
+  },
+  {
+    dir: 'solid', path: 'packages/bindings/solid', name: `${SCOPE}/super-chart-solid`,
+    description: 'Solid component and event helper for the Super Chart workspace: market and theme props, events. No React.',
+    deps: ['core', 'web'],
+    peers: { 'solid-js': '^2.0.0' },
+    ownTsc: true,
     entries: { '.': ['src/index.ts', 'index'] }
   },
   {

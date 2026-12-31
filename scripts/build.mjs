@@ -4,7 +4,7 @@
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { PACKAGES } from './packages.mjs'
 
@@ -20,6 +20,11 @@ for (const pkg of PACKAGES) {
   const dir = join(root, pkg.path)
   if (!existsSync(join(dir, 'src'))) continue
   rmSync(join(dir, 'dist'), { recursive: true, force: true })
+  if (pkg.source) {
+    cpSync(join(dir, 'src'), join(dir, 'dist'), { recursive: true })
+    console.log(`src  ${pkg.name}`)
+    continue
+  }
   const entryPoints = Object.fromEntries(Object.values(pkg.entries).map(([src, out]) => [out, join(dir, src)]))
   // Keep the most common chart imports in independent ESM chunks. Otherwise their shared chunk
   // also initializes the optional TA/annotation catalogs even for a consumer of a single price helper.
@@ -49,8 +54,8 @@ for (const pkg of PACKAGES) {
     console.log(`js   ${pkg.name}: ${global.file}.js (window.${global.name})`)
   }
   if (!withDts) continue
-  if (pkg.dir === 'react-native') {
-    // Native declarations use the same TypeScript generation as the supported RN peer types.
+  if (pkg.dir === 'react-native' || pkg.ownTsc) {
+    // Declarations come from the package's own TypeScript: the one its peer's types are written for.
     const nativeRequire = createRequire(join(dir, 'package.json'))
     const result = spawnSync(process.execPath, [nativeRequire.resolve('typescript/bin/tsc'), '-p', dir], { stdio: 'inherit' })
     if (result.error || result.status !== 0) process.exit(1)

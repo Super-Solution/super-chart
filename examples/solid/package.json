@@ -1,0 +1,8 @@
+{
+  "name": "super-chart-example-solid",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supersolutions/super-chart-solid": "file:../../packages/bindings/solid"
+  }
+}

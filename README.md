@@ -4,8 +4,9 @@ Financial charting for people and agents: a renderer-free core, the SuperScript
 indicator language, a Canvas workspace for the browser, and a super-chat plugin
 that lets an agent put a chart in a conversation and mark it up.
 
-There is no runtime or peer dependency on KLineChart, Solid, React or React
-Native. Nothing is published by a local build.
+The core, web and plugin packages have no runtime or peer dependency on
+KLineChart, Solid, React, Vue, Svelte or React Native; only each framework
+binding declares its own framework as a peer. Nothing is published by a local build.
 
 ## Packages
 
@@ -18,6 +19,7 @@ Dependencies only point down. Install the layers you need.
 | `@supersolutions/super-chart-web` | Canvas chart engine and workspace UI, annotations (`/annotations`), market overlays (`/overlays`) | core |
 | `@supersolutions/super-chart-react-native` | Native iOS and Android chart view, touch gestures, annotation geometry and clustered markers | core; host supplies React, React Native and SVG |
 | `@supersolutions/super-chart-react` | `SuperChart` React component and `useWorkspaceEvent`; React is a peer dependency | core, web |
+| `@supersolutions/super-chart-vue`, `-svelte`, `-solid` | `SuperChart` component and `useWorkspaceEvent` for Vue 3.5+, Svelte 5+ and Solid 2. No React | core, web |
 | `@supersolutions/super-chart-chat-plugin` | `super-chart.chart` card plus the agent tools, as a super-chat plugin | core, web, `@supersolutions/super-protocol` |
 
 Folders group packages by role, and a new framework or language is one more
@@ -27,7 +29,7 @@ folder per UI framework), `packages/integrations/chat-plugin`, and
 tested against `conformance/`). npm names do not depend on the
 folder.
 
-All five are GPL-3.0-or-later (commercial licence available). The plugin
+All of them are GPL-3.0-or-later (commercial licence available). The plugin
 interface itself lives in the Apache-2.0
 [`@supersolutions/super-protocol`](https://github.com/Super-Solution/super-chat/tree/main/packages/protocol),
 so an Apache host such as super-chat can load this plugin without linking GPL
@@ -83,6 +85,18 @@ import { SuperChart } from '@supersolutions/super-chart-react'
 Symbol, period, theme (`dark`, `light` or `auto` to follow the system), locale and `ui`
 follow the props; the ref is the `ChartWorkspace`. Safe under Strict Mode and server rendering. Full example:
 [examples/react](examples/react/README.md).
+
+### Vue, Svelte, Solid
+
+```tsx
+<SuperChart :datafeed="datafeed" :symbol="symbol" period="15m" @market-change="save" />   // Vue
+<SuperChart {datafeed} {symbol} period="15m" onMarketChange={save} bind:workspace />     // Svelte
+<SuperChart datafeed={datafeed} symbol={symbol()} period="15m" onMarketChange={save} />  // Solid
+```
+
+The same props, events and disposal as React's; each package README shows its spelling:
+[Vue](packages/bindings/vue/README.md), [Svelte](packages/bindings/svelte/README.md),
+[Solid](packages/bindings/solid/README.md). All three are built on `mountSuperChart` from `super-chart-web`.
 
 ### Chrome, commands and interaction
 
@@ -207,7 +221,7 @@ contents, plain-Node import of the server-safe entries). `npm run typecheck`,
 `npm test`, `npm run lint`. Browser cases: `cd e2e && npx playwright test`.
 
 `npm run dev` serves `/demo/workspace.html` and `/demo/engine.html` with synthetic
-local data. `npm run examples` opens [`examples/`](examples/README.md): runnable web and React
+local data. `npm run examples` opens [`examples/`](examples/README.md): runnable web, React, Vue, Svelte and Solid
 examples and a playground, against the sources in your checkout; they are not published.
 The chat plugin additionally needs `@supersolutions/super-protocol`.
 Ask the owner before adding tests, assertions, fixtures or snapshots (AGENTS.md).

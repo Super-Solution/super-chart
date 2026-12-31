@@ -5,6 +5,9 @@ build: a package may import only the packages it declares, in source and in `dis
 
 ```
 super-chart-react ───────┐
+super-chart-vue ─────────┤
+super-chart-svelte ──────┤
+super-chart-solid ───────┤
 super-chart-chat-plugin ─┴─> super-chart-web ──────┐
         │                                          ├─> super-chart-core
         └─> super-protocol (Apache-2.0, super-chat)│
@@ -18,6 +21,7 @@ super-chart-chat-plugin ─┴─> super-chart-web ──────┐
 | `super-chart-web` | Canvas renderer, gestures, drawing input, image decode, workspace UI, annotation and overlay layers; subpath `/sync` binds the workspace's drawings to the core sync client | browser |
 | `super-chart-react-native` | Native SVG chart, touch interaction, analyst/event markers and annotation layers. The host supplies React Native, SVG, Gesture Handler, Reanimated and Worklets. | iOS, Android |
 | `super-chart-react` | `SuperChart` component and `useWorkspaceEvent`; a thin binding over the web workspace (React is a peer dependency, `react >= 18`) | browser, server render safe |
+| `super-chart-vue`, `-svelte`, `-solid` | the same component and event helper over `mountSuperChart` (the framework is a peer dependency) | browser |
 | `super-chart-chat-plugin` | the `super-chart.chart` card and seven agent tools | browser (chat host) |
 
 Split rule: a new package only for a different runtime, licence, language, heavy
