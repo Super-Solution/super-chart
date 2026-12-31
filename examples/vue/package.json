@@ -1,0 +1,8 @@
+{
+  "name": "super-chart-example-vue",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supersolutions/super-chart-vue": "file:../../packages/bindings/vue"
+  }
+}

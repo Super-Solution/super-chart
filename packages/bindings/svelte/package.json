@@ -1,0 +1,48 @@
+{
+  "name": "@supersolutions/super-chart-svelte",
+  "version": "0.25.1",
+  "description": "Svelte component and event helper for the Super Chart workspace: market and theme props, events. No React.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Super-Solution/super-chart.git",
+    "directory": "packages/bindings/svelte"
+  },
+  "homepage": "https://github.com/Super-Solution/super-chart#readme",
+  "bugs": {
+    "url": "https://github.com/Super-Solution/super-chart/issues"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "latest"
+  },
+  "dependencies": {
+    "@supersolutions/super-chart-core": "0.25.1",
+    "@supersolutions/super-chart-web": "0.25.1"
+  },
+  "peerDependencies": {
+    "svelte": "^5.0.0"
+  },
+  "author": "SUPER SOLUTION LABS INC",
+  "svelte": "./dist/index.js"
+}

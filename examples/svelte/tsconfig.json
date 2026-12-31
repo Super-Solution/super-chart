@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.examples.json",
+  "compilerOptions": { "moduleResolution": "Bundler" },
+  "include": ["main.ts", "svelte.d.ts", "../_shared/feed.ts"]
+}

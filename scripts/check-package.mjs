@@ -12,8 +12,8 @@ import { build } from 'esbuild'
 const root = resolve(import.meta.dirname, '..')
 const problems = []
 const fail = message => problems.push(message)
-const BANNED = ['klinecharts', 'solid-js', 'react', 'vue']
-const SIZE_BUDGET = { core: 1_000_000, superscript: 400_000, web: 600_000, react: 60_000, 'chat-plugin': 200_000 }
+const BANNED = ['klinecharts', 'solid-js', 'react', 'vue', 'svelte']
+const SIZE_BUDGET = { core: 1_000_000, superscript: 400_000, web: 600_000, react: 60_000, vue: 60_000, svelte: 60_000, solid: 60_000, 'chat-plugin': 200_000 }
 const walk = dir => readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : [p] })
 const importsOf = text => [...text.matchAll(/(?:from|import)\s*\(?\s*["']([^"'.][^"']*)["']/g)].map(m => m[1])
 
@@ -47,8 +47,8 @@ for (const pkg of PACKAGES) {
   }
   // Layering: only declared dependencies may be imported, in source and in the build.
   const allowed = new Set([...expectedDeps, ...(pkg.external ?? []), ...Object.keys(peers)])
-  const sources = existsSync(join(dir, 'src')) ? walk(join(dir, 'src')).filter(f => /\.tsx?$/.test(f)) : []
-  const built = existsSync(join(dir, 'dist')) ? walk(join(dir, 'dist')).filter(f => /\.(js|d\.ts)$/.test(f)) : []
+  const sources = existsSync(join(dir, 'src')) ? walk(join(dir, 'src')).filter(f => /\.(tsx?|js|svelte)$/.test(f)) : []
+  const built = existsSync(join(dir, 'dist')) ? walk(join(dir, 'dist')).filter(f => /\.(js|d\.ts|svelte)$/.test(f)) : []
   for (const file of [...sources, ...built]) {
     const rel = file.slice(root.length + 1)
     if (/\.test\.ts$/.test(file) || /testkit|legacy\.fixture/.test(file)) continue
