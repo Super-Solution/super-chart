@@ -1,0 +1,52 @@
+# Super Chart
+
+> Financial charts for people and agents: a renderer-free core, a Canvas workspace for the browser, an indicator
+> language, and a super-chat plugin so an agent can show and mark up a chart. Packages are
+> `@supersolutions/super-chart-<name>`. GPL-3.0-or-later; commercial licence available.
+
+## Put a chart on a page
+
+```sh
+npm install @supersolutions/super-chart-web @supersolutions/super-chart-core
+```
+
+```ts
+import { SuperChart } from '@supersolutions/super-chart-web'
+import type { Datafeed, MarketBar } from '@supersolutions/super-chart-core'
+
+const history: MarketBar[] = [] // your bars; timestamps are epoch milliseconds
+const datafeed: Datafeed = {
+  searchSymbols: async () => [{ ticker: 'SUI-USDC', pricePrecision: 4 }],
+  getHistoryKLineData: async () => ({ bars: history, noData: true }),
+  subscribe: () => {},
+  unsubscribe: () => {}
+}
+const host = document.createElement('div')
+host.style.height = '600px' // the chart needs an explicit height
+document.body.append(host)
+const chart = new SuperChart(host, {
+  datafeed,
+  symbol: { ticker: 'SUI-USDC', pricePrecision: 4 },
+  period: { multiplier: 1, timespan: 'minute', text: '1m' }
+})
+await chart.ready
+// when done: chart.dispose()
+```
+
+Frameworks: `super-chart-react`, `-vue`, `-svelte`, `-solid` (component `SuperChart`), `-react-native`.
+
+## Let an agent use it
+
+`createChartChatPlugin` from `@supersolutions/super-chart-chat-plugin` adds the `super-chart.chart` card and the
+tools `chart_state`, `chart_bars`, `chart_set_market`, `chart_annotate`, `chart_clear_annotations`,
+`chart_indicators`, `chart_replay`. A rejected annotation comes back with the reason; fix it and call again.
+
+## Mistakes worth knowing
+
+- Blank chart: the host element has no height.
+- A new `datafeed` object mounts a new chart: create it once, outside the component.
+- Indicators beyond the seven built in are registered from `super-chart-core/indicators`.
+
+## More
+
+`docs/PACKAGES.md`, `docs/WORKSPACE-UI.md`, `docs/CHAT-PLUGIN.md`, `docs/DATAFEED-HTTP.md`, `AGENTS.md`.
