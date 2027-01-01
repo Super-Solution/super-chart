@@ -11,3 +11,5 @@ Only SuperScript is evaluated by default; the JavaScript adapter evaluates sourc
 with `new Function` and must not be registered for untrusted input.
 
 License: GPL-3.0-or-later; commercial licence available from SUPER SOLUTION LABS INC.
+
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-superscript')`.

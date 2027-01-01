@@ -11,6 +11,8 @@ Entries: `.` (everything renderer-free), `/native` (adds the RN lifecycle adapte
 npm install @supersolutions/super-chart-core
 ```
 
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-core')`.
+
 ```ts
 import { TECHNICAL_INDICATOR_DEFINITIONS } from '@supersolutions/super-chart-core/indicators'
 import type { Datafeed, MarketBar } from '@supersolutions/super-chart-core'

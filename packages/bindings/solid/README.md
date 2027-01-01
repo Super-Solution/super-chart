@@ -6,6 +6,8 @@ The [Super Chart](https://github.com/Super-Solution/super-chart) workspace for S
 npm install @supersolutions/super-chart-solid
 ```
 
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-solid')`.
+
 ```tsx
 import { createSignal } from 'solid-js'
 import { SuperChart, useWorkspaceEvent, type ChartWorkspace } from '@supersolutions/super-chart-solid'

@@ -10,3 +10,5 @@ For a framework without a binding package, `mountSuperChart(element, props)` kee
 component's props (`update`, `destroy`); the React, Vue, Svelte and Solid rules for which props follow are its rules.
 
 License: GPL-3.0-or-later; commercial licence available from SUPER SOLUTION LABS INC.
+
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-web')`.

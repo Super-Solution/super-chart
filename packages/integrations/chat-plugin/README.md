@@ -6,6 +6,8 @@ read and mark the chart. Depends on the Apache-2.0 `@supersolutions/super-protoc
 npm install @supersolutions/super-chart-chat-plugin @supersolutions/super-chat-plugin
 ```
 
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-chat-plugin')`.
+
 ```ts
 import { installChatPlugin } from '@supersolutions/super-chat-plugin'
 import { createChartChatPlugin } from '@supersolutions/super-chart-chat-plugin'

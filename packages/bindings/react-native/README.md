@@ -17,3 +17,5 @@ While placing a drawing anchor, drag to aim with the offset crosshair and magnif
 Use `annotations` for host-owned AI marks and `markers` for time-and-price events. Avatars share stable candle-index buckets at a given zoom. Overlapping AI labels expose a count that opens the full list. Screen-reader users can focus the visible groups and annotations. `onMarkerPress` receives its members so the app can show a native sheet. Keep market selection, authentication, networking, AI prompts, persistent storage and source links in the host.
 
 Run the [standalone Expo example](https://github.com/Super-Solution/super-chart/tree/main/examples/react-native) to try the package from a checkout.
+
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-react-native')`.

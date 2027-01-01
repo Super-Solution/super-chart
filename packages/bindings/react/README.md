@@ -38,3 +38,5 @@ export function Market ({ ticker, period }: { ticker: string, period: string }) 
 - **Size the container.** The chart fills its parent; give the parent a height.
 
 React 18 or newer is a peer dependency; nothing else is bundled. GPL-3.0-or-later.
+
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-react')`.
