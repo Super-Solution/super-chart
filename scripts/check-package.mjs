@@ -60,6 +60,14 @@ for (const pkg of PACKAGES) {
       if (BANNED.includes(base) && !(base in peers)) at(`${rel} imports banned "${spec}"`)
     }
   }
+  // Types must resolve under moduleResolution node16 as well as bundler: a relative import in a
+  // published .d.ts needs a runtime extension (`./x.svelte.js` finds `x.svelte.d.ts`; `./x.svelte` does not).
+  // React Native is resolved by Metro, which is a bundler.
+  for (const file of pkg.name.endsWith('-react-native') ? [] : built.filter(f => f.endsWith('.d.ts'))) {
+    for (const [, spec] of readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["'](\.[^"']*)["']/g)) {
+      if (!/\.(js|mjs|cjs|json)$/.test(spec)) at(`${file.slice(root.length + 1)} imports "${spec}" without a .js extension; node16 consumers cannot resolve it`)
+    }
+  }
   // Packed contents and size.
   const npmCli = process.env.npm_execpath
   const packArgs = ['pack', '--dry-run', '--json', '--ignore-scripts']
