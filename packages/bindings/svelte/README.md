@@ -6,6 +6,8 @@ The [Super Chart](https://github.com/Super-Solution/super-chart) workspace for S
 npm install @supersolutions/super-chart-svelte
 ```
 
+ESM only: from CommonJS, `require()` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`; use `import`, or `await import('@supersolutions/super-chart-svelte')`.
+
 ```svelte
 <script lang="ts">
   import { SuperChart, useWorkspaceEvent, type ChartWorkspace } from '@supersolutions/super-chart-svelte'

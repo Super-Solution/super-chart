@@ -31,12 +31,22 @@ folder.
 
 All of them are GPL-3.0-or-later (commercial licence available). The plugin
 interface itself lives in the Apache-2.0
-[`@supersolutions/super-protocol`](https://github.com/Super-Solution/super-chat/tree/main/packages/protocol),
+[`@supersolutions/super-protocol`](https://github.com/Super-Solution/super-protocol),
 so an Apache host such as super-chat can load this plugin without linking GPL
 code. See [docs/PACKAGES.md](docs/PACKAGES.md) for the layering rules and the
 mapping from the old `@super-solution/super-chart` imports.
 
-## Web
+## Install
+
+```sh
+npm install @supersolutions/super-chart-web @supersolutions/super-chart-core   # any page
+npm install @supersolutions/super-chart-react                                  # or -vue, -svelte, -solid
+npm install @supersolutions/super-chart-react-native                           # iOS and Android
+```
+
+Each framework package brings `web` and `core` with it; add them to your own
+`package.json` when you import from them. Then give the chart a datafeed, as below.
+
 
 Give the host an explicit height; the chart uses ResizeObserver and the display's
 pixel ratio. No CSS or font download is needed. Imports work without a DOM;
@@ -120,7 +130,7 @@ and [docs/API-LAYERS.md](docs/API-LAYERS.md).
 - Linear, logarithmic, percentage and reversed price scales; editable price range.
 - Continuous pan/pinch/wheel zoom, keyboard navigation, optional reduced-motion-aware
   inertia, draggable pane boundaries and price axis.
-- Seven incremental built-ins (MA, EMA, BOLL, VOL, MACD, RSI, KDJ); 33 technical (the WMA, HMA, DEMA, TEMA, VWMA and KAMA moving averages, CVD, and Aroon, CMF, ADL, Force Index, Vortex, TSI, Ultimate, ZigZag, Pivot Points and Chandelier Exit) and
+- Seven incremental built-ins (MA, EMA, BOLL, VOL, MACD, RSI, KDJ); 54 technical (among them the WMA, HMA, DEMA, TEMA, VWMA and KAMA moving averages, CVD, and Aroon, CMF, ADL, Force Index, Vortex, TSI, Ultimate, ZigZag, Pivot Points and Chandelier Exit) and
   19 classic definitions in core's `/indicators`.
 - All 85 drawing tools with selection, editing, lock/hide, bounded undo/redo and
   validated JSON import/export, a `drawingsChange` event, and optional server sync of
