@@ -3,6 +3,17 @@
 Releases of the `@supersolutions/super-chart-*` packages, which share one version. Older releases are in the git
 history (`git log --oneline`, one commit per release). Nothing here is published by this repository's commits.
 
+## 0.27.0
+
+### Changed
+
+- The chat plugin pins `@supersolutions/super-protocol` 0.8.0.
+- Install lines, a first snippet and `llms.txt` in the packages' docs.
+
+### Fixed
+
+- The Svelte package's types resolve under `moduleResolution: node16`.
+
 ## 0.26.0
 
 ### Added
