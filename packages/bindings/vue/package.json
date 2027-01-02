@@ -1,6 +1,6 @@
 {
   "name": "@supersolutions/super-chart-vue",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "description": "Vue component and event helper for the Super Chart workspace: market and theme props, events. No React.",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -36,8 +36,8 @@
     "tag": "latest"
   },
   "dependencies": {
-    "@supersolutions/super-chart-core": "0.26.0",
-    "@supersolutions/super-chart-web": "0.26.0"
+    "@supersolutions/super-chart-core": "0.27.0",
+    "@supersolutions/super-chart-web": "0.27.0"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
